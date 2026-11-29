@@ -5,6 +5,7 @@ import api from '../lib/api';
 import PaymentModal from './PaymentModal';
 import { VipPlansModal } from './ExamDownloads';
 import { vnd, fmtDate, type OrderRequest, type VipPlan, type VipStatus } from '../lib/payments';
+import { IS_NATIVE } from '../lib/native';
 
 type Me = VipStatus & {
   orders: { code: string; kind: 'vip' | 'file'; plan_id: string | null; title: string; amount: number; status: string; exam_id: number | null; file_kind: 'pdf' | 'docx' | null; created_at: string }[];
@@ -30,6 +31,8 @@ export default function MyVipCard({ isMobile }: { isMobile: boolean }) {
   }, [hasPending, load]);
   if (!me || !cfg) return null;
   if (!cfg.enabled && !me.vip && !me.files.length && !me.orders.length) return null; // chưa bật thanh toán, chưa mua gì → ẩn
+  // App Android (chính sách Google Play): không bán, không mời mua — chỉ hiện quyền đã có (VIP / file đã mở khóa trên web)
+  if (IS_NATIVE && !me.vip && !me.files.length) return null;
 
   const pending = me.orders.filter((o) => o.status === 'pending');
   const resume = (o: Me['orders'][number]) => setRequest(o.kind === 'vip'
@@ -42,15 +45,16 @@ export default function MyVipCard({ isMobile }: { isMobile: boolean }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>{me.vip ? 'Tài khoản VIP' : 'Tài khoản thường'}</div>
           <div style={{ fontSize: '0.86rem', color: '#6E6E73' }}>
-            {me.vip ? `Hạn dùng đến ${fmtDate(me.vip_until)} · còn ${me.word_quota} lượt tải file Word` : 'Nâng cấp VIP để tải các đề dành cho VIP, gồm cả bản Word sửa được.'}
+            {me.vip ? `Hạn dùng đến ${fmtDate(me.vip_until)} · còn ${me.word_quota} lượt tải file Word`
+              : IS_NATIVE ? 'Các file đã mở khóa cho tài khoản của bạn.' : 'Nâng cấp VIP để tải các đề dành cho VIP, gồm cả bản Word sửa được.'}
           </div>
         </div>
-        {cfg.enabled && cfg.vip_plans.length > 0 && (
+        {!IS_NATIVE && cfg.enabled && cfg.vip_plans.length > 0 && (
           <button className="btn vip-btn" onClick={() => setChoosing(true)}><Crown size={15} /> {me.vip ? 'Gia hạn / thêm lượt' : 'Nâng cấp VIP'}</button>
         )}
       </div>
 
-      {pending.length > 0 && (
+      {!IS_NATIVE && pending.length > 0 && (
         <div className="myvip-sec">
           <div className="myvip-head">Đang chờ thanh toán</div>
           {pending.map((o) => (
@@ -66,7 +70,7 @@ export default function MyVipCard({ isMobile }: { isMobile: boolean }) {
           {me.files.slice(0, 12).map((f) => (
             <Link key={`${f.exam_id}-${f.kind}`} to={`/de-thi/${f.exam_id}`} className="myvip-row">
               {f.kind === 'pdf' ? <FileText size={15} /> : <FileType2 size={15} />}
-              <span>{f.title} <small>· {f.kind === 'pdf' ? 'PDF' : 'Word'} · {f.source === 'buy' ? 'đã mua' : 'lượt VIP'}</small></span>
+              <span>{f.title} <small>· {f.kind === 'pdf' ? 'PDF' : 'Word'} · {f.source === 'buy' ? (IS_NATIVE ? 'đã mở khóa' : 'đã mua') : 'lượt VIP'}</small></span>
             </Link>
           ))}
         </div>

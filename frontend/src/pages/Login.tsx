@@ -112,7 +112,7 @@ export default function Login() {
         <div style={{ width: '100%', maxWidth: 400, textAlign: 'center' }}>
           <img src="/logo.png" alt={brand} style={{ width: 72, height: 72, borderRadius: 18, margin: '0 auto' }} />
           <h1 style={{ margin: '22px 0 8px', fontSize: '2rem', fontWeight: 700, letterSpacing: '-0.03em', color: '#1D1D1F' }}>Đăng nhập</h1>
-          <p style={{ margin: '0 0 26px', color: '#6E6E73', fontSize: '1.02rem' }}>Học Toán cùng Thầy Chiến — mọi bài giảng, bài tập và điểm số ở một nơi.</p>
+          <p style={{ margin: '0 0 26px', color: '#6E6E73', fontSize: '1.02rem' }}>Học Toán cùng {brand} — mọi bài giảng, bài tập và điểm số ở một nơi.</p>
 
           <div role="tablist" aria-label="Bạn là" className="portal-switch">
             {PORTALS.map(({ key, label, icon: Icon }) => (

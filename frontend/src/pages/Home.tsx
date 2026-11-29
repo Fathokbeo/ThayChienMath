@@ -46,8 +46,9 @@ function Section({ id, title, subtitle, icon: Icon, color, alt, children }: any)
   );
 }
 
-function Empty({ text }: { text: string }) {
-  return <div style={{ textAlign: 'center', color: '#86868B', padding: '2.5rem', background: '#FAFAFC', border: '1px dashed #DCDCE1', borderRadius: 12 }}>{text}</div>;
+// loading: dữ liệu chưa về (mạng chậm / app vừa mở) → hiện "Đang tải…" chứ không báo nhầm là trống
+function Empty({ text, loading }: { text: string; loading?: boolean }) {
+  return <div style={{ textAlign: 'center', color: '#86868B', padding: '2.5rem', background: '#FAFAFC', border: '1px dashed #DCDCE1', borderRadius: 12 }}>{loading ? 'Đang tải…' : text}</div>;
 }
 
 export default function Home() {
@@ -116,7 +117,7 @@ export default function Home() {
       {/* 1. Đề — vào thẳng giao diện xem đề (menu lớp → loại đề + 6 đề mới nhất), không còn khối tiêu đề lớn */}
       <Section id="de-thi" alt>
         {examMeta && examMeta.menu.length > 0 && <ExamMenuBar meta={examMeta} hrefFor={examHref} />}
-        {exams.length === 0 ? <Empty text="Chưa có đề nào" /> : (
+        {exams.length === 0 ? <Empty text="Chưa có đề nào" loading={!ready} /> : (
           <div className="exam-list" style={{ background: '#F5F5F7', ...(isMobile ? {} : { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 32 }) }}>
             {exams.slice(0, 6).map((e) => <ExamCard key={e.id} exam={e} />)}
           </div>
@@ -128,7 +129,7 @@ export default function Home() {
 
       {/* 2. Tin tức — 4 bài mới nhất kiểu trang báo (không còn khối tiêu đề lớn) */}
       <Section id="tin-tuc">
-        {news.length === 0 ? <Empty text="Chưa có bài viết nào" /> : (
+        {news.length === 0 ? <Empty text="Chưa có bài viết nào" loading={!ready} /> : (
           <>
             <NewsFront posts={news.slice(0, 4)} isMobile={isMobile} />
             {news.length > 0 && (
@@ -142,7 +143,7 @@ export default function Home() {
 
       {/* 3. Khóa học — học phí + nút đăng ký (khách không cần tài khoản) */}
       <Section id="khoa-hoc" title={titles.courses} subtitle={titles.coursesSub} icon={BookOpen} color="#3A7D5C" alt>
-        {courses.length === 0 ? <Empty text="Chưa có khóa học nào" /> : (
+        {courses.length === 0 ? <Empty text="Chưa có khóa học nào" loading={!ready} /> : (
           <CourseCarousel courses={courses} onRegister={setRegistering} personalized={personalized} />
         )}
       </Section>

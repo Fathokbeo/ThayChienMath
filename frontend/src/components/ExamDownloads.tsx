@@ -5,6 +5,7 @@ import { fileUrl } from '../lib/api';
 import Modal from './Modal';
 import PaymentModal from './PaymentModal';
 import { vnd, fmtDate, type FileAccess, type OrderRequest, type VipPlan, type VipStatus } from '../lib/payments';
+import { IS_NATIVE } from '../lib/native';
 
 type Props = {
   examId: number;
@@ -21,11 +22,16 @@ const KINDS = [
   { kind: 'docx' as const, name: 'Bản Word (sửa được)', icon: FileType2, bg: '#EFEBF5', fg: '#6E5A94' },
 ];
 
+// App Android: chính sách Google Play cấm bán nội dung số (file đề, VIP) bằng cách thanh toán ngoài Google Play Billing,
+// cũng cấm nút / lời mời "mua trên web" — nên trong app KHÔNG có nút mua và không nhắc tới giá, chỉ dùng quyền đã có
+// (mua / lên VIP trên web thì vào app vẫn tải được).
+const NO_SELLING = IS_NATIVE;
+
 // Dòng mô tả: được tải nhờ đâu / cần làm gì để tải
 function statusText(a: FileAccess, vip: VipStatus | null) {
   if (a.allowed) {
     switch (a.via) {
-      case 'bought': return 'Bạn đã mua file này';
+      case 'bought': return NO_SELLING ? 'Đã mở khóa cho tài khoản của bạn' : 'Bạn đã mua file này';
       case 'vip': return 'Đã mở bằng gói VIP';
       case 'vip_quota': return `Gói VIP · tải file này dùng 1 lượt (còn ${a.quota_left} lượt)`;
       case 'student': return 'Miễn phí cho học sinh trung tâm';
@@ -35,6 +41,7 @@ function statusText(a: FileAccess, vip: VipStatus | null) {
   }
   if (!a.flags.length) return 'Chỉ xem trên web, không tải về';
   if (a.vip_out_of_quota) return `Gói VIP đã hết lượt tải Word${vip?.vip_until ? ` · hạn ${fmtDate(vip.vip_until)}` : ''}`;
+  if (NO_SELLING) return a.need_login ? 'Đăng nhập để xem bạn có tải được không' : 'Tài khoản của bạn chưa tải được file này';
   const ways = [
     a.flags.includes('account') && 'tài khoản đã đăng nhập',
     a.flags.includes('student') && 'học sinh trung tâm',
@@ -57,8 +64,8 @@ export default function ExamDownloads({ examId, access, payments, vip, loggedIn,
     <div className="dl-panel">
       {files.map(({ kind, name, icon: Icon, bg, fg }) => {
         const a = access[kind];
-        const canBuy = !a.allowed && loggedIn && payments.enabled && a.flags.includes('buy') && !!a.price;
-        const canVip = !a.allowed && loggedIn && payments.enabled && a.flags.includes('vip') && payments.vip_plans.length > 0;
+        const canBuy = !NO_SELLING && !a.allowed && loggedIn && payments.enabled && a.flags.includes('buy') && !!a.price;
+        const canVip = !NO_SELLING && !a.allowed && loggedIn && payments.enabled && a.flags.includes('vip') && payments.vip_plans.length > 0;
         return (
           <div key={kind} className="dl-file">
             <span className="dl-icon" style={{ background: bg, color: fg }}>{a.allowed ? <Icon size={20} /> : <Lock size={18} />}</span>
@@ -78,7 +85,7 @@ export default function ExamDownloads({ examId, access, payments, vip, loggedIn,
                 <>
                   {canBuy && <button type="button" className="btn btn-primary btn-sm" onClick={() => setRequest({ kind: 'file', exam_id: examId, file_kind: kind })}><ShoppingBag size={14} /> Mua file · {vnd(a.price)}</button>}
                   {canVip && <button type="button" className="btn btn-sm vip-btn" onClick={() => setChoosingVip(true)}><Crown size={14} /> {a.vip_out_of_quota ? 'Gia hạn VIP' : 'Nâng cấp VIP'}</button>}
-                  {!canBuy && !canVip && a.flags.some((f) => f === 'buy' || f === 'vip') && !payments.enabled && <span className="dl-sub">Trung tâm chưa mở thanh toán trực tuyến</span>}
+                  {!NO_SELLING && !canBuy && !canVip && a.flags.some((f) => f === 'buy' || f === 'vip') && !payments.enabled && <span className="dl-sub">Trung tâm chưa mở thanh toán trực tuyến</span>}
                 </>
               )}
             </div>

@@ -29,9 +29,9 @@ $g.FillEllipse([System.Drawing.Brushes]::White, 70, 110, 280, 280)
 $g.DrawImage($logo, 85, 125, 250, 250)
 $white = [System.Drawing.Brushes]::White
 $soft = New-Object System.Drawing.SolidBrush ([System.Drawing.Color]::FromArgb(225, 236, 240))
-$g.DrawString('Thầy Chiến Math', (New-Object System.Drawing.Font 'Segoe UI', 54, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)), $white, 395, 150)
-$g.DrawString('Học Toán THCS vững vàng', (New-Object System.Drawing.Font 'Segoe UI', 30, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)), $soft, 400, 238)
-$g.DrawString('Bài tập · Chấm bài AI · Phụ huynh theo dõi', (New-Object System.Drawing.Font 'Segoe UI', 23, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)), $soft, 401, 290)
+$g.DrawString('EduGrade Aplus', (New-Object System.Drawing.Font 'Segoe UI', 58, ([System.Drawing.FontStyle]::Bold), ([System.Drawing.GraphicsUnit]::Pixel)), $white, 395, 150)
+$g.DrawString('Học Toán vững vàng, tự tin thi cử', (New-Object System.Drawing.Font 'Segoe UI', 30, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)), $soft, 400, 238)
+$g.DrawString('Kho đề · Bài tập · Chấm bài AI · Phụ huynh theo dõi', (New-Object System.Drawing.Font 'Segoe UI', 23, ([System.Drawing.FontStyle]::Regular), ([System.Drawing.GraphicsUnit]::Pixel)), $soft, 401, 290)
 $bmp.Save((Join-Path $PSScriptRoot 'feature-graphic.png'), [System.Drawing.Imaging.ImageFormat]::Png)
 $g.Dispose(); $bmp.Dispose(); $logo.Dispose()
 Write-Host "Da tao: store\icon-512.png, store\feature-graphic.png"

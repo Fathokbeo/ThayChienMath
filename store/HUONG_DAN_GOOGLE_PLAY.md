@@ -82,11 +82,11 @@ Google Play chỉ nhận bản cập nhật được ký bằng **đúng khóa c
 
 **Mô tả ngắn** (≤ 80 ký tự):
 
-> Học Toán THCS: bài tập, nộp bài bằng ảnh, chấm điểm AI, phụ huynh theo dõi.
+> Học Toán lớp 1–12: kho đề, bài tập, nộp bài bằng ảnh, chấm AI, phụ huynh theo dõi.
 
 **Mô tả đầy đủ:**
 
-> EduGrade Aplus là ứng dụng học Toán THCS (lớp 6–9) dành cho học sinh, phụ huynh và giáo viên của trung tâm.
+> EduGrade Aplus là ứng dụng học Toán (lớp 1–12, luyện thi vào 10) dành cho học sinh, phụ huynh và giáo viên của trung tâm.
 >
 > DÀNH CHO HỌC SINH
 > • Xem bài giảng, video và tài liệu của lớp
@@ -103,7 +103,7 @@ Google Play chỉ nhận bản cập nhật được ký bằng **đúng khóa c
 > • Thống kê lớp, xuất bảng điểm Excel và phiếu nhận xét PDF
 >
 > KHO ĐỀ & ĐĂNG KÝ HỌC
-> • Kho đề kiểm tra, đề khảo sát Toán theo từng lớp
+> • Kho đề kiểm tra, đề khảo sát Toán theo từng lớp, tìm đề nhanh không cần gõ dấu
 > • Xem học phí các khóa học, đăng ký học và chọn lịch thi thử đầu vào
 > • Tạo tài khoản khách bằng email để lưu đề, nhận gợi ý khóa học phù hợp
 >
@@ -128,6 +128,11 @@ Giữ tài khoản này hoạt động suốt thời gian app trên cửa hàng.
 
 **Quảng cáo:** Không có quảng cáo.
 
+**Mua hàng trong ứng dụng:** chọn **Không**. Mua file đề / gói VIP chỉ có trên web edugrade.vn (QR chuyển khoản). Trong app
+không có nút mua, không ghi giá, không mời mua trên web — đúng chính sách thanh toán của Google Play (nội dung số bán trong app
+phải dùng Google Play Billing; Việt Nam chưa được dùng cách thanh toán khác). Ai đã mua / lên VIP trên web thì vào app vẫn tải được.
+**Đừng** thêm lại nút mua vào app nếu chưa chuyển sang Google Play Billing.
+
 **An toàn dữ liệu (Data safety)** — câu trả lời gợi ý (khớp với chính sách bảo mật):
 
 | Câu hỏi | Trả lời |
@@ -144,6 +149,7 @@ Giữ tài khoản này hoạt động suốt thời gian app trên cửa hàng.
 | **Tệp và tài liệu** | Thu thập (PDF bài làm) · *Chức năng ứng dụng* |
 | Hoạt động trong ứng dụng → **Nội dung khác do người dùng tạo** | Thu thập (câu trả lời, bài làm) · *Chức năng ứng dụng* |
 | Hoạt động trong ứng dụng → **Lịch sử duyệt trong ứng dụng** | Thu thập (khóa học/đề tài khoản khách đã xem) · Không bắt buộc · *Cá nhân hóa* |
+| Thông tin tài chính → **Lịch sử mua hàng** | Thu thập (đơn mua file đề / gói VIP trên web edugrade.vn: món hàng, số tiền, thời gian — **không** lưu số thẻ hay tài khoản ngân hàng của người mua) · Không bắt buộc · *Chức năng ứng dụng* |
 | Có **chia sẻ** cho bên thứ ba? | **Không** — gửi bài cho AI (Anthropic – Claude) để chấm là *nhà cung cấp dịch vụ xử lý thay cho trung tâm*, Google không tính là "chia sẻ" |
 
 **Đối tượng mục tiêu:** chọn **đúng độ tuổi người dùng thật**. Học sinh lớp 6–7 khoảng 11–13 tuổi → nhóm tuổi có cả **dưới 13** → app thuộc **chính sách Gia đình (Families)** của Google. App đã đáp ứng các điểm chính: không quảng cáo, không SDK theo dõi/quảng cáo, có chính sách bảo mật, không thu thập vị trí hay mã quảng cáo. Đừng chọn "chỉ 18+" để né — Google có thể gỡ app nếu khai sai.
