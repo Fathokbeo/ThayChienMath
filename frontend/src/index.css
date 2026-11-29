@@ -914,3 +914,13 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
   .course-nav { width: 36px; height: 36px; }
   .course-nav.prev { left: -6px; } .course-nav.next { right: -6px; }
 }
+
+/* Nhật ký webhook thanh toán (trang admin) */
+.pay-hooklog { margin-top: 14px; border-top: 1px solid #ECECEF; padding-top: 12px; }
+.pay-hooklog-head { display: flex; align-items: center; justify-content: space-between; font-weight: 700; font-size: 0.88rem; margin-bottom: 6px; }
+.pay-hooklog-empty { font-size: 0.84rem; color: #86868B; line-height: 1.5; }
+.pay-hooklog-row { display: grid; grid-template-columns: auto 1fr; gap: 2px 10px; font-size: 0.82rem; padding: 6px 0; border-bottom: 1px dashed #ECECEF; }
+.pay-hooklog-row .t { color: #86868B; white-space: nowrap; }
+.pay-hooklog-row .s { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; min-width: 0; }
+.pay-hooklog-row .r { grid-column: 1 / -1; color: #3A7D5C; font-weight: 600; }
+.pay-hooklog-row.bad .r { color: #C0392B; }

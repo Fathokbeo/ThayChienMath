@@ -40,7 +40,7 @@ function AccessPicker({ title, flags, price, onChange, onPrice }: {
       ))}
       {flags.includes('buy') && (
         <label className="access-price">Giá bán lẻ
-          <input className="input" inputMode="numeric" value={price} onChange={(e) => onPrice(e.target.value.replace(/[^d]/g, ''))} placeholder="vd 20000" />
+          <input className="input" inputMode="numeric" value={price} onChange={(e) => onPrice(e.target.value.replace(/\D/g, ''))} placeholder="vd 20000" />
           <span>{price ? vnd(Number(price)) : 'đồng'}</span>
         </label>
       )}

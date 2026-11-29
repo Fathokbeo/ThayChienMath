@@ -19,6 +19,15 @@ export default function MyVipCard({ isMobile }: { isMobile: boolean }) {
   const [request, setRequest] = useState<OrderRequest | null>(null);
   const load = useCallback(() => { api.get('/payments/me').then((r) => setMe(r.data)).catch(() => {}); }, []);
   useEffect(() => { load(); api.get('/payments/config').then((r) => setCfg(r.data)).catch(() => {}); }, [load]);
+  // Còn đơn chờ thanh toán → hỏi lại mỗi 5 giây và khi quay lại tab (vd vừa chuyển khoản xong ở app ngân hàng)
+  const hasPending = !!me?.orders.some((o) => o.status === 'pending');
+  useEffect(() => {
+    if (!hasPending) return;
+    const t = setInterval(() => { if (!document.hidden) load(); }, 5000);
+    const onVis = () => { if (!document.hidden) load(); };
+    document.addEventListener('visibilitychange', onVis);
+    return () => { clearInterval(t); document.removeEventListener('visibilitychange', onVis); };
+  }, [hasPending, load]);
   if (!me || !cfg) return null;
   if (!cfg.enabled && !me.vip && !me.files.length && !me.orders.length) return null; // chưa bật thanh toán, chưa mua gì → ẩn
 

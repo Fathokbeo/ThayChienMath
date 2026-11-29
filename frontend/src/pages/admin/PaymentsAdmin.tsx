@@ -17,6 +17,18 @@ type Order = {
   full_name: string | null; username: string | null; email: string | null;
 };
 
+type HookLog = { id: number; created_at: string; authorized: number; summary: string | null; result: string | null };
+const hookResult = (r: string | null, ok: number) => {
+  if (!ok) return { text: 'Sai khóa — dịch vụ đang dùng khóa cũ / dán sai khóa', bad: true };
+  const s = r || '';
+  if (s.includes('paid')) return { text: 'Đã khớp đơn, mở quyền', bad: false };
+  if (s.includes('no_order')) return { text: 'Không thấy mã đơn trong nội dung chuyển khoản', bad: true };
+  if (s.includes('amount_too_low')) return { text: 'Chuyển thiếu tiền so với đơn', bad: true };
+  if (s.includes('duplicate')) return { text: 'Giao dịch đã ghi nhận trước đó', bad: false };
+  if (s.includes('outgoing')) return { text: 'Tiền ra — bỏ qua', bad: false };
+  return { text: s || '—', bad: false };
+};
+
 const STATUS: Record<Order['status'], { label: string; cls: string }> = {
   pending: { label: 'Chờ thanh toán', cls: 'badge-orange' },
   paid: { label: 'Đã thanh toán', cls: 'badge-green' },
@@ -46,8 +58,9 @@ export default function PaymentsAdmin() {
   const [showKey, setShowKey] = useState(false);
   const [filter, setFilter] = useState<'all' | Order['status']>('all');
   const [qrImg, setQrImg] = useState('');
+  const [hookLog, setHookLog] = useState<HookLog[]>([]);
 
-  const load = () => api.get('/admin/site/payments').then((r) => { setCfg(r.data.config); setOrders(r.data.orders); setMonth(r.data.month); });
+  const load = () => api.get('/admin/site/payments').then((r) => { setCfg(r.data.config); setOrders(r.data.orders); setMonth(r.data.month); setHookLog(r.data.webhook_log || []); });
   useEffect(() => { load(); }, []);
 
   const bankKnown = !!cfg && BANKS.some((b) => b.bin === cfg.bank_bin);
@@ -186,6 +199,23 @@ export default function PaymentsAdmin() {
           </label>
           <p className="pay-admin-sub" style={{ marginTop: 0 }}>Dịch vụ gửi khóa qua header <code>Authorization: Apikey &lt;khóa&gt;</code> (SePay) hoặc <code>secure-token</code> (Casso); hoặc thêm <code>?key=&lt;khóa&gt;</code> vào cuối URL.</p>
           <button className="btn btn-ghost" onClick={rotateKey}><RefreshCw size={15} /> {cfg.webhook_key ? 'Tạo khóa mới' : 'Tạo khóa'}</button>
+
+          <div className="pay-hooklog">
+            <div className="pay-hooklog-head">Lần báo gần đây từ dịch vụ ngân hàng
+              <button className="btn btn-ghost btn-sm btn-icon" onClick={() => load()} title="Tải lại"><RefreshCw size={13} /></button></div>
+            {hookLog.length === 0 ? (
+              <div className="pay-hooklog-empty">Chưa nhận được lần báo nào. Nếu đã có tiền về mà vẫn trống → dịch vụ chưa được cài webhook (sai URL / chưa bật), web không thể tự biết tiền đã về. Có thể bấm <b>Xác nhận</b> ở đơn bên dưới.</div>
+            ) : hookLog.slice(0, 8).map((h) => {
+              const r = hookResult(h.result, h.authorized);
+              return (
+                <div key={h.id} className={`pay-hooklog-row ${r.bad ? 'bad' : ''}`}>
+                  <span className="t">{fmtTime(h.created_at)}</span>
+                  <span className="s" title={h.summary || ''}>{h.summary || '—'}</span>
+                  <span className="r">{r.text}</span>
+                </div>
+              );
+            })}
+          </div>
         </section>
       </div>
 

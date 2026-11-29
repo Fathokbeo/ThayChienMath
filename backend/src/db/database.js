@@ -697,6 +697,14 @@ function initSchema() {
       created_at DATETIME DEFAULT CURRENT_TIMESTAMP
     );
     CREATE INDEX IF NOT EXISTS idx_payment_orders_user ON payment_orders(user_id, status);
+    -- Nhật ký các lần dịch vụ ngân hàng gọi webhook (để admin biết tiền về có được báo tới web không)
+    CREATE TABLE IF NOT EXISTS payment_webhook_log (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      authorized INTEGER NOT NULL,
+      summary TEXT,                  -- số tiền + nội dung chuyển khoản (rút gọn)
+      result TEXT                    -- paid / no_order / amount_too_low / duplicate / outgoing / bad_key
+    );
   `);
 
   // Tài khoản quản trị đầu tiên (chỉ khi database chưa có admin nào):

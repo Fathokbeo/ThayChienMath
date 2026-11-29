@@ -223,8 +223,8 @@ function handleWebhook(db, body) {
     const txn = String(tx.id ?? tx.tid ?? tx.referenceCode ?? '') || null;
     if (outgoing) { results.push({ txn, skipped: 'outgoing' }); continue; }
     if (txn && db.prepare('SELECT 1 FROM payment_orders WHERE provider_txn=?').get(txn)) { results.push({ txn, skipped: 'duplicate' }); continue; }
-    const text = String(tx.content || tx.description || tx.code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
-    const codes = text.match(new RegExp(`${CODE_PREFIX}[${CODE_ALPHABET}]{6}`, 'g')) || [];
+    const text = [tx.code, tx.content, tx.description].filter(Boolean).join(' ').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    const codes = [...text.matchAll(new RegExp(`(?=(${CODE_PREFIX}[${CODE_ALPHABET}]{6}))`, 'g'))].map((m) => m[1]);
     const order = codes.map((c) => db.prepare("SELECT * FROM payment_orders WHERE code=? AND status='pending'").get(c)).find(Boolean);
     if (!order) { results.push({ txn, skipped: 'no_order' }); continue; }
     if (amount < order.amount) { results.push({ txn, code: order.code, skipped: 'amount_too_low' }); continue; }
@@ -232,6 +232,17 @@ function handleWebhook(db, body) {
     results.push({ txn, code: order.code, paid: true });
   }
   return results;
+}
+
+// Ghi nhật ký 1 lần gọi webhook (giữ 200 lần gần nhất)
+function logWebhook(db, authorized, body, results) {
+  try {
+    const list = Array.isArray(body?.data) ? body.data : body ? [body] : [];
+    const summary = list.slice(0, 3).map((tx) => `${Number(tx.transferAmount ?? tx.amount ?? 0).toLocaleString('vi-VN')}đ · ${String(tx.content || tx.description || '').slice(0, 120)}`).join(' | ');
+    const result = authorized ? (results || []).map((r) => (r.paid ? `paid ${r.code}` : r.code ? `${r.skipped} ${r.code}` : r.skipped)).join(', ') : 'bad_key';
+    db.prepare('INSERT INTO payment_webhook_log (authorized, summary, result) VALUES (?,?,?)').run(authorized ? 1 : 0, summary.slice(0, 500), String(result).slice(0, 300));
+    db.prepare('DELETE FROM payment_webhook_log WHERE id <= (SELECT MAX(id) - 200 FROM payment_webhook_log)').run();
+  } catch { /* nhật ký không được làm hỏng webhook */ }
 }
 
 // Trạng thái VIP gửi cho người dùng (trang tài khoản, trang đề)
@@ -242,5 +253,5 @@ function vipStatus(db, user) {
 
 module.exports = {
   ACCESS, PaymentError, parseAccess, accessString, toPrice, paymentConfig, paymentsReady, saveConfig, rotateWebhookKey,
-  vietQrPayload, fileAccess, consumeVipQuota, createOrder, orderView, markPaid, webhookAuthorized, handleWebhook, vipStatus, vipPlans,
+  vietQrPayload, fileAccess, consumeVipQuota, createOrder, orderView, markPaid, webhookAuthorized, handleWebhook, logWebhook, vipStatus, vipPlans,
 };

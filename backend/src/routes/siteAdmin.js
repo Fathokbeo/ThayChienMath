@@ -203,7 +203,8 @@ router.get('/payments', (req, res) => {
     ORDER BY o.id DESC LIMIT 300`).all();
   const cfg = pay.paymentConfig(db);
   const stats = db.prepare(`SELECT COUNT(*) n, COALESCE(SUM(paid_amount),0) total FROM payment_orders WHERE status='paid' AND paid_at >= date('now','start of month')`).get();
-  res.json({ config: { ...cfg, ready: pay.paymentsReady(cfg) }, orders, month: stats });
+  const webhook_log = db.prepare('SELECT id, created_at, authorized, summary, result FROM payment_webhook_log ORDER BY id DESC LIMIT 20').all();
+  res.json({ config: { ...cfg, ready: pay.paymentsReady(cfg) }, orders, month: stats, webhook_log });
 });
 
 router.put('/payments/config', (req, res) => {

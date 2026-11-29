@@ -17,8 +17,12 @@ router.get('/config', (req, res) => {
 // (kể cả giao dịch không khớp đơn nào) để dịch vụ không gửi lại mãi.
 router.post('/webhook', (req, res) => {
   const db = getDb();
-  if (!pay.webhookAuthorized(db, req)) return res.status(401).json({ success: false, message: 'Sai khóa webhook' });
+  if (!pay.webhookAuthorized(db, req)) {
+    pay.logWebhook(db, false, req.body, null);
+    return res.status(401).json({ success: false, message: 'Sai khóa webhook' });
+  }
   const results = pay.handleWebhook(db, req.body);
+  pay.logWebhook(db, true, req.body, results);
   res.json({ success: true, results });
 });
 
