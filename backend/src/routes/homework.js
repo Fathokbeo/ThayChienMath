@@ -4,14 +4,14 @@ const path = require('path');
 const fs = require('fs');
 const { getDb } = require('../db/database');
 const { authMiddleware, requireRole } = require('../middleware/auth');
-const { uploadHomework, uploadSubmission } = require('../middleware/upload');
+const { uploadHomework, uploadSubmission, uploadMarked } = require('../middleware/upload');
 const { enqueue, gradeOne } = require('../services/gradingQueue');
 const { needsAiGrading, stripAnswers, stripHsaAnswers, parsePartsConfig, partEnabled, keyIsSet } = require('../services/homeworkParts');
 const { computeMaxScore, DEFAULT_POINTS } = require('../services/homeworkScoring');
 const { compareVietnameseName } = require('../services/vietnameseName');
 const { generateFeedbackRubric } = require('../services/aiGrading');
 const { redactSecrets } = require('../services/security');
-const { archiveBeforeResubmit, settleBest, parseBest, bestFilenames } = require('../services/bestAttempt');
+const { archiveBeforeResubmit, settleBest, parseBest, bestFilenames, filenamesOf, jsonNames, rmFiles } = require('../services/bestAttempt');
 
 // Chỉ giáo viên / admin / học sinh. Phụ huynh xem bài tập của con qua /api/parent (đã lọc đúng con,
 // ẩn nhận xét tới giờ mở đáp án) — không cho gọi thẳng các API này (vd GET /homework/:id trả cả lớp).
@@ -130,7 +130,7 @@ function submissionFilenames(sub) {
 function withBestFallback(sub) {
   const best = sub.score === null || sub.score === undefined ? parseBest(sub.best_attempt) : null;
   if (!best) return sub;
-  return { ...sub, score: best.score, feedback: best.feedback, grading_details: best.grading_details, graded_at: best.graded_at, graded_by_ai: best.graded_by_ai, showing_best: true };
+  return { ...sub, score: best.score, feedback: best.feedback, grading_details: best.grading_details, graded_at: best.graded_at, graded_by_ai: best.graded_by_ai, marked_files: null, showing_best: true };
 }
 
 // ── Create homework (teacher/admin) ────────────────────────────────────
@@ -297,9 +297,9 @@ router.delete('/homework/:id', requireRole('teacher', 'admin'), (req, res) => {
   if (!owner) return res.status(404).json({ message: 'Không tìm thấy' });
   if (req.user.role === 'teacher' && owner.teacher_id !== req.user.id) return res.status(403).json({ message: 'Forbidden' });
   // Xóa các bài nộp tham chiếu trước (tránh lỗi FOREIGN KEY)
-  const subs = db.prepare('SELECT file_path,files,best_attempt FROM submissions WHERE homework_id=?').all(req.params.id);
+  const subs = db.prepare('SELECT file_path,files,best_attempt,marked_files FROM submissions WHERE homework_id=?').all(req.params.id);
   subs.forEach(s => {
-    [...submissionFilenames(s), ...bestFilenames(s)].forEach(name => {
+    [...filenamesOf(s), ...bestFilenames(s)].forEach(name => { // bài làm + ảnh bài đã chấm + lần nộp cất giữ
       const f = path.join(__dirname, '../../uploads/submissions', name);
       if (fs.existsSync(f)) fs.unlinkSync(f);
     });
@@ -334,9 +334,10 @@ router.get('/homework/:id', (req, res) => {
     // Lần nộp mới đang chờ chấm mà đã có lần trước có điểm → hiện kết quả lần trước (điểm cao nhất)
     const view = submission ? withBestFallback(submission) : null;
     const safeSubmission = view
-      ? { ...view, feedback: canSeeAnswer ? view.feedback : null, grading_details: canSeeAnswer ? view.grading_details : null }
+      ? { ...view, feedback: canSeeAnswer ? view.feedback : null, grading_details: canSeeAnswer ? view.grading_details : null,
+          marked_files: canSeeAnswer ? view.marked_files : null } // bài thầy chấm trên ảnh: cùng giờ với đáp án
       : null;
-    if (safeSubmission) delete safeSubmission.best_attempt;
+    if (safeSubmission) { delete safeSubmission.best_attempt; delete safeSubmission.marks; }
     // Giới hạn số lần nộp bài (nếu giáo viên có đặt): hết hạn hoặc hết lượt đều không cho nộp nữa.
     const attemptsUsed = submission?.submit_count || 0;
     const attemptsLeft = hw.max_attempts ? Math.max(0, hw.max_attempts - attemptsUsed) : null;
@@ -358,13 +359,14 @@ router.get('/homework/:id', (req, res) => {
     SELECT s.*,u.full_name,u.username FROM submissions s
     JOIN users u ON s.student_id=u.id WHERE s.homework_id=? ORDER BY s.submitted_at DESC
   `).all(req.params.id);
+  submissions.forEach((s) => { delete s.marks; }); // nét chấm (có thể lớn) — lấy riêng qua GET /submissions/:id/marks
 
   // Danh sách CẢ LỚP kèm bài nộp (nếu có) → giáo viên thấy cả bạn chưa nộp.
   // Quá hạn mà chưa nộp → giao diện hiện "Chưa nộp bài" + 0 điểm (khớp cách tính xếp hạng).
   const roster = db.prepare(`
     SELECT u.id student_id, u.username, u.full_name, cs.sort_order,
            s.id submission_id, s.file_path, s.files, s.structured_answers, s.submitted_at,
-           s.score, s.feedback, s.graded_at, s.graded_by_ai, s.grading_details, s.grading_status, s.submit_count, s.best_score, s.submitted_by
+           s.score, s.feedback, s.graded_at, s.graded_by_ai, s.grading_details, s.grading_status, s.submit_count, s.best_score, s.submitted_by, s.marked_files
     FROM class_students cs JOIN users u ON cs.student_id=u.id
     LEFT JOIN submissions s ON s.homework_id=? AND s.student_id=u.id
     WHERE cs.class_id=? AND u.active=1
@@ -442,7 +444,7 @@ function storeSubmission(db, hw, studentId, uploaded, structuredJson, { submitte
 
   let submissionId;
   if (existing) {
-    db.prepare('UPDATE submissions SET file_path=?,files=?,structured_answers=?,submitted_at=?,score=NULL,feedback=NULL,grading_details=NULL,graded_at=NULL,graded_by_ai=0,grading_status=?,grading_attempts=0,submit_count=?,best_attempt=?,best_score=?,submitted_by=? WHERE id=?')
+    db.prepare('UPDATE submissions SET file_path=?,files=?,structured_answers=?,submitted_at=?,score=NULL,feedback=NULL,grading_details=NULL,graded_at=NULL,graded_by_ai=0,marked_files=NULL,marks=NULL,grading_status=?,grading_attempts=0,submit_count=?,best_attempt=?,best_score=?,submitted_by=? WHERE id=?')
       .run(filenames[0] || null, filesJson, structuredJson, now, initialStatus, newSubmitCount, best.bestJson, best.bestScore, submittedBy, existing.id);
     submissionId = existing.id;
   } else {
@@ -529,21 +531,78 @@ router.post(
 );
 
 // ── Grade submission (teacher/admin) ──────────────────────────────────
+// Bài nộp + quyền giáo viên (null = đã trả lỗi)
+function ownedSubmission(req, res) {
+  const sub = getDb().prepare('SELECT s.*,c.teacher_id FROM submissions s JOIN homework h ON s.homework_id=h.id JOIN classes c ON h.class_id=c.id WHERE s.id=?').get(req.params.id);
+  if (!sub) { res.status(404).json({ message: 'Không tìm thấy bài nộp' }); return null; }
+  if (req.user.role === 'teacher' && sub.teacher_id !== req.user.id) { res.status(403).json({ message: 'Forbidden' }); return null; }
+  return sub;
+}
+
+const validScore = (score) => score !== null && score !== undefined && score !== '' && Number.isFinite(Number(score)) && Number(score) >= 0;
+
+// Ghi điểm + nhận xét giáo viên chấm tay. Trả về câu thông báo.
+function applyManualGrade(db, subId, score, feedback) {
+  db.prepare('UPDATE submissions SET score=?,feedback=?,graded_at=?,graded_by_ai=0 WHERE id=?')
+    .run(Number(score), feedback ?? null, new Date().toISOString(), subId);
+  // Học sinh nộp nhiều lần → giữ lần có điểm cao nhất
+  const kept = settleBest(db, subId);
+  return kept === 'best' ? 'Đã chấm điểm — lần nộp trước có điểm cao hơn nên được giữ làm điểm chính thức' : 'Đã chấm điểm';
+}
+
 router.put('/submissions/:id/grade', requireRole('teacher', 'admin'), (req, res) => {
   const { score, feedback } = req.body;
+  if (!ownedSubmission(req, res)) return;
+  if (!validScore(score)) return res.status(400).json({ message: 'Điểm không hợp lệ' });
+  res.json({ message: applyManualGrade(getDb(), req.params.id, score, feedback) });
+});
+
+// ── Chấm trên bài làm (bút đỏ, chữ, dấu "đ", điểm...) ─────────────────
+// GET: nét chấm đã lưu (vector) để giáo viên mở ra sửa tiếp.
+router.get('/submissions/:id/marks', requireRole('teacher', 'admin'), (req, res) => {
+  const sub = ownedSubmission(req, res);
+  if (!sub) return;
+  let marks = null;
+  try { marks = sub.marks ? JSON.parse(sub.marks) : null; } catch { marks = null; }
+  res.json({ marks, marked_files: jsonNames(sub.marked_files) });
+});
+
+// PUT (multipart): pages = ảnh từng trang đã vẽ nét chấm (đúng thứ tự trang), marks = JSON vector,
+// score/feedback (tùy chọn) = lưu điểm luôn trong cùng lần bấm Lưu.
+router.put('/submissions/:id/marks', requireRole('teacher', 'admin'), uploadMarked.array('pages', 60), (req, res) => {
+  const uploaded = req.files || [];
+  const cleanup = () => rmFiles(uploaded.map((f) => f.filename));
+  const sub = ownedSubmission(req, res);
+  if (!sub) return cleanup();
+  if (uploaded.length === 0) return res.status(400).json({ message: 'Chưa có trang nào để lưu' });
+  const { score, feedback } = req.body;
+  if (score !== undefined && score !== '' && !validScore(score)) { cleanup(); return res.status(400).json({ message: 'Điểm không hợp lệ' }); }
+
+  let marksJson = null;
+  try {
+    const m = JSON.parse(req.body.marks || 'null');
+    if (m && typeof m === 'object' && Array.isArray(m.pages)) marksJson = JSON.stringify(m);
+  } catch { /* bỏ qua */ }
+
   const db = getDb();
-  const owner = db.prepare('SELECT c.teacher_id FROM submissions s JOIN homework h ON s.homework_id=h.id JOIN classes c ON h.class_id=c.id WHERE s.id=?').get(req.params.id);
-  if (!owner) return res.status(404).json({ message: 'Không tìm thấy bài nộp' });
-  if (req.user.role === 'teacher' && owner.teacher_id !== req.user.id) return res.status(403).json({ message: 'Forbidden' });
-  const num = Number(score);
-  if (score === null || score === undefined || score === '' || !Number.isFinite(num) || num < 0) {
-    return res.status(400).json({ message: 'Điểm không hợp lệ' });
-  }
-  db.prepare('UPDATE submissions SET score=?,feedback=?,graded_at=?,graded_by_ai=0 WHERE id=?')
-    .run(num, feedback, new Date().toISOString(), req.params.id);
-  // Học sinh nộp nhiều lần → giữ lần có điểm cao nhất
-  const kept = settleBest(db, req.params.id);
-  res.json({ message: kept === 'best' ? 'Đã chấm điểm — lần nộp trước có điểm cao hơn nên được giữ làm điểm chính thức' : 'Đã chấm điểm' });
+  const old = jsonNames(sub.marked_files);
+  db.prepare('UPDATE submissions SET marked_files=?,marks=? WHERE id=?')
+    .run(JSON.stringify(uploaded.map((f) => f.filename)), marksJson, sub.id);
+  rmFiles(old); // ảnh chấm lần trước
+
+  let message = 'Đã lưu bài chấm';
+  if (score !== undefined && score !== '') message = applyManualGrade(db, sub.id, score, feedback) + ' và lưu bài chấm';
+  const fin = db.prepare('SELECT score,feedback,marked_files FROM submissions WHERE id=?').get(sub.id);
+  res.json({ message, score: fin.score, feedback: fin.feedback, marked_files: jsonNames(fin.marked_files) });
+});
+
+// DELETE: bỏ toàn bộ nét chấm trên bài (giữ nguyên điểm)
+router.delete('/submissions/:id/marks', requireRole('teacher', 'admin'), (req, res) => {
+  const sub = ownedSubmission(req, res);
+  if (!sub) return;
+  getDb().prepare('UPDATE submissions SET marked_files=NULL,marks=NULL WHERE id=?').run(sub.id);
+  rmFiles(jsonNames(sub.marked_files));
+  res.json({ message: 'Đã xóa bài chấm trên ảnh' });
 });
 
 // ── Re-grade with AI (giáo viên bấm chấm lại — chờ kết quả ngay) ─────────

@@ -3,7 +3,7 @@
 // bài quá hạn chưa có điểm = 0, nộp nhiều lần lấy điểm cao nhất. Nhận xét + chi tiết từng câu chỉ hiện từ
 // "Thời gian xem đáp án" (giống học sinh) để con không lấy được đáp án sớm qua tài khoản phụ huynh.
 const { classRanking, classMonths, ymOf, isOverdue } = require('./classRanking');
-const { parseBest } = require('./bestAttempt');
+const { parseBest, jsonNames } = require('./bestAttempt');
 
 const round1 = (n) => Math.round(n * 10) / 10;
 // "12A1" → "lớp 12A1"; tên đã có chữ "Lớp" ("Lớp 6 — Kiểm tra HK2") thì giữ nguyên, tránh "lớp Lớp 6"
@@ -23,7 +23,7 @@ function childHomework(db, studentId, nowIso, classId) {
     SELECT h.id, h.class_id, h.title, h.due_date, h.created_at, h.answer_visible_date, h.max_score, h.exam_type,
            h.pdf_file, h.answer_file, h.solution_video_url, cl.title class_title,
            s.id submission_id, s.submitted_at, s.graded_at, s.score, s.feedback, s.grading_details, s.grading_status,
-           s.graded_by_ai, s.submit_count, s.files, s.file_path, s.best_attempt, s.submitted_by
+           s.graded_by_ai, s.submit_count, s.files, s.file_path, s.best_attempt, s.submitted_by, s.marked_files
     FROM homework h JOIN classes cl ON cl.id=h.class_id AND cl.active=1
     JOIN class_students cs ON cs.class_id=cl.id AND cs.student_id=?
     LEFT JOIN submissions s ON s.homework_id=h.id AND s.student_id=?
@@ -56,6 +56,8 @@ function childHomework(db, studentId, nowIso, classId) {
       can_see_feedback: canSee,
       feedback: canSee ? feedback : null,
       grading_details: canSee ? details : null,
+      // Ảnh bài làm thầy cô đã chấm trên bài — hiện từ giờ mở đáp án (lần nộp cũ đang tạm hiện thì không có)
+      marked_files: canSee && !best ? jsonNames(r.marked_files) : [],
       month: ymOf(r.due_date || r.created_at),
       _details: details, // dùng nội bộ để tổng hợp điểm mạnh/yếu (không gửi ra ngoài)
       _ratio: score !== null && score !== undefined ? Math.max(0, Math.min(1, score / max)) : null, // chưa làm tròn → TB khớp xếp hạng

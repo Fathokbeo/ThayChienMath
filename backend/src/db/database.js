@@ -410,6 +410,15 @@ function initSchema() {
   if (!subCols.some(c => c.name === 'submitted_by')) {
     db.exec('ALTER TABLE submissions ADD COLUMN submitted_by INTEGER');
   }
+  // Migration: giáo viên CHẤM TRÊN BÀI LÀM (bút đỏ, chữ, dấu "đ", điểm...). marked_files = ảnh từng trang đã
+  // vẽ nét chấm (JSON array tên file trong uploads/submissions) để học sinh xem sau giờ mở đáp án;
+  // marks = nét chấm dạng vector (JSON) để giáo viên mở ra sửa tiếp.
+  if (!subCols.some(c => c.name === 'marked_files')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN marked_files TEXT');
+  }
+  if (!subCols.some(c => c.name === 'marks')) {
+    db.exec('ALTER TABLE submissions ADD COLUMN marks TEXT');
+  }
   // Migration: tên gốc của file đề / file đáp án bài tập (file lưu trên đĩa bằng tên ngẫu nhiên)
   if (!hwCols.some(c => c.name === 'pdf_name')) {
     db.exec('ALTER TABLE homework ADD COLUMN pdf_name TEXT');

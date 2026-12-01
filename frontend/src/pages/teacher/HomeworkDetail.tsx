@@ -9,17 +9,25 @@ import FileViewer from '../../components/FileViewer';
 import HomeworkReport from '../../components/HomeworkReport';
 import HomeworkStats from '../../components/HomeworkStats';
 import ProxySubmitModal from '../../components/ProxySubmitModal';
+import MarkSubmissionEditor from '../../components/MarkSubmissionEditor';
 import { toast } from '../../components/Toast';
 import { saveWorkbook } from '../../lib/native';
 import { parsePartsConfig, hasObjectiveParts } from '../../lib/homeworkParts';
 import { summarizeEssayFeedback, homeworkHasEssay } from '../../lib/feedbackSummary';
-import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera } from 'lucide-react';
+import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera, PenLine } from 'lucide-react';
 
 // Danh sách URL file của một bài nộp (hỗ trợ cũ: 1 file, mới: nhiều file dạng JSON)
 function submissionFileUrls(s: any): string[] {
   let names: string[] = [];
   if (s.files) { try { const a = JSON.parse(s.files); if (Array.isArray(a)) names = a; } catch { /* ignore */ } }
   if (names.length === 0 && s.file_path) names = [s.file_path];
+  return names.map((n: string) => fileUrl(`/uploads/submissions/${n}`));
+}
+
+// Ảnh các trang bài làm giáo viên đã chấm trên bài (bút đỏ, điểm...)
+function markedFileUrls(s: any): string[] {
+  let names: string[] = [];
+  if (s.marked_files) { try { const a = JSON.parse(s.marked_files); if (Array.isArray(a)) names = a; } catch { /* ignore */ } }
   return names.map((n: string) => fileUrl(`/uploads/submissions/${n}`));
 }
 
@@ -38,6 +46,8 @@ export default function HomeworkDetail() {
   const [filter, setFilter] = useState<'all' | 'submitted' | 'missing' | 'review' | 'stats'>('all');
   // Nộp hộ: giáo viên thu bài trên lớp, chụp ảnh/chọn file rồi nộp thay học sinh (null = bắt đầu từ em chưa nộp đầu tiên)
   const [proxy, setProxy] = useState<{ open: boolean; start: number | null }>({ open: false, start: null });
+  // Màn chấm trên bài làm (bút đỏ, chữ, dấu "đ", điểm...) của bài nộp đang chấm
+  const [marking, setMarking] = useState(false);
 
   useEffect(() => { fetchHw(); }, [id]);
 
@@ -296,9 +306,16 @@ export default function HomeworkDetail() {
                   </td>
                   <td>
                     {fileUrls.length > 0 ? (
-                      <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(fileUrls)}>
-                        <Eye size={13} /> Xem{fileUrls.length > 1 ? ` (${fileUrls.length})` : ''}
-                      </button>
+                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+                        <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(fileUrls)}>
+                          <Eye size={13} /> Xem{fileUrls.length > 1 ? ` (${fileUrls.length})` : ''}
+                        </button>
+                        {s.marked_files && (
+                          <button className="btn btn-ghost btn-sm" style={{ color: '#C0281F' }} onClick={() => setViewFiles(markedFileUrls(s))} title="Xem bài đã chấm trên ảnh (học sinh thấy từ giờ mở đáp án)">
+                            <PenLine size={13} /> Bài đã chấm
+                          </button>
+                        )}
+                      </div>
                     ) : submitted && s.structured_answers ? (
                       <span style={{ fontSize: '0.78rem', color: '#6E5A94' }}>Đã làm bài</span>
                     ) : '—'}
@@ -376,13 +393,36 @@ export default function HomeworkDetail() {
           <textarea className="input" rows={4} placeholder="Nhận xét về bài làm..." value={gradeForm.feedback} onChange={(e) => setGradeForm({ ...gradeForm, feedback: e.target.value })} />
         </div>
         {grading && submissionFileUrls(grading).length > 0 && (
-          <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(submissionFileUrls(grading))}>
-            <Eye size={13} /> Xem bài nộp{submissionFileUrls(grading).length > 1 ? ` (${submissionFileUrls(grading).length})` : ''}
-          </button>
+          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+            {/* Chấm thẳng lên ảnh bài làm như chấm giấy — học sinh thấy bài đã chấm từ giờ mở đáp án */}
+            <button className="btn btn-sm" style={{ background: '#C0281F', color: '#fff' }} onClick={() => setMarking(true)}>
+              <PenLine size={13} /> {grading.marked_files ? 'Sửa bài chấm trên ảnh' : 'Chấm trên bài làm'}
+            </button>
+            <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(submissionFileUrls(grading))}>
+              <Eye size={13} /> Xem bài nộp{submissionFileUrls(grading).length > 1 ? ` (${submissionFileUrls(grading).length})` : ''}
+            </button>
+            {grading.marked_files && (
+              <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(markedFileUrls(grading))}>
+                <Eye size={13} /> Xem bài đã chấm
+              </button>
+            )}
+          </div>
         )}
         {grading?.structured_answers && <StructuredAnswerReview partsConfig={hw.parts_config} structuredAnswers={grading.structured_answers} />}
         {grading?.grading_details && <GradingDetails details={grading.grading_details} />}
       </Modal>
+
+      {marking && grading && (
+        <MarkSubmissionEditor submissionId={grading.id} files={submissionFileUrls(grading)} studentName={grading.full_name}
+          maxScore={hw.max_score} score={String(gradeForm.score ?? '')} feedback={gradeForm.feedback}
+          onClose={() => setMarking(false)}
+          onSaved={(r) => {
+            setMarking(false);
+            setGradeForm((f) => ({ score: r.score !== null && r.score !== undefined ? String(r.score) : f.score, feedback: r.feedback ?? f.feedback }));
+            setGrading((g: any) => (g ? { ...g, marked_files: r.marked ? '["_"]' : null } : g));
+            fetchHw();
+          }} />
+      )}
 
       <ProxySubmitModal open={proxy.open} homeworkId={hw.id} roster={roster} startStudentId={proxy.start}
         onClose={() => setProxy({ open: false, start: null })} onSubmitted={fetchHw} />

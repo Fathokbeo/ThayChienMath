@@ -69,6 +69,16 @@ const uploadSubmission = multer({
   limits: { fileSize: 20 * 1024 * 1024 },
 });
 
+// Ảnh từng trang bài làm giáo viên đã chấm (vẽ nét chấm trên trình duyệt rồi xuất JPEG/PNG)
+const uploadMarked = multer({
+  storage: createStorage('submissions'),
+  fileFilter: (req, file, cb) => {
+    if (/^image\/(jpe?g|png|webp)$/i.test(file.mimetype || '')) cb(null, true);
+    else cb(badFile('Ảnh bài chấm không hợp lệ'));
+  },
+  limits: { fileSize: 15 * 1024 * 1024, files: 60, fieldSize: 8 * 1024 * 1024 },
+});
+
 const uploadVideo = multer({
   storage: createStorage('videos'),
   fileFilter: (req, file, cb) => {
@@ -169,4 +179,4 @@ const uploadNewsVideo = multer({
   limits: { fileSize: 300 * 1024 * 1024 },
 });
 
-module.exports = { uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto };
+module.exports = { uploadMarked, uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto };

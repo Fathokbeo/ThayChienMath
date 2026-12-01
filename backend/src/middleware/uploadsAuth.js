@@ -38,11 +38,17 @@ function checkFileAccess(db, user, dir, file) {
   }
 
   if (dir === 'submissions') {
+    const like = `%"${likeSafe(file)}"%`;
     const sub = db.prepare(`
-      SELECT s.student_id, h.class_id FROM submissions s JOIN homework h ON s.homework_id=h.id
-      WHERE s.file_path=? OR s.files LIKE ? ESCAPE '\\'
-    `).get(file, `%"${likeSafe(file)}"%`);
+      SELECT s.student_id, h.class_id, h.answer_visible_date,
+             (s.marked_files LIKE ? ESCAPE '\\') AS is_marked
+      FROM submissions s JOIN homework h ON s.homework_id=h.id
+      WHERE s.file_path=? OR s.files LIKE ? ESCAPE '\\' OR s.marked_files LIKE ? ESCAPE '\\'
+    `).get(like, file, like, like);
     if (!sub) return 'notfound';
+    // Ảnh bài giáo viên đã chấm: học sinh / phụ huynh chỉ xem được từ "Thời gian xem đáp án" (như nhận xét)
+    if (sub.is_marked && (user.role === 'student' || user.role === 'parent')
+      && !(sub.answer_visible_date && new Date().toISOString() >= sub.answer_visible_date)) return 'forbidden';
     if (user.role === 'student') return verdict(sub.student_id === user.id); // chỉ xem bài của chính mình
     if (user.role === 'parent') return verdict(!!db.prepare('SELECT 1 FROM parent_students WHERE parent_id=? AND student_id=?').get(user.id, sub.student_id)); // bài của con
     return verdict(canAccessClass(db, user, sub.class_id));

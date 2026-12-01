@@ -14,13 +14,20 @@ const SUB_DIR = path.join(__dirname, '../../uploads/submissions');
 
 // Các cột thuộc về "kết quả 1 lần nộp" (submitted_at không nằm trong đây: luôn giữ thời điểm nộp mới
 // nhất, vì luồng HSA dùng nó để biết lượt làm hiện tại đã nộp hay chưa).
-const ATTEMPT_COLS = ['score', 'feedback', 'grading_details', 'structured_answers', 'files', 'file_path', 'graded_at', 'graded_by_ai'];
+// marked_files/marks: bài làm giáo viên đã chấm trên ảnh (đi theo đúng lần nộp đó).
+const ATTEMPT_COLS = ['score', 'feedback', 'grading_details', 'structured_answers', 'files', 'file_path', 'graded_at', 'graded_by_ai', 'marked_files', 'marks'];
 
+function jsonNames(raw) {
+  if (!raw) return [];
+  try { const a = JSON.parse(raw); return Array.isArray(a) ? a.filter((n) => typeof n === 'string' && n) : []; } catch { return []; }
+}
+
+// File bài làm + ảnh bài đã chấm (nếu có) của 1 lần nộp
 function filenamesOf(obj) {
-  if (obj && obj.files) {
-    try { const a = JSON.parse(obj.files); if (Array.isArray(a) && a.length) return a; } catch { /* ignore */ }
-  }
-  return obj && obj.file_path ? [obj.file_path] : [];
+  const marked = jsonNames(obj && obj.marked_files);
+  const files = jsonNames(obj && obj.files);
+  if (files.length) return [...files, ...marked];
+  return obj && obj.file_path ? [obj.file_path, ...marked] : marked;
 }
 
 function rmFiles(names) {
@@ -80,4 +87,4 @@ function bestFilenames(sub) {
   return filenamesOf(parseBest(sub && sub.best_attempt));
 }
 
-module.exports = { archiveBeforeResubmit, settleBest, parseBest, bestFilenames };
+module.exports = { archiveBeforeResubmit, settleBest, parseBest, bestFilenames, filenamesOf, jsonNames, rmFiles };

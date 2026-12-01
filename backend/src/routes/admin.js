@@ -7,6 +7,7 @@ const { getDb } = require('../db/database');
 const { authMiddleware, requireRole } = require('../middleware/auth');
 const { uploadAd, uploadCourseThumbnail } = require('../middleware/upload');
 const { hardDeleteCourse } = require('../services/cascade');
+const { filenamesOf, bestFilenames } = require('../services/bestAttempt');
 const { ensureParentAccount, removeOrphanParents, syncParentPhone } = require('../services/parentAccounts');
 
 router.use(authMiddleware, requireRole('admin'));
@@ -147,12 +148,13 @@ router.put('/users/:id', (req, res) => {
 // Xóa thật (hard delete) — dọn sạch toàn bộ dữ liệu liên quan
 function hardDeleteUser(db, userId) {
   // Bài nộp của học sinh này (+ xóa file)
-  const subs = db.prepare('SELECT file_path FROM submissions WHERE student_id=?').all(userId);
+  const subs = db.prepare('SELECT file_path,files,best_attempt,marked_files FROM submissions WHERE student_id=?').all(userId);
   subs.forEach(s => {
-    if (s.file_path) {
-      const f = path.join(__dirname, '../../uploads/submissions', s.file_path);
-      if (fs.existsSync(f)) fs.unlinkSync(f);
-    }
+    // File bài làm + ảnh bài đã chấm + lần nộp điểm cao nhất đang cất
+    new Set([s.file_path, ...filenamesOf(s), ...bestFilenames(s)].filter(Boolean)).forEach((name) => {
+      const f = path.join(__dirname, '../../uploads/submissions', name);
+      if (fs.existsSync(f)) { try { fs.unlinkSync(f); } catch { /* ignore */ } }
+    });
   });
   db.prepare('DELETE FROM submissions WHERE student_id=?').run(userId);
   db.prepare('DELETE FROM homework_attempts WHERE student_id=?').run(userId);

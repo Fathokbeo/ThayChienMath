@@ -16,7 +16,7 @@ import { parseAttachments, isViewableFile } from '../../lib/attachments';
 import RankingBoard from '../../components/RankingBoard';
 import {
   Play, ClipboardList, BookOpen, Upload, CheckCircle, Clock, Eye, Bot, Lock, FileText, Layers, Video,
-  ChevronDown, ChevronRight, ChevronUp, Trophy, Star, Paperclip, Download, Timer
+  ChevronDown, ChevronRight, ChevronUp, Trophy, Star, Paperclip, Download, Timer, PenLine
 } from 'lucide-react';
 
 // Khóa lưu tạm đáp án đang làm dở của 1 bài, để không mất khi lỡ thoát ra giữa chừng.
@@ -27,6 +27,13 @@ function submittedFileUrls(hw: any): string[] {
   let names: string[] = [];
   if (hw.submitted_files) { try { const a = JSON.parse(hw.submitted_files); if (Array.isArray(a)) names = a; } catch { /* ignore */ } }
   if (names.length === 0 && hw.submitted_file) names = [hw.submitted_file];
+  return names.map((n: string) => fileUrl(`/uploads/submissions/${n}`));
+}
+
+// Ảnh các trang bài làm thầy cô đã chấm trên bài (có từ giờ mở đáp án)
+function markedFileUrls(hw: any): string[] {
+  let names: string[] = [];
+  if (hw.marked_files) { try { const a = JSON.parse(hw.marked_files); if (Array.isArray(a)) names = a; } catch { /* ignore */ } }
   return names.map((n: string) => fileUrl(`/uploads/submissions/${n}`));
 }
 
@@ -293,10 +300,13 @@ export default function StudentClassDetail() {
     const hasAttemptLimit = hw.attempts_left !== null && hw.attempts_left !== undefined;
     const attemptsExhausted = hasAttemptLimit && hw.attempts_left <= 0;
     const submittedUrls = isSubmitted ? submittedFileUrls(hw) : [];
+    const markedUrls = isSubmitted ? markedFileUrls(hw) : [];
     // Nút phụ: xem đề, bài đã nộp, đáp án, video chữa (nút chính Nộp bài / Làm bài vẽ riêng bên dưới)
     const secondaryActions = [
       hw.pdf_file && { key: 'de', cls: 'btn-ghost', icon: <FileText size={13} />, label: 'Xem đề', onClick: () => setViewFiles([fileUrl(`/uploads/homework/${hw.pdf_file}`)]) },
       submittedUrls.length > 0 && { key: 'nop', cls: 'btn-ghost', icon: <Eye size={13} />, label: `Bài đã nộp (${submittedUrls.length})`, onClick: () => setViewFiles(submittedUrls) },
+      // Bài thầy cô đã chấm trên ảnh bài làm (bút đỏ, điểm...) — server chỉ gửi từ giờ mở đáp án
+      markedUrls.length > 0 && { key: 'cham', cls: 'btn-marked', icon: <PenLine size={13} />, label: 'Bài thầy chấm', onClick: () => setViewFiles(markedUrls) },
       !!hw.can_see_answer && !!hw.answer_file && { key: 'da', cls: 'btn-success', icon: <Eye size={13} />, label: 'Đáp án', onClick: () => setViewFiles([fileUrl(`/uploads/homework/${hw.answer_file}`)]) },
       !!hw.can_see_answer && !!hw.solution_video_url && { key: 'video', cls: 'btn-secondary', icon: <Video size={13} />, label: 'Video chữa', onClick: () => setSolutionVideo({ title: hw.title, url: hw.solution_video_url }) },
     ].filter(Boolean) as { key: string; cls: string; icon: React.ReactNode; label: string; onClick: () => void }[];

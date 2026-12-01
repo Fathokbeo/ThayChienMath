@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { BackButton, useBackLabel } from '../../lib/backNav';
-import { ChevronDown, ChevronRight, Lock, Eye, FileCheck2, Bot, Phone, MessageSquareQuote } from 'lucide-react';
+import { ChevronDown, ChevronRight, Lock, Eye, FileCheck2, Bot, Phone, MessageSquareQuote, PenLine } from 'lucide-react';
 import api, { fileUrl } from '../../lib/api';
 import { PageHeader, SectionHeader, EmptyState, scoreTone } from '../../components/ui';
 import GradingDetails from '../../components/GradingDetails';
@@ -139,6 +139,7 @@ export default function ParentClassDetail() {
                       <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                         {h.pdf_file && <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles([fileUrl(`/uploads/homework/${h.pdf_file}`)])}><Eye size={13} /> Xem đề</button>}
                         {h.files.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(h.files.map((f: string) => fileUrl(`/uploads/submissions/${f}`)))}><Eye size={13} /> Bài làm của con{h.files.length > 1 ? ` (${h.files.length})` : ''}</button>}
+                        {h.marked_files?.length > 0 && <button className="btn btn-marked btn-sm" onClick={() => setViewFiles(h.marked_files.map((f: string) => fileUrl(`/uploads/submissions/${f}`)))}><PenLine size={13} /> Bài thầy chấm</button>}
                         {h.answer_file && <button className="btn btn-success btn-sm" onClick={() => setViewFiles([fileUrl(`/uploads/homework/${h.answer_file}`)])}><FileCheck2 size={13} /> Đáp án</button>}
                       </div>
                     </div>

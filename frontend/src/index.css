@@ -110,6 +110,8 @@ h1, h2, h3 { letter-spacing: -0.022em; }
 .btn-secondary:hover:not(:disabled) { background: #21535F; }
 .btn-success { background: var(--tc-green); color: #fff; }
 .btn-success:hover:not(:disabled) { background: #2B5E45; }
+.btn-marked { background: #C0281F; color: #fff; } /* bài thầy cô chấm trên ảnh (bút đỏ) */
+.btn-marked:hover:not(:disabled) { background: #9E2018; }
 .btn-danger { background: var(--tc-rust); color: #fff; }
 .btn-danger:hover:not(:disabled) { background: var(--tc-rust-hover); }
 .btn-outline { background: transparent; color: var(--tc-accent); box-shadow: inset 0 0 0 1px var(--tc-accent); }
