@@ -104,7 +104,9 @@ export default function ProxySubmitModal({ open, homeworkId, roster, startStuden
     <Modal open={open} onClose={() => !busy && onClose()} title="Nộp bài hộ học sinh" size="lg"
       footer={<>
         <button className="btn btn-ghost" onClick={onClose} disabled={busy}>Đóng</button>
-        <button className="btn btn-secondary proxy-wide-only" onClick={() => submit(false)} disabled={busy || picked.length === 0}>Nộp</button>
+        {remainingAfter > 0 && (
+          <button className="btn btn-secondary proxy-wide-only" onClick={() => submit(false)} disabled={busy || picked.length === 0}>Nộp</button>
+        )}
         <button className="btn btn-primary" onClick={() => submit(true)} disabled={busy || picked.length === 0}>
           {busy ? `Đang tải lên ${progress}%…` : remainingAfter > 0 ? 'Nộp & sang em tiếp theo' : 'Nộp'}
         </button>
