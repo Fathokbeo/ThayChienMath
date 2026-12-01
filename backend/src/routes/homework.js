@@ -11,6 +11,8 @@ const { computeMaxScore, DEFAULT_POINTS } = require('../services/homeworkScoring
 const { compareVietnameseName } = require('../services/vietnameseName');
 const { generateFeedbackRubric } = require('../services/aiGrading');
 const { redactSecrets } = require('../services/security');
+const { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf } = require('../services/submissionPdf');
+const supplement = require('../services/supplement');
 const { archiveBeforeResubmit, settleBest, parseBest, bestFilenames, filenamesOf, jsonNames, rmFiles } = require('../services/bestAttempt');
 
 // Chỉ giáo viên / admin / học sinh. Phụ huynh xem bài tập của con qua /api/parent (đã lọc đúng con,
@@ -316,6 +318,7 @@ router.get('/homework/:id', (req, res) => {
   const hw = db.prepare('SELECT h.*,c.teacher_id,c.title class_title,c.custom_student_order FROM homework h JOIN classes c ON h.class_id=c.id WHERE h.id=?').get(req.params.id);
   if (!hw) return res.status(404).json({ message: 'Không tìm thấy' });
   delete hw.feedback_rubric; // nội bộ, không hiển thị trên web dù giáo viên hay học sinh
+  hw.has_supplement = !!hw.supplement; delete hw.supplement; delete hw.supplement_prompt; // Bổ trợ: lấy riêng qua /homework/:id/supplement
 
   if (req.user.role === 'student') {
     const enrolled = db.prepare('SELECT * FROM class_students WHERE class_id=? AND student_id=?').get(hw.class_id, req.user.id);
@@ -444,7 +447,7 @@ function storeSubmission(db, hw, studentId, uploaded, structuredJson, { submitte
 
   let submissionId;
   if (existing) {
-    db.prepare('UPDATE submissions SET file_path=?,files=?,structured_answers=?,submitted_at=?,score=NULL,feedback=NULL,grading_details=NULL,graded_at=NULL,graded_by_ai=0,marked_files=NULL,marks=NULL,grading_status=?,grading_attempts=0,submit_count=?,best_attempt=?,best_score=?,submitted_by=? WHERE id=?')
+    db.prepare('UPDATE submissions SET file_path=?,files=?,structured_answers=?,submitted_at=?,score=NULL,feedback=NULL,grading_details=NULL,graded_at=NULL,graded_by_ai=0,marked_files=NULL,marks=NULL,page_layout=NULL,grading_status=?,grading_attempts=0,submit_count=?,best_attempt=?,best_score=?,submitted_by=? WHERE id=?')
       .run(filenames[0] || null, filesJson, structuredJson, now, initialStatus, newSubmitCount, best.bestJson, best.bestScore, submittedBy, existing.id);
     submissionId = existing.id;
   } else {
@@ -455,6 +458,8 @@ function storeSubmission(db, hw, studentId, uploaded, structuredJson, { submitte
 
   // Nhận bài NGAY, không chờ chấm. Việc chấm AI chạy nền (có thử lại nếu lỗi).
   if (aiGrade) enqueue(submissionId);
+  // Xoay ảnh ngang + sắp thứ tự trang (dùng khi chấm trên ảnh và khi gộp PDF) — tính sẵn, chạy nền
+  if (filenames.length) schedulePageLayout(submissionId);
 
   const submission = db.prepare('SELECT * FROM submissions WHERE id=?').get(submissionId);
   let message = aiGrade
@@ -559,12 +564,14 @@ router.put('/submissions/:id/grade', requireRole('teacher', 'admin'), (req, res)
 
 // ── Chấm trên bài làm (bút đỏ, chữ, dấu "đ", điểm...) ─────────────────
 // GET: nét chấm đã lưu (vector) để giáo viên mở ra sửa tiếp.
-router.get('/submissions/:id/marks', requireRole('teacher', 'admin'), (req, res) => {
+router.get('/submissions/:id/marks', requireRole('teacher', 'admin'), async (req, res) => {
   const sub = ownedSubmission(req, res);
   if (!sub) return;
   let marks = null;
   try { marks = sub.marks ? JSON.parse(sub.marks) : null; } catch { marks = null; }
-  res.json({ marks, marked_files: jsonNames(sub.marked_files) });
+  // Bố cục trang (xoay + thứ tự) — màn chấm hiện các trang theo bố cục này
+  const layout = await getLayout(sub.id).catch(() => null);
+  res.json({ marks, marked_files: jsonNames(sub.marked_files), layout });
 });
 
 // PUT (multipart): pages = ảnh từng trang đã vẽ nét chấm (đúng thứ tự trang), marks = JSON vector,
@@ -596,6 +603,16 @@ router.put('/submissions/:id/marks', requireRole('teacher', 'admin'), uploadMark
   res.json({ message, score: fin.score, feedback: fin.feedback, marked_files: jsonNames(fin.marked_files) });
 });
 
+// PUT: giáo viên xoay trang trong màn chấm → lưu bố cục trang mới ({ order, rot }) — dùng khi chấm và khi gộp PDF
+router.put('/submissions/:id/layout', requireRole('teacher', 'admin'), (req, res) => {
+  const sub = ownedSubmission(req, res);
+  if (!sub) return;
+  const layoutJson = sanitizeLayout(req.body, sub);
+  if (!layoutJson) return res.status(400).json({ message: 'Bố cục trang không hợp lệ' });
+  getDb().prepare('UPDATE submissions SET page_layout=? WHERE id=?').run(layoutJson, sub.id);
+  res.json({ message: 'Đã lưu chiều xoay trang' });
+});
+
 // DELETE: bỏ toàn bộ nét chấm trên bài (giữ nguyên điểm)
 router.delete('/submissions/:id/marks', requireRole('teacher', 'admin'), (req, res) => {
   const sub = ownedSubmission(req, res);
@@ -603,6 +620,116 @@ router.delete('/submissions/:id/marks', requireRole('teacher', 'admin'), (req, r
   getDb().prepare('UPDATE submissions SET marked_files=NULL,marks=NULL WHERE id=?').run(sub.id);
   rmFiles(jsonNames(sub.marked_files));
   res.json({ message: 'Đã xóa bài chấm trên ảnh' });
+});
+
+// ── TẢI BÀI LÀM / BÀI ĐÃ CHẤM DẠNG PDF ────────────────────────────────
+// Ảnh bị xoay ngang được xoay lại, trang sắp đúng thứ tự, gộp thành 1 file PDF (xem services/submissionPdf.js).
+// Có bài thầy cô chấm trên ảnh (bút đỏ) → dùng các trang đó.
+//  - Giáo viên (của lớp) / admin: tải bài của 1 học sinh bất kỳ lúc nào.
+//  - Học sinh: tải bài của chính mình khi đã chấm xong và tới "Thời gian xem đáp án" (cùng lúc với nhận xét).
+router.get('/submissions/:id/pdf', async (req, res) => {
+  const db = getDb();
+  const sub = db.prepare(`SELECT s.*,h.title hw_title,h.answer_visible_date,c.teacher_id,u.full_name
+    FROM submissions s JOIN homework h ON s.homework_id=h.id JOIN classes c ON h.class_id=c.id JOIN users u ON u.id=s.student_id WHERE s.id=?`).get(req.params.id);
+  if (!sub) return res.status(404).json({ message: 'Không tìm thấy bài nộp' });
+  if (req.user.role === 'student') {
+    if (sub.student_id !== req.user.id) return res.status(403).json({ message: 'Không có quyền' });
+    const canSeeAnswer = sub.answer_visible_date ? new Date().toISOString() >= sub.answer_visible_date : false;
+    const best = sub.score === null ? parseBest(sub.best_attempt) : null;
+    if (!canSeeAnswer) return res.status(403).json({ message: 'Chưa tới giờ xem bài chấm' });
+    if (sub.score === null && !best && !jsonNames(sub.marked_files).length) return res.status(400).json({ message: 'Bài chưa được chấm' });
+  } else if (req.user.role === 'teacher' && sub.teacher_id !== req.user.id) {
+    return res.status(403).json({ message: 'Không có quyền' });
+  }
+  try {
+    const { pages, marked } = await submissionPages(sub);
+    if (!pages.length) return res.status(400).json({ message: 'Bài nộp không có ảnh / file để tải' });
+    const name = `${marked ? 'Bai cham' : 'Bai lam'} - ${sub.full_name} - ${sub.hw_title}`;
+    sendPdf(res, buildPdf(pages, { title: name }), name);
+  } catch (err) {
+    console.error(`[submission-pdf] #${sub.id}: ${err.message}`);
+    res.status(500).json({ message: 'Không tạo được file PDF' });
+  }
+});
+
+// Giáo viên tải bài CẢ LỚP thành 1 file PDF (theo thứ tự danh sách lớp, mỗi học sinh 1 mục trong mục lục PDF).
+// ?nhom=submitted (mặc định: mọi bài đã nộp có ảnh/file) | marked (chỉ bài đã chấm trên ảnh)
+router.get('/homework/:id/pdf', requireRole('teacher', 'admin'), async (req, res) => {
+  const db = getDb();
+  const hw = db.prepare('SELECT h.*,c.teacher_id,c.title class_title,c.custom_student_order FROM homework h JOIN classes c ON h.class_id=c.id WHERE h.id=?').get(req.params.id);
+  if (!hw) return res.status(404).json({ message: 'Không tìm thấy bài tập' });
+  if (req.user.role === 'teacher' && hw.teacher_id !== req.user.id) return res.status(403).json({ message: 'Không có quyền' });
+  const onlyMarked = req.query.nhom === 'marked';
+  const subs = db.prepare(`SELECT s.*,u.full_name,cs.sort_order FROM submissions s JOIN users u ON u.id=s.student_id
+    JOIN class_students cs ON cs.class_id=? AND cs.student_id=s.student_id
+    WHERE s.homework_id=? AND u.active=1`).all(hw.class_id, hw.id)
+    .filter((s) => (onlyMarked ? jsonNames(s.marked_files).length : (submissionFilenames(s).length || jsonNames(s.marked_files).length)));
+  subs.sort((a, b) => (hw.custom_student_order ? (a.sort_order - b.sort_order) : 0) || compareVietnameseName(a.full_name, b.full_name));
+  if (!subs.length) return res.status(400).json({ message: onlyMarked ? 'Chưa có bài nào chấm trên ảnh' : 'Chưa có bài nộp nào có ảnh / file' });
+  try {
+    const all = []; const outline = [];
+    for (const s of subs) {
+      // Cả lớp: không chờ AI sắp trang (bài nộp đã được sắp sẵn lúc nộp), thiếu thì đoán bằng ảnh
+      const { pages } = await submissionPages(s, { allowAi: false });
+      if (!pages.length) continue;
+      outline.push({ title: s.full_name, page: all.length });
+      all.push(...pages);
+    }
+    if (!all.length) return res.status(400).json({ message: 'Không có trang nào để tải' });
+    const name = `${onlyMarked ? 'Bai cham' : 'Bai lam'} ca lop - ${hw.class_title} - ${hw.title}`;
+    sendPdf(res, buildPdf(all, { title: name, outline }), name);
+  } catch (err) {
+    console.error(`[homework-pdf] #${hw.id}: ${err.message}`);
+    res.status(500).json({ message: 'Không tạo được file PDF' });
+  }
+});
+
+// ── BỔ TRỢ: AI soạn sẵn 2–3 câu luyện thêm cho mỗi câu của đề (xem services/supplement.js) ──
+function ownedHomework(req, res) {
+  const hw = getDb().prepare('SELECT h.*,c.teacher_id FROM homework h JOIN classes c ON h.class_id=c.id WHERE h.id=?').get(req.params.id);
+  if (!hw) { res.status(404).json({ message: 'Không tìm thấy bài tập' }); return null; }
+  if (req.user.role === 'teacher' && hw.teacher_id !== req.user.id) { res.status(403).json({ message: 'Không có quyền' }); return null; }
+  return hw;
+}
+router.get('/homework/:id/supplement', requireRole('teacher', 'admin'), (req, res) => {
+  const hw = ownedHomework(req, res);
+  if (hw) res.json(supplement.supplementState(hw));
+});
+// Bắt đầu soạn (chạy nền, giáo viên xem tiến độ qua GET ở trên). body: { prompt, format: 'mc'|'short'|'mixed' }
+router.post('/homework/:id/supplement', requireRole('teacher', 'admin'), (req, res) => {
+  const hw = ownedHomework(req, res);
+  if (!hw) return;
+  try {
+    supplement.startGeneration(hw.id, { prompt: req.body?.prompt, format: req.body?.format });
+    res.status(202).json({ ...supplement.supplementState({ ...hw, supplement_prompt: req.body?.prompt || null }), message: 'AI đang soạn bài tập bổ trợ…' });
+  } catch (err) {
+    res.status(err.status || (err.code === 'AI_OFF' ? 503 : 500)).json({ message: redactSecrets(err.message) });
+  }
+});
+// Giáo viên sửa tay (xóa / sửa câu): body { items, format }
+router.put('/homework/:id/supplement', requireRole('teacher', 'admin'), (req, res) => {
+  const hw = ownedHomework(req, res);
+  if (!hw) return;
+  const items = supplement.saveEdited(hw.id, Array.isArray(req.body?.items) ? req.body.items : [], req.body?.format);
+  res.json({ message: items.length ? 'Đã lưu bài tập bổ trợ' : 'Đã xóa bài tập bổ trợ', items });
+});
+router.delete('/homework/:id/supplement', requireRole('teacher', 'admin'), (req, res) => {
+  const hw = ownedHomework(req, res);
+  if (!hw) return;
+  getDb().prepare('UPDATE homework SET supplement=NULL WHERE id=?').run(hw.id);
+  res.json({ message: 'Đã xóa bài tập bổ trợ' });
+});
+// Học sinh: các câu bổ trợ ứng với câu mình làm sai — khi bài đã chấm và tới giờ xem đáp án
+router.get('/homework/:id/supplement/me', requireRole('student'), (req, res) => {
+  const db = getDb();
+  const hw = db.prepare('SELECT id,class_id,supplement,answer_visible_date FROM homework WHERE id=?').get(req.params.id);
+  if (!hw) return res.status(404).json({ message: 'Không tìm thấy bài tập' });
+  const sub = db.prepare('SELECT * FROM submissions WHERE homework_id=? AND student_id=?').get(hw.id, req.user.id);
+  if (!sub) return res.status(403).json({ message: 'Bạn chưa nộp bài này' });
+  const canSeeAnswer = hw.answer_visible_date ? new Date().toISOString() >= hw.answer_visible_date : false;
+  const view = withBestFallback(sub);
+  if (!canSeeAnswer || view.score === null || view.score === undefined) return res.json({ ready: false, items: [] });
+  res.json({ ready: true, items: supplement.supplementForDetails(hw.supplement, view.grading_details) });
 });
 
 // ── Re-grade with AI (giáo viên bấm chấm lại — chờ kết quả ngay) ─────────

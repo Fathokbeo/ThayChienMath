@@ -477,6 +477,14 @@ function initSchema() {
   if (!hwCols.some(c => c.name === 'time_limit_minutes')) {
     db.exec('ALTER TABLE homework ADD COLUMN time_limit_minutes INTEGER');
   }
+  // "Bổ trợ": AI đọc đề BTVN, soạn sẵn 2–3 câu luyện thêm cho mỗi câu của đề (xem services/supplement.js).
+  //  supplement: JSON { generated_at, items: [{ key, label, difficulty, questions: [...] }] }
+  //  supplement_prompt: lệnh giáo viên tự viết cho AI (chọn dạng câu: trắc nghiệm A/B/C/D, trả lời ngắn…)
+  if (!hwCols.some(c => c.name === 'supplement')) db.exec('ALTER TABLE homework ADD COLUMN supplement TEXT');
+  if (!hwCols.some(c => c.name === 'supplement_prompt')) db.exec('ALTER TABLE homework ADD COLUMN supplement_prompt TEXT');
+  // Bố cục trang bài nộp khi gộp PDF: { order: [chỉ số file], rot: [độ xoay theo chiều kim đồng hồ] }
+  const subCols2 = db.prepare('PRAGMA table_info(submissions)').all();
+  if (!subCols2.some(c => c.name === 'page_layout')) db.exec('ALTER TABLE submissions ADD COLUMN page_layout TEXT');
 
   // Migration: trước đây mỗi lớp giữ 1 BẢN SAO riêng của trợ giảng (class_assistants chứa luôn họ tên,
   // ảnh, SĐT, lịch làm việc) nên sửa ở lớp này không ảnh hưởng lớp khác. Nay tách thành bảng assistants

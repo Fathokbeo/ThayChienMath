@@ -9,12 +9,14 @@ import FileViewer from '../../components/FileViewer';
 import HomeworkReport from '../../components/HomeworkReport';
 import HomeworkStats from '../../components/HomeworkStats';
 import ProxySubmitModal from '../../components/ProxySubmitModal';
+import SupplementPanel from '../../components/SupplementPanel';
 import MarkSubmissionEditor from '../../components/MarkSubmissionEditor';
 import { toast } from '../../components/Toast';
 import { saveWorkbook } from '../../lib/native';
+import { downloadFromApi } from '../../lib/download';
 import { parsePartsConfig, hasObjectiveParts } from '../../lib/homeworkParts';
 import { summarizeEssayFeedback, homeworkHasEssay } from '../../lib/feedbackSummary';
-import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera, PenLine } from 'lucide-react';
+import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera, PenLine, FileDown, Loader2 } from 'lucide-react';
 
 // Danh sách URL file của một bài nộp (hỗ trợ cũ: 1 file, mới: nhiều file dạng JSON)
 function submissionFileUrls(s: any): string[] {
@@ -43,11 +45,20 @@ export default function HomeworkDetail() {
   const [viewFiles, setViewFiles] = useState<string[] | null>(null);
   // Thanh chọn: tất cả / đã nộp / chưa nộp (lọc danh sách), "Nhận xét" (khối nhận xét cả lớp)
   // hoặc "Thống kê" (phổ điểm, tỉ lệ đạt theo câu, lỗi sai phổ biến)
-  const [filter, setFilter] = useState<'all' | 'submitted' | 'missing' | 'review' | 'stats'>('all');
+  const [filter, setFilter] = useState<'all' | 'submitted' | 'missing' | 'review' | 'stats' | 'supplement'>('all');
   // Nộp hộ: giáo viên thu bài trên lớp, chụp ảnh/chọn file rồi nộp thay học sinh (null = bắt đầu từ em chưa nộp đầu tiên)
   const [proxy, setProxy] = useState<{ open: boolean; start: number | null }>({ open: false, start: null });
   // Màn chấm trên bài làm (bút đỏ, chữ, dấu "đ", điểm...) của bài nộp đang chấm
   const [marking, setMarking] = useState(false);
+  // Đang tạo PDF: 'class' = cả lớp, số = id bài nộp của 1 học sinh
+  const [pdfBusy, setPdfBusy] = useState<'class' | number | null>(null);
+  const downloadPdf = async (key: 'class' | number) => {
+    if (pdfBusy) return;
+    setPdfBusy(key);
+    if (key === 'class') toast.info('Đang gộp bài cả lớp thành 1 file PDF…');
+    await downloadFromApi(key === 'class' ? `/homework/${hw.id}/pdf` : `/submissions/${key}/pdf`, `${hw.title}.pdf`);
+    setPdfBusy(null);
+  };
 
   useEffect(() => { fetchHw(); }, [id]);
 
@@ -235,31 +246,40 @@ export default function HomeworkDetail() {
       )}
 
       {/* Danh sách cả lớp + bộ lọc đã nộp / chưa nộp */}
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
+      {/* Điện thoại: thanh lọc 1 hàng vuốt ngang được, các nút thao tác xuống hàng dưới chia đều */}
+      <div className="hd-head">
         <h2 className="section-title" style={{ margin: 0 }}>Danh sách lớp</h2>
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+        <div className="hd-tools">
           {/* Bộ lọc trạng thái nộp */}
-          <div style={{ display: 'flex', gap: 4, background: '#F2F2F4', padding: 4, borderRadius: 10 }}>
+          <div className="hd-tabs" role="tablist">
             {([
               { key: 'all', label: `Tất cả (${roster.length})` },
               { key: 'submitted', label: `Đã nộp (${submittedCount})` },
               { key: 'missing', label: `Chưa nộp (${missingCount})` },
               { key: 'review', label: 'Nhận xét' },
               { key: 'stats', label: 'Thống kê' },
+              { key: 'supplement', label: 'Bổ trợ' },
             ] as const).map(({ key, label }) => (
-              <button key={key} className="btn btn-sm" onClick={() => setFilter(key)}
-                style={{ background: filter === key ? 'white' : 'transparent', boxShadow: filter === key ? '0 2px 6px rgba(0,0,0,0.08)' : 'none', color: filter === key ? '#1F5C68' : '#6E6E73', border: 'none' }}>
+              <button key={key} role="tab" aria-selected={filter === key} className={`btn btn-sm${filter === key ? ' active' : ''}`}
+                onClick={(e) => { setFilter(key); e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); }}>
                 {label}
               </button>
             ))}
           </div>
+          <div className="hd-actions">
           <button className="btn btn-primary btn-sm" onClick={() => setProxy({ open: true, start: null })} disabled={roster.length === 0}
             title="Thu bài trên lớp: chụp ảnh / chọn file rồi nộp hộ từng em, không cần đăng nhập tài khoản học sinh">
             <Camera size={14} /> Nộp hộ
           </button>
+          {/* Bài cả lớp → 1 file PDF: ảnh xoay đúng chiều, trang đúng thứ tự, bài đã chấm trên ảnh dùng bản có nét bút đỏ */}
+          <button className="btn btn-secondary btn-sm" onClick={() => downloadPdf('class')} disabled={submittedCount === 0 || pdfBusy !== null}
+            title="Tải bài làm cả lớp thành 1 file PDF (bài đã chấm trên ảnh lấy bản có nét chấm; mỗi học sinh 1 mục trong mục lục)">
+            {pdfBusy === 'class' ? <Loader2 size={14} className="spin" /> : <FileDown size={14} />} Tải PDF
+          </button>
           <button className="btn btn-success btn-sm" onClick={exportExcel} disabled={roster.length === 0} title="Xuất bảng điểm cả lớp ra Excel">
             <Download size={14} /> Xuất Excel
           </button>
+          </div>
         </div>
       </div>
       {/* Mục "Nhận xét": tổng quan điểm, phổ điểm, nhận xét ngắn từng học sinh — thay cho bảng danh sách */}
@@ -267,9 +287,11 @@ export default function HomeworkDetail() {
         <div style={{ marginTop: 12 }}><HomeworkReport hw={hw} roster={roster} /></div>
       ) : filter === 'stats' ? (
         <div style={{ marginTop: 12 }}><HomeworkStats hw={hw} roster={roster} /></div>
+      ) : filter === 'supplement' ? (
+        <div style={{ marginTop: 12 }}><SupplementPanel homeworkId={hw.id} /></div>
       ) : (
       <div className="table-wrap" style={{ marginTop: 12 }}>
-        <table>
+        <table className="hd-table">
           <thead>
             <tr>
               <th>Học sinh</th>
@@ -289,7 +311,7 @@ export default function HomeworkDetail() {
               const fileUrls = submitted ? submissionFileUrls(s) : [];
               return (
                 <tr key={s.student_id}>
-                  <td><strong>{s.full_name}</strong><div style={{ fontSize: '0.78rem', color: '#86868B' }}>{s.username}</div></td>
+                  <td className="hd-name"><strong>{s.full_name}</strong><div style={{ fontSize: '0.78rem', color: '#86868B' }}>{s.username}</div></td>
                   <td>
                     {submitted
                       ? <>
@@ -315,6 +337,10 @@ export default function HomeworkDetail() {
                             <PenLine size={13} /> Bài đã chấm
                           </button>
                         )}
+                        <button className="btn btn-ghost btn-sm" onClick={() => downloadPdf(s.submission_id)} disabled={pdfBusy !== null}
+                          title={s.marked_files ? 'Tải bài đã chấm (PDF)' : 'Tải bài làm (PDF) — ảnh xoay đúng chiều, trang đúng thứ tự'}>
+                          {pdfBusy === s.submission_id ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />} PDF
+                        </button>
                       </div>
                     ) : submitted && s.structured_answers ? (
                       <span style={{ fontSize: '0.78rem', color: '#6E5A94' }}>Đã làm bài</span>

@@ -22,7 +22,7 @@ const currentIdx = () => ((window.history.state as { idx?: number } | null)?.idx
 
 // Tên mặc định của trang theo đường dẫn (trang chi tiết tự đặt tên cụ thể bằng useBackLabel)
 const LABELS: [RegExp, string][] = [
-  [/^\/teacher\/?$/, 'Tổng quát'], [/^\/teacher\/homework\/?$/, 'Bài tập'], [/^\/teacher\/homework\/\d+/, 'Bài tập'],
+  [/^\/teacher\/?$/, 'Tổng quát'], [/^\/teacher\/homework\/?$/, 'Chấm bài'], [/^\/teacher\/homework\/\d+/, 'Bài tập'],
   [/^\/teacher\/courses\/?$/, 'Khóa học'], [/^\/teacher\/courses\/\d+/, 'Khóa học'], [/^\/teacher\/classes\/\d+/, 'Lớp học'],
   [/^\/teacher\/students/, 'Học sinh'],
   [/^\/admin\/?$/, 'Tổng quan'], [/^\/admin\/courses\/?$/, 'Khóa học'], [/^\/admin\/courses\/\d+/, 'Khóa học'], [/^\/admin\/classes/, 'Lớp học'],

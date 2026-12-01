@@ -8,7 +8,7 @@ import api from '../lib/api';
 import { loadPdfjs } from '../lib/pdfjs';
 import { toast } from './Toast';
 import { formatScore, scoreToWords } from '../lib/scoreWords';
-import { Pen, Type, Check, X, Eraser, Move, Undo2, Redo2, ZoomIn, ZoomOut, Save, Award, Trash2, Loader2 } from 'lucide-react';
+import { Pen, Type, Check, X, Eraser, Move, Undo2, Redo2, ZoomIn, ZoomOut, Save, Award, Trash2, Loader2, RotateCw } from 'lucide-react';
 
 export type MarkItem =
   | { t: 'pen'; c: string; w: number; p: number[] } // p: x0,y0,x1,y1,...
@@ -16,7 +16,9 @@ export type MarkItem =
   | { t: 'tick' | 'cross'; c: string; s: number; x: number; y: number }; // x,y: tâm
 type Pages = MarkItem[][];
 type Tool = 'pen' | 'text' | 'd' | 'tick' | 'cross' | 'score' | 'erase' | 'move';
-interface PageImg { img: CanvasImageSource; w: number; h: number }
+interface PageImg { img: CanvasImageSource; w: number; h: number; src: number } // src: chỉ số file bài nộp gốc
+// Bố cục trang do máy chủ tính (xoay ảnh ngang + sắp thứ tự, xem backend services/submissionPdf.js)
+interface Layout { order: number[]; rot: number[] }
 interface Editing { page: number; idx: number | null; x: number; y: number; s: number; c: string; b?: 1; value: string }
 
 const COLORS = [{ c: '#E0241B', label: 'Đỏ' }, { c: '#1D4ED8', label: 'Xanh' }];
@@ -153,10 +155,30 @@ function wrapText(text: string, s: number, maxW: number, b?: 1): string {
   return lines.join('\n');
 }
 
+// Xoay 1 trang theo chiều kim đồng hồ (90/180/270) → trang mới vẽ trên canvas
+function rotatePage(pg: PageImg, deg: number): PageImg {
+  const d = ((deg % 360) + 360) % 360;
+  if (!d) return pg;
+  const side = d === 180 ? { w: pg.w, h: pg.h } : { w: pg.h, h: pg.w };
+  const cv = document.createElement('canvas');
+  cv.width = side.w; cv.height = side.h;
+  const ctx = cv.getContext('2d')!;
+  ctx.translate(side.w / 2, side.h / 2);
+  ctx.rotate((d * Math.PI) / 180);
+  ctx.drawImage(pg.img, -pg.w / 2, -pg.h / 2, pg.w, pg.h);
+  return { img: cv, w: side.w, h: side.h, src: pg.src };
+}
+
+// Sắp trang theo bố cục: thứ tự file + độ xoay từng file (trang PDF nhiều trang đi liền nhau)
+function arrangePages(raw: PageImg[], layout: Layout | null, nFiles: number): PageImg[] {
+  if (!layout || layout.order.length !== nFiles) return raw;
+  return layout.order.flatMap((src) => raw.filter((p) => p.src === src).map((p) => rotatePage(p, layout.rot[src] || 0)));
+}
+
 // ── Nạp ảnh trang bài làm (ảnh chụp / PDF) ──────────────────────────
 async function loadPages(urls: string[], objectUrls: string[]): Promise<PageImg[]> {
   const out: PageImg[] = [];
-  for (const url of urls) {
+  for (const [src, url] of urls.entries()) {
     const res = await fetch(url);
     if (!res.ok) throw new Error(`Không tải được bài làm (${res.status})`);
     if (isPdf(url)) {
@@ -173,7 +195,7 @@ async function loadPages(urls: string[], objectUrls: string[]): Promise<PageImg[
         ctx.fillStyle = '#fff';
         ctx.fillRect(0, 0, cv.width, cv.height);
         await page.render({ canvasContext: ctx, viewport }).promise;
-        out.push({ img: cv, w: cv.width, h: cv.height });
+        out.push({ img: cv, w: cv.width, h: cv.height, src });
       }
       doc.destroy?.();
     } else {
@@ -183,7 +205,7 @@ async function loadPages(urls: string[], objectUrls: string[]): Promise<PageImg[
       const img = new Image();
       img.src = obj;
       await img.decode();
-      out.push({ img, w: img.naturalWidth, h: img.naturalHeight });
+      out.push({ img, w: img.naturalWidth, h: img.naturalHeight, src });
     }
   }
   return out;
@@ -220,6 +242,9 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
   const [hadSaved, setHadSaved] = useState(false);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
+  // Bố cục trang hiện tại (thứ tự + độ xoay từng file); layoutDirty = giáo viên vừa xoay trang, cần lưu
+  const layoutRef = useRef<Layout | null>(null);
+  const [layoutDirty, setLayoutDirty] = useState(false);
 
   const [tool, setTool] = useState<Tool>('pen');
   const [color, setColor] = useState(COLORS[0].c);
@@ -258,8 +283,11 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
         ]);
         if (cancelled) return;
         const savedPages: Pages = Array.isArray(saved?.marks?.pages) ? saved.marks.pages : [];
-        setPageImgs(imgs);
-        setPages(imgs.map((_, i) => (Array.isArray(savedPages[i]) ? savedPages[i] : [])));
+        const lay: Layout | null = saved?.layout && Array.isArray(saved.layout.order) ? { order: saved.layout.order, rot: saved.layout.rot || [] } : null;
+        layoutRef.current = lay && lay.order.length === urls.length ? lay : { order: urls.map((_, i) => i), rot: urls.map(() => 0) };
+        const arranged = arrangePages(imgs, layoutRef.current, urls.length);
+        setPageImgs(arranged);
+        setPages(arranged.map((_, i) => (Array.isArray(savedPages[i]) ? savedPages[i] : [])));
         setHadSaved(!!saved?.marked_files?.length);
         setStatus('ready');
       } catch (e: any) {
@@ -492,6 +520,25 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
 
   // ── Lưu ──
   const initialNum = initialScore.trim() === '' ? null : Number(initialScore.replace(',', '.'));
+  // Xoay 1 trang 90° (cả file đó, nếu là PDF nhiều trang). Chỉ khi các trang của file đó CHƯA có nét chấm —
+  // nét chấm gắn theo toạ độ trang, xoay sau khi chấm sẽ lệch.
+  const rotateSrc = (src: number) => {
+    const lay = layoutRef.current;
+    if (!lay) return;
+    if (pagesRef.current.some((items, i) => pageImgs[i]?.src === src && items.length > 0)) {
+      toast.error('Trang này đã có nét chấm — xóa nét chấm trên trang trước khi xoay');
+      return;
+    }
+    lay.rot[src] = ((lay.rot[src] || 0) + 90) % 360;
+    setPageImgs(pageImgs.map((p, i) => {
+      if (p.src !== src) return p;
+      drawnRef.current[i] = { items: null, w: 0, hide: -1 }; // vẽ lại trang này
+      return rotatePage(p, 90);
+    }));
+    setLayoutDirty(true);
+    setDirty(true);
+  };
+
   const save = async () => {
     commitEditing();
     if (Number.isNaN(scoreNum)) { toast.error('Điểm không hợp lệ'); return; }
@@ -500,6 +547,10 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
     const sendScore = scoreNum !== null && scoreNum !== initialNum;
     setSaving(true);
     try {
+      if (layoutDirty && layoutRef.current) {
+        await api.put(`/submissions/${submissionId}/layout`, layoutRef.current);
+        setLayoutDirty(false);
+      }
       if (cur.every((p) => p.length === 0)) {
         // Không còn nét nào → bỏ bài chấm trên ảnh (nếu đã có)
         if (hadSaved) await api.delete(`/submissions/${submissionId}/marks`);
@@ -508,7 +559,7 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
           await api.put(`/submissions/${submissionId}/grade`, { score: scoreNum, feedback });
           r = { score: scoreNum, feedback: feedback || null };
         }
-        toast.success(hadSaved ? 'Đã bỏ nét chấm trên bài' : sendScore ? 'Đã lưu điểm' : 'Chưa có nét chấm nào');
+        toast.success(hadSaved ? 'Đã bỏ nét chấm trên bài' : sendScore ? 'Đã lưu điểm' : layoutDirty ? 'Đã lưu chiều xoay trang' : 'Chưa có nét chấm nào');
         setDirty(false);
         onSaved({ ...r, marked: false });
         return;
@@ -642,6 +693,12 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
               <div style={{ position: 'absolute', top: 6, left: -2, transform: 'translateX(-100%)', color: '#C9D1D3', fontSize: '0.72rem', paddingRight: 6, whiteSpace: 'nowrap' }}>
                 {availW > cssW + 80 ? `Trang ${i + 1}` : ''}
               </div>
+              {pages[i]?.length === 0 && (
+                <button type="button" onClick={() => rotateSrc(pg.src)} title="Xoay trang 90° (khi ảnh bị chụp ngang / ngược)" aria-label={`Xoay trang ${i + 1}`}
+                  style={{ position: 'absolute', top: 8, right: 8, zIndex: 2, display: 'inline-flex', alignItems: 'center', gap: 4, padding: '4px 9px', borderRadius: 99, border: 0, cursor: 'pointer', fontFamily: 'inherit', fontSize: '0.74rem', fontWeight: 600, color: '#fff', background: 'rgba(29,29,31,0.62)' }}>
+                  <RotateCw size={13} /> Xoay
+                </button>
+              )}
               <canvas ref={(el) => { canvasRefs.current[i] = el; if (!el) drawnRef.current[i] = { items: null, w: 0, hide: -1 }; }}
                 onPointerDown={(e) => onPointerDown(e, i)} onPointerMove={onPointerMove} onPointerUp={onPointerUp} onPointerCancel={onPointerCancel}
                 style={{ width: cssW, height: h, display: 'block', background: '#fff', boxShadow: '0 4px 16px rgba(0,0,0,0.3)', touchAction, userSelect: 'none', WebkitUserSelect: 'none', cursor: tool === 'move' ? 'grab' : tool === 'text' ? 'text' : 'crosshair' }} />

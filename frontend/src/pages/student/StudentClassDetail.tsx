@@ -11,12 +11,15 @@ import SubmitHomeworkView from '../../components/SubmitHomeworkView';
 import { type StudentAnswers } from '../../components/PartsSolver';
 import useIsMobile from '../../lib/useIsMobile';
 import { toast } from '../../components/Toast';
+import { downloadFromApi } from '../../lib/download';
+import { FEATURES } from '../../lib/features';
+import StudentSupplement from '../../components/StudentSupplement';
 import { parsePartsConfig, hasObjectiveParts, hasEssay, emptyStudentAnswers, PART_LABELS, PART_ORDER, type PartKey, parseHsaConfig, emptyHsaStudentAnswers, type HsaConfig, formatRemainingMs, formatDeadlineRemaining } from '../../lib/homeworkParts';
 import { parseAttachments, isViewableFile } from '../../lib/attachments';
 import RankingBoard from '../../components/RankingBoard';
 import {
   Play, ClipboardList, BookOpen, Upload, CheckCircle, Clock, Eye, Bot, Lock, FileText, Layers, Video,
-  ChevronDown, ChevronRight, ChevronUp, Trophy, Star, Paperclip, Download, Timer, PenLine
+  ChevronDown, ChevronRight, ChevronUp, Trophy, Star, Paperclip, Download, Timer, PenLine, FileDown, Sparkles
 } from 'lucide-react';
 
 // Khóa lưu tạm đáp án đang làm dở của 1 bài, để không mất khi lỡ thoát ra giữa chừng.
@@ -40,6 +43,8 @@ function markedFileUrls(hw: any): string[] {
 export default function StudentClassDetail() {
   const { id } = useParams();
   const [cls, setCls] = useState<any>(null);
+  const [pdfBusy, setPdfBusy] = useState<number | null>(null); // id bài nộp đang tạo file PDF
+  const [supplementOf, setSupplementOf] = useState<{ id: number; title: string } | null>(null); // "BT bổ trợ" đang mở
   useBackLabel(cls?.title);
   // ?tab=todo|ranking: mở thẳng tab đó (vd từ "Việc cần làm" ở trang Tổng quan)
   const [searchParams] = useSearchParams();
@@ -307,6 +312,20 @@ export default function StudentClassDetail() {
       submittedUrls.length > 0 && { key: 'nop', cls: 'btn-ghost', icon: <Eye size={13} />, label: `Bài đã nộp (${submittedUrls.length})`, onClick: () => setViewFiles(submittedUrls) },
       // Bài thầy cô đã chấm trên ảnh bài làm (bút đỏ, điểm...) — server chỉ gửi từ giờ mở đáp án
       markedUrls.length > 0 && { key: 'cham', cls: 'btn-marked', icon: <PenLine size={13} />, label: 'Bài thầy chấm', onClick: () => setViewFiles(markedUrls) },
+      // Tải bài đã chấm về máy: 1 file PDF (ảnh xoay đúng chiều, trang đúng thứ tự; có nét bút thầy cô nếu chấm trên ảnh)
+      !!hw.can_see_answer && hasGrade && (markedUrls.length > 0 || submittedUrls.length > 0) && {
+        key: 'pdf', cls: 'btn-ghost', icon: <FileDown size={13} />, label: pdfBusy === hw.submission_id ? 'Đang tạo PDF…' : isMobile ? 'Tải bài chấm' : 'Tải bài chấm (PDF)',
+        onClick: async () => {
+          if (pdfBusy) return;
+          setPdfBusy(hw.submission_id);
+          await downloadFromApi(`/submissions/${hw.submission_id}/pdf`, `${hw.title}.pdf`);
+          setPdfBusy(null);
+        },
+      },
+      // BT bổ trợ: câu luyện thêm ứng với câu làm sai — ĐANG ẨN sau cờ FEATURES.studentSupplement
+      FEATURES.studentSupplement && !!hw.can_see_answer && hasGrade && !!hw.has_supplement && {
+        key: 'botro', cls: 'btn-secondary', icon: <Sparkles size={13} />, label: 'BT bổ trợ', onClick: () => setSupplementOf({ id: hw.id, title: hw.title }),
+      },
       !!hw.can_see_answer && !!hw.answer_file && { key: 'da', cls: 'btn-success', icon: <Eye size={13} />, label: 'Đáp án', onClick: () => setViewFiles([fileUrl(`/uploads/homework/${hw.answer_file}`)]) },
       !!hw.can_see_answer && !!hw.solution_video_url && { key: 'video', cls: 'btn-secondary', icon: <Video size={13} />, label: 'Video chữa', onClick: () => setSolutionVideo({ title: hw.title, url: hw.solution_video_url }) },
     ].filter(Boolean) as { key: string; cls: string; icon: React.ReactNode; label: string; onClick: () => void }[];
@@ -716,6 +735,7 @@ export default function StudentClassDetail() {
 
       {/* File Viewer */}
       {viewFiles && <FileViewer files={viewFiles} onClose={() => setViewFiles(null)} />}
+      {supplementOf && <StudentSupplement homeworkId={supplementOf.id} title={supplementOf.title} onClose={() => setSupplementOf(null)} />}
     </div>
   );
 }

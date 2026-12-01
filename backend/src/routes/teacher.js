@@ -329,7 +329,7 @@ router.get('/classes/:id', (req, res) => {
   const chapters = db.prepare('SELECT * FROM chapters WHERE class_id=? ORDER BY chapter_order,created_at').all(req.params.id);
   const lessons = db.prepare('SELECT * FROM lessons WHERE class_id=? ORDER BY lesson_order,created_at').all(req.params.id);
   const homework = db.prepare('SELECT * FROM homework WHERE class_id=? ORDER BY hw_order,created_at').all(req.params.id);
-  homework.forEach((h) => { delete h.feedback_rubric; }); // nội bộ, không hiển thị trên web
+  homework.forEach((h) => { delete h.feedback_rubric; h.has_supplement = !!h.supplement; delete h.supplement; delete h.supplement_prompt; }); // nội bộ, không hiển thị trên web
   const assistants = db.prepare(`
     SELECT a.*, (SELECT COUNT(*) FROM class_assistants x WHERE x.assistant_id=a.id) class_count
     FROM class_assistants ca JOIN assistants a ON ca.assistant_id=a.id
@@ -383,20 +383,27 @@ router.get('/classes', (req, res) => {
   res.json(db.prepare(q + ' ORDER BY co.title, cl.title').all(...p));
 });
 
-// ── Mục "Bài tập": mọi bài tập của các lớp giáo viên dạy (admin: mọi lớp), chia theo lớp ──
+// ── Mục "Chấm bài": mọi bài tập của các lớp giáo viên dạy (admin: mọi lớp), chia theo lớp ──
 // Mỗi bài: hạn nộp, chương, số học sinh đã nộp / sĩ số, số bài chờ chấm tay, đang chờ AI chấm, điểm TB (thang bài).
 router.get('/homework', (req, res) => {
   const db = getDb();
   const own = req.user.role === 'teacher' ? ' AND cl.teacher_id=?' : '';
   const p = req.user.role === 'teacher' ? [req.user.id] : [];
   const classes = db.prepare(`
-    SELECT cl.id, cl.title, co.title course_title,
+    SELECT cl.id, cl.title, cl.course_id, co.title course_title,
       (SELECT COUNT(*) FROM class_students cs JOIN users u ON u.id=cs.student_id WHERE cs.class_id=cl.id AND u.active=1) student_count
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id
     WHERE cl.active=1${own} ORDER BY co.title, cl.title
   `).all(...p);
+  // Chương của các lớp — bên phải chia bài tập theo chương (Đại số / Hình học / phần khác), như trang lớp
+  const chapters = db.prepare(`
+    SELECT ch.id, ch.class_id, ch.title, ch.subject, ch.section_title, ch.chapter_order
+    FROM chapters ch JOIN classes cl ON cl.id=ch.class_id
+    WHERE cl.active=1${own} ORDER BY ch.chapter_order, ch.created_at
+  `).all(...p);
   const homework = db.prepare(`
-    SELECT h.id, h.class_id, h.title, h.due_date, h.created_at, h.max_score, h.exam_type, h.parts_config,
+    SELECT h.id, h.class_id, h.chapter_id, h.hw_order, h.title, h.due_date, h.created_at, h.max_score, h.exam_type, h.parts_config,
+      h.supplement IS NOT NULL has_supplement,
       h.pdf_file IS NOT NULL has_pdf, h.answer_file IS NOT NULL has_answer, ch.title chapter_title,
       (SELECT COUNT(*) FROM submissions s JOIN users u ON u.id=s.student_id WHERE s.homework_id=h.id AND u.active=1) submitted,
       (SELECT COUNT(*) FROM submissions s WHERE s.homework_id=h.id AND s.score IS NULL
@@ -407,7 +414,7 @@ router.get('/homework', (req, res) => {
     WHERE cl.active=1${own}
     ORDER BY CASE WHEN h.due_date IS NULL THEN 1 ELSE 0 END, h.due_date DESC, h.created_at DESC
   `).all(...p);
-  res.json({ classes, homework, now: new Date().toISOString() });
+  res.json({ classes, chapters, homework, now: new Date().toISOString() });
 });
 
 // ── Class Students ─────────────────────────────────────────────────────
