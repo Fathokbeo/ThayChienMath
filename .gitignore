@@ -38,3 +38,4 @@ Thumbs.db
 
 # Video hướng dẫn (file nặng, không đưa lên git)
 video/
+.delegate/
