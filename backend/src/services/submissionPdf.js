@@ -294,4 +294,4 @@ function sendPdf(res, buf, filename) {
   res.end(buf);
 }
 
-module.exports = { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf, guessRotation, filenamesOf };
+module.exports = { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf, guessRotation, filenamesOf, jpegPage, pdfFilePages };

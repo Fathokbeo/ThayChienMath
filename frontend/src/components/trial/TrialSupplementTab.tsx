@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Sparkles, Loader2, Eye, EyeOff, CheckCircle2, AlertCircle } from 'lucide-react';
+import { Sparkles, Loader2, Eye, EyeOff, CheckCircle2, AlertCircle, RotateCcw } from 'lucide-react';
 import api from '../../lib/api';
 import { DIFF_LABEL, type SuppQuestion } from '../SupplementPanel';
 import { toast } from '../Toast';
@@ -17,14 +17,6 @@ type Props = {
   reloadStatus: () => void;
   onReloadAssignments: () => void;
 };
-
-const FORMATS = [
-  { key: 'mc', label: 'Trắc nghiệm A/B/C/D' },
-  { key: 'short', label: 'Trả lời ngắn' },
-  { key: 'mixed', label: 'Trộn cả hai' },
-] as const;
-
-type SuppFormat = (typeof FORMATS)[number]['key'];
 
 function QuestionCard({ q, index }: { q: SuppQuestion; index: number }) {
   const [showAns, setShowAns] = useState(false);
@@ -59,14 +51,13 @@ function QuestionCard({ q, index }: { q: SuppQuestion; index: number }) {
   );
 }
 
-// Tab "BT cá nhân hóa": AI soạn câu bổ trợ theo đề, ghép riêng cho từng học sinh đã chấm theo các câu làm sai
+// Tab "BT cá nhân hóa": AI tự soạn (miễn phí) khi bấm AI chấm bài đầu tiên của đề — mỗi câu của đề 3 câu, dạng trộn;
+// ghép riêng cho từng học sinh đã chấm theo các câu làm sai. POST chỉ dùng để "Thử lại" (không body, không trừ lượt).
 export default function TrialSupplementTab({
   assignments, selectedId, onSelectId, onStatus, reloadStatus, onReloadAssignments,
 }: Props) {
   const [data, setData] = useState<TrialSupplementData | null>(null);
   const [loadedId, setLoadedId] = useState<number | null>(null);
-  const [format, setFormat] = useState<SuppFormat>('mc');
-  const [prompt, setPrompt] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const prevGenRef = useRef(false);
 
@@ -113,15 +104,12 @@ export default function TrialSupplementTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isGenerating, activeId]);
 
+  // Thử lại / soạn khi còn 'none' — không cần body, không trừ lượt
   const generate = async () => {
     if (activeId == null) return;
-    if (activeData?.supplement && !window.confirm('Soạn lại sẽ thay toàn bộ BT cá nhân hóa của đề này (tốn 1 lượt). Tiếp tục?')) return;
     setSubmitting(true);
     try {
-      const { data: res } = await api.post<{ message?: string; status?: TrialStatus }>(`/trial/assignments/${activeId}/supplement`, {
-        format,
-        prompt: prompt.trim() || undefined,
-      });
+      const { data: res } = await api.post<{ message?: string; status?: TrialStatus }>(`/trial/assignments/${activeId}/supplement`);
       if (res.status) onStatus(res.status);
       toast.info(res.message || 'AI đang soạn BT cá nhân hóa — thường mất 1–2 phút');
       load(activeId, true);
@@ -160,43 +148,17 @@ export default function TrialSupplementTab({
           </select>
         </div>
 
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-          {FORMATS.map((f) => (
-            <button
-              key={f.key}
-              type="button"
-              className={`ph-chip ${format === f.key ? 'active' : ''}`}
-              onClick={() => setFormat(f.key)}
-            >
-              {f.label}
-            </button>
-          ))}
-        </div>
-
-        <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.86rem', fontWeight: 600 }}>
-          Lệnh riêng cho AI <span style={{ fontWeight: 400, color: '#86868B' }}>(tùy chọn)</span>
-          <textarea
-            className="input"
-            value={prompt}
-            maxLength={1000}
-            onChange={(e) => setPrompt(e.target.value)}
-            placeholder="VD: Đổi số liệu, mức độ vừa sức, tập trung các lỗi sai hay gặp về dấu và điều kiện xác định."
-          />
-        </label>
-
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-          <button type="button" className="btn btn-primary" disabled={submitting || isGenerating} onClick={generate}>
-            {isGenerating
-              ? <><Loader2 size={15} style={{ animation: 'spin 0.8s linear infinite' }} /> AI đang soạn…</>
-              : <><Sparkles size={15} /> {activeData?.supplement ? 'Soạn lại BT cá nhân hóa' : 'AI soạn BT cá nhân hóa'}</>}
-          </button>
-          <span style={{ fontSize: '0.8rem', color: '#6E6E73' }}>Tốn 1 lượt cho cả đề, tự ghép bài riêng cho từng học sinh đã chấm.</span>
+        <div style={{ fontSize: '0.8rem', color: '#6E6E73' }}>
+          Miễn phí, đi kèm lượt chấm: AI tự soạn 3 câu luyện thêm cho mỗi câu của đề và ghép bài riêng cho từng học sinh đã chấm.
         </div>
 
         {activeData?.supplement_status === 'failed' && (
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#B04A2A', background: '#F8E6DF', borderRadius: 10, padding: '8px 12px', fontSize: '0.86rem' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#B04A2A', background: '#F8E6DF', borderRadius: 10, padding: '8px 12px', fontSize: '0.86rem', flexWrap: 'wrap' }}>
             <AlertCircle size={16} style={{ flexShrink: 0 }} />
-            <span>Soạn BT không thành công{activeData.supplement_error ? `: ${activeData.supplement_error}` : ''} (lượt đã được hoàn lại).</span>
+            <span style={{ flex: '1 1 200px' }}>Soạn BT không thành công{activeData.supplement_error ? `: ${activeData.supplement_error}` : ''}.</span>
+            <button type="button" className="btn btn-outline btn-sm" disabled={submitting} onClick={generate}>
+              {submitting ? <Loader2 size={13} style={{ animation: 'spin 0.8s linear infinite' }} /> : <RotateCcw size={13} />} Thử lại
+            </button>
           </div>
         )}
       </div>
@@ -206,7 +168,8 @@ export default function TrialSupplementTab({
       ) : isGenerating ? (
         <div className="card" style={{ color: '#515154', textAlign: 'center', padding: '2rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
           <Loader2 size={24} color="#1F5C68" style={{ animation: 'spin 0.8s linear infinite' }} />
-          <div>AI đang đọc đề và soạn câu bổ trợ — trang sẽ tự cập nhật khi xong.</div>
+          <div>AI đang soạn 3 câu luyện thêm cho mỗi câu của đề…</div>
+          <div style={{ fontSize: '0.82rem', color: '#86868B' }}>Trang sẽ tự cập nhật khi xong.</div>
         </div>
       ) : activeData?.supplement_status === 'ready' ? (
         !activeData.students.length ? (
@@ -252,9 +215,17 @@ export default function TrialSupplementTab({
             ))}
           </div>
         )
-      ) : (
+      ) : activeData?.supplement_status === 'failed' ? null : assignment.graded_count === 0 ? (
         <div className="card" style={{ color: '#6E6E73', textAlign: 'center', padding: '2rem', fontSize: '0.92rem' }}>
-          Chọn dạng câu hỏi rồi bấm “AI soạn BT cá nhân hóa” để tạo bài luyện riêng theo lỗi sai của từng học sinh.
+          BT cá nhân hóa sẽ được AI tự soạn khi bạn bấm AI chấm bài đầu tiên của đề này.{' '}
+          Sang tab <Link className="link" to="/cham-thu/but-do">Chấm bút đỏ</Link> để tải bài làm và chấm.
+        </div>
+      ) : (
+        <div className="card" style={{ color: '#6E6E73', textAlign: 'center', padding: '2rem', fontSize: '0.92rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
+          <div>Đề này đã có bài được chấm nhưng chưa có BT cá nhân hóa.</div>
+          <button type="button" className="btn btn-primary" disabled={submitting} onClick={generate}>
+            {submitting ? <Loader2 size={15} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Sparkles size={15} />} AI soạn BT cá nhân hóa
+          </button>
         </div>
       )}
     </div>

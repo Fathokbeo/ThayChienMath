@@ -111,7 +111,7 @@ export default function TrialGrading() {
               Chấm bài AI — Dùng thử
             </h1>
             <p style={{ margin: 0, color: '#6E6E73', fontSize: '0.9rem' }}>
-              1 lượt = AI chấm 1 bài hoặc soạn BT cá nhân hóa cho 1 đề. Dữ liệu dùng thử tách biệt hoàn toàn với hệ thống lớp học.
+              1 lượt = AI chấm 1 bài (kèm sửa bút đỏ lên bài; BT cá nhân hóa của đề được soạn miễn phí). Dữ liệu dùng thử tách biệt hoàn toàn với hệ thống lớp học.
             </p>
           </div>
 
@@ -198,7 +198,7 @@ export default function TrialGrading() {
             reloadStatus={loadStatus}
           />
         ) : activeTab === 'nhan-xet' ? (
-          <TrialFeedbackTab assignments={assignments || []} />
+          <TrialFeedbackTab assignments={assignments || []} students={students} selectedId={selectedId} onSelectId={setSelectedId} />
         ) : (
           <TrialSupplementTab
             assignments={assignments || []}

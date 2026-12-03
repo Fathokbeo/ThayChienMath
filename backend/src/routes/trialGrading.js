@@ -1,6 +1,7 @@
 // "CHẤM BÀI" dùng thử — khách (mọi vai trò đã đăng nhập + đã liên kết Google) trải nghiệm chấm bài AI trên dữ liệu RIÊNG:
-// đề chấm (đề + đáp án), danh sách tên học sinh, bài làm, chấm AI / chấm tay / bút đỏ, nhận xét, BT cá nhân hóa.
-// Mỗi lần AI chấm 1 bài hoặc soạn BT cho 1 đề = 1 lượt (xem services/trialGrading.js). Xem .delegate/trial-contract.md.
+// đề chấm (đề + đáp án), danh sách tên học sinh, bài làm, chấm AI (kèm AI sửa bút đỏ lên ảnh) / chấm tay / bút đỏ, nhận xét,
+// BT cá nhân hóa (tự soạn khi AI chấm bài đầu tiên của đề). Mỗi lần AI chấm 1 bài = 1 lượt (xem services/trialGrading.js).
+// Xem .delegate/trial-contract.md.
 const express = require('express');
 const router = express.Router();
 const path = require('path');
@@ -11,6 +12,7 @@ const { gradeSubmission, claudeReady } = require('../services/aiGrading');
 const supplement = require('../services/supplement');
 const trial = require('../services/trialGrading');
 const { redactSecrets } = require('../services/security');
+const { aiMarkSubmission } = require('../services/aiMarks');
 
 const { TRIAL_DIR, rmTrialFiles, jsonNames } = trial;
 const MAX_STUDENTS = 200;
@@ -210,29 +212,36 @@ router.post('/submissions/:id/grade-ai', (req, res) => {
   if (!trial.consume(req.user.id)) return fail(res, 403, 'Bạn đã dùng hết lượt chấm thử', 'QUOTA_EXCEEDED');
   db.prepare("UPDATE trial_submissions SET grading_status='grading',grading_error=NULL WHERE id=?").run(s.id);
   runGrading(s.id, req.user.id, a, files);
+  // BT cá nhân hóa tự soạn (miễn phí, đi kèm lượt chấm) — chạy song song với chấm
+  if (a && !['generating', 'ready'].includes(a.supplement_status) && claudeReady()) startTrialSupplement(a, req.user.id);
   res.json({ message: 'AI đang chấm bài', grading_status: 'grading', status: trial.statusOf(req.user.id) });
 });
 
-// Chấm nền: lỗi → 'failed' + hoàn lượt
-function runGrading(subId, userId, a, files) {
+// Chấm nền: lỗi → 'failed' + hoàn lượt. Chấm xong: lưu điểm (vẫn 'grading') → AI sửa bút đỏ lên ảnh → 'done'.
+// Vẽ bút đỏ lỗi không làm bài thành 'failed' và không hoàn lượt.
+async function runGrading(subId, userId, a, files) {
   const answerPath = a.answer_file ? path.join(TRIAL_DIR, a.answer_file) : null;
   const subPaths = files.map((n) => path.join(TRIAL_DIR, n));
   const max = a.max_score || 10;
-  gradeSubmission(answerPath, subPaths, max, a.note || '', {})
-    .then((r) => {
-      const score = Math.max(0, Math.min(max, round2(Number(r?.score) || 0)));
-      getDb().prepare("UPDATE trial_submissions SET score=?,feedback=?,grading_details=?,grading_status='done',grading_error=NULL,graded_at=? WHERE id=?")
-        .run(score, r?.feedback || `Tổng điểm: ${score}/${max}.`, JSON.stringify(r?.details || []), new Date().toISOString(), subId);
-      console.log(`[trial] ✅ Đã chấm bài thử #${subId}: ${score}/${max}`);
-    })
-    .catch((err) => {
-      const msg = err.code === 'AI_OFF' ? err.message : `AI chấm lỗi: ${redactSecrets(String(err.message || '')).slice(0, 200)}`;
-      console.error(`[trial] chấm bài thử #${subId} lỗi: ${redactSecrets(String(err.message || ''))}`);
-      try {
-        getDb().prepare("UPDATE trial_submissions SET grading_status='failed',grading_error=? WHERE id=?").run(msg, subId);
-        trial.refund(userId);
-      } catch (e) { console.error('[trial]', e.message); }
-    });
+  try {
+    const r = await gradeSubmission(answerPath, subPaths, max, a.note || '', {});
+    const score = Math.max(0, Math.min(max, round2(Number(r?.score) || 0)));
+    getDb().prepare('UPDATE trial_submissions SET score=?,feedback=?,grading_details=?,grading_error=NULL,graded_at=? WHERE id=?')
+      .run(score, r?.feedback || `Tổng điểm: ${score}/${max}.`, JSON.stringify(r?.details || []), new Date().toISOString(), subId);
+    console.log(`[trial] ✅ Đã chấm bài thử #${subId}: ${score}/${max}`);
+  } catch (err) {
+    const msg = err.code === 'AI_OFF' ? err.message : `AI chấm lỗi: ${redactSecrets(String(err.message || '')).slice(0, 200)}`;
+    console.error(`[trial] chấm bài thử #${subId} lỗi: ${redactSecrets(String(err.message || ''))}`);
+    try {
+      getDb().prepare("UPDATE trial_submissions SET grading_status='failed',grading_error=? WHERE id=?").run(msg, subId);
+      trial.refund(userId);
+    } catch (e) { console.error('[trial]', e.message); }
+    return;
+  }
+  await aiMarkSubmission({ kind: 'trial', id: subId }).catch(() => {}); // tự bắt lỗi bên trong
+  try {
+    getDb().prepare("UPDATE trial_submissions SET grading_status='done' WHERE id=?").run(subId);
+  } catch (e) { console.error('[trial]', e.message); }
 }
 
 const scoreOk = (score, max) => score !== null && score !== undefined && score !== '' && Number.isFinite(Number(score))
@@ -331,27 +340,19 @@ router.get('/feedback', (req, res) => {
 });
 
 // ── BT cá nhân hóa ───────────────────────────────────────────────────
-router.post('/assignments/:id/supplement', (req, res) => {
-  const a = ownAssignment(req, res);
-  if (!a) return;
-  if (a.supplement_status === 'generating') return fail(res, 409, 'AI đang soạn bài tập cho đề này, đợi một chút');
-  const format = req.body?.format || 'mc';
-  if (!['mc', 'short', 'mixed'].includes(format)) return fail(res, 400, 'Dạng câu không hợp lệ');
-  const prompt = String(req.body?.prompt || '').trim().slice(0, 3000);
-  if (!trial.hasQuota(req.user.id)) return fail(res, 403, 'Bạn đã dùng hết lượt dùng thử', 'QUOTA_EXCEEDED');
-  if (!claudeReady()) return fail(res, 503, 'AI đang tạm tắt, vui lòng thử lại sau', 'AI_OFF');
-  if (!trial.consume(req.user.id)) return fail(res, 403, 'Bạn đã dùng hết lượt dùng thử', 'QUOTA_EXCEEDED');
-  const db = getDb();
-  db.prepare("UPDATE trial_assignments SET supplement_status='generating',supplement_error=NULL WHERE id=?").run(a.id);
-  const userId = req.user.id;
+// Tự soạn (không chọn dạng / không viết lệnh): MỖI câu của đề → 3 câu, trộn trắc nghiệm + trả lời ngắn.
+// Miễn phí (đi kèm lượt chấm) → lỗi chỉ báo 'failed', không trừ / hoàn lượt.
+const SUPPLEMENT_FORMAT = 'mixed';
+function startTrialSupplement(a, userId) { // eslint-disable-line no-unused-vars
+  getDb().prepare("UPDATE trial_assignments SET supplement_status='generating',supplement_error=NULL WHERE id=?").run(a.id);
   supplement.generateSupplementFromFiles({
     pdfPath: path.join(TRIAL_DIR, a.pdf_file),
     answerPath: a.answer_file ? path.join(TRIAL_DIR, a.answer_file) : null,
-    prompt, format,
+    prompt: '', format: SUPPLEMENT_FORMAT, perQuestion: 3,
   })
     .then((items) => {
       getDb().prepare("UPDATE trial_assignments SET supplement=?,supplement_status='ready',supplement_error=NULL WHERE id=?")
-        .run(JSON.stringify({ generated_at: new Date().toISOString(), format, items }), a.id);
+        .run(JSON.stringify({ generated_at: new Date().toISOString(), format: SUPPLEMENT_FORMAT, items }), a.id);
       console.log(`[trial] ✅ Soạn BT cá nhân hóa cho đề thử #${a.id}: ${items.length} câu gốc`);
     })
     .catch((err) => {
@@ -359,10 +360,21 @@ router.post('/assignments/:id/supplement', (req, res) => {
       console.error(`[trial] soạn BT đề thử #${a.id} lỗi: ${redactSecrets(String(err.message || ''))}`);
       try {
         getDb().prepare("UPDATE trial_assignments SET supplement_status='failed',supplement_error=? WHERE id=?").run(msg, a.id);
-        trial.refund(userId);
       } catch (e) { console.error('[trial]', e.message); }
     });
-  res.json({ message: 'AI đang soạn bài tập cá nhân hóa', supplement_status: 'generating', status: trial.statusOf(userId) });
+}
+
+// "Thử lại" soạn BT (khi lần tự soạn trước lỗi) — không trừ lượt
+router.post('/assignments/:id/supplement', (req, res) => {
+  const a = ownAssignment(req, res);
+  if (!a) return;
+  if (a.supplement_status === 'generating') return fail(res, 409, 'AI đang soạn bài tập cho đề này, đợi một chút');
+  if (a.supplement_status === 'ready') return fail(res, 400, 'BT cá nhân hóa đã soạn xong');
+  const graded = getDb().prepare('SELECT 1 FROM trial_submissions WHERE assignment_id=? AND (grading_details IS NOT NULL OR score IS NOT NULL) LIMIT 1').get(a.id);
+  if (!graded) return fail(res, 400, 'Hãy AI chấm ít nhất 1 bài trước');
+  if (!claudeReady()) return fail(res, 503, 'AI đang tạm tắt, vui lòng thử lại sau', 'AI_OFF');
+  startTrialSupplement(a, req.user.id);
+  res.json({ message: 'AI đang soạn bài tập cá nhân hóa', supplement_status: 'generating', status: trial.statusOf(req.user.id) });
 });
 
 router.get('/assignments/:id/supplement', (req, res) => {

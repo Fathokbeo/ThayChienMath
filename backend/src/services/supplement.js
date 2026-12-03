@@ -64,7 +64,9 @@ function structureNote(hw) {
 function clean(s, max = 2000) { return String(s == null ? '' : s).trim().slice(0, max); }
 
 // Chuẩn hóa kết quả AI → { items: [{ key, part, number, label, difficulty, questions: [{ type, text, options?, answer, explanation }] }] }
-function normalizeSupplement(parsed, format) {
+// perQuestion (tùy chọn): số câu bổ trợ tối đa cho mỗi câu gốc (mặc định 3)
+function normalizeSupplement(parsed, format, perQuestion) {
+  const perQ = Number.isInteger(perQuestion) && perQuestion > 0 ? perQuestion : 3;
   const raw = Array.isArray(parsed?.items) ? parsed.items : [];
   const items = []; const seen = new Set();
   raw.forEach((it) => {
@@ -91,7 +93,7 @@ function normalizeSupplement(parsed, format) {
         if (!out.answer) return null;
       }
       return out.text ? out : null;
-    }).filter(Boolean).slice(0, 3);
+    }).filter(Boolean).slice(0, perQ);
     if (!questions.length) return;
     seen.add(key);
     items.push({ key, part, number, label: clean(it?.label, 80) || `${CODE_LABEL[part]} ${number}`, difficulty, questions });
@@ -110,7 +112,9 @@ async function generateSupplement(hw, { prompt, format }) {
 }
 
 // Lõi soạn bổ trợ từ đường dẫn file (dùng cho BTVN và "Chấm bài" dùng thử). structure mặc định: đề tự luận.
-async function generateSupplementFromFiles({ pdfPath, answerPath, prompt, format, structure }) {
+// perQuestion (số nguyên, chỉ trang dùng thử): MỖI câu của đề soạn đúng chừng ấy câu. Không có → như cũ (2–3 câu).
+async function generateSupplementFromFiles({ pdfPath, answerPath, prompt, format, structure, perQuestion }) {
+  const perQ = Number.isInteger(perQuestion) && perQuestion > 0 ? perQuestion : null;
   if (!claudeReady()) throw aiOffError();
   if (!pdfPath || !fs.existsSync(pdfPath)) throw Object.assign(new Error('Chưa có file đề để AI đọc'), { status: 400 });
   const pdf = pdfPath; const ans = answerPath || null;
@@ -124,7 +128,7 @@ ${structure || structureNote({})}
 
 YÊU CẦU:
 - Đọc TỪNG CÂU của đề (mọi phần). Với MỖI câu, đánh giá độ khó ("easy" | "medium" | "hard") và soạn câu luyện thêm cùng dạng kiến thức/kĩ năng nhưng ĐỔI số liệu hoặc tình huống (không chép lại đề):
-  câu dễ → 2 câu; câu trung bình hoặc khó → 3 câu (từ dễ hơn câu gốc một chút đến ngang câu gốc).
+  ${perQ ? `MỖI câu của đề (kể cả câu dễ) → soạn ĐÚNG ${perQ} câu, từ dễ hơn câu gốc một chút đến ngang câu gốc.` : 'câu dễ → 2 câu; câu trung bình hoặc khó → 3 câu (từ dễ hơn câu gốc một chút đến ngang câu gốc).'}
 - Dạng câu bổ trợ: ${fmt}.
 - Trắc nghiệm: đúng 4 phương án (không ghi chữ A/B/C/D ở đầu phương án), chỉ 1 đáp án đúng, phương án nhiễu hợp lý (sai lầm hay gặp).
 - Trả lời ngắn: đáp án là 1 số (dùng dấu phẩy thập phân kiểu Việt Nam) hoặc biểu thức ngắn.
@@ -135,7 +139,7 @@ Chỉ trả về JSON THUẦN (không markdown, không giải thích):
   const { out } = await generate('extract', content, (raw) => {
     const s = raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1);
     const { parseJsonLoose } = require('./aiGrading');
-    const items = normalizeSupplement(parseJsonLoose(s), format);
+    const items = normalizeSupplement(parseJsonLoose(s), format, perQ || undefined);
     if (!items.length) throw new Error('AI không soạn được câu nào');
     return items;
   }, 'supplement', { maxTokens: 32000 });

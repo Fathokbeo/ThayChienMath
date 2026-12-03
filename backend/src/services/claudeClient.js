@@ -36,6 +36,7 @@ const MODEL_GROUPS = {
 const ROLES = {
   grade: ['grade', 'high'], check: ['check', 'medium'], attempted: ['check', 'medium'], review: ['review', 'high'],
   rubric: ['rubric', 'high'], extract: ['rubric', 'medium'], overview: ['light', 'low'], tagging: ['light', 'low'],
+  annotate: ['grade', 'medium'], // AI sửa bút đỏ lên ảnh bài làm sau khi chấm (services/aiMarks.js)
 };
 const MODEL_IDS = new Set(MODEL_OPTIONS.map((m) => m.id));
 

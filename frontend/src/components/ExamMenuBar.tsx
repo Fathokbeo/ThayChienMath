@@ -128,7 +128,7 @@ export default function ExamMenuBar({ meta, activeGrade, activeCategory, hrefFor
             onClick={(e) => (open === GRADING ? setOpen(null) : openAt(GRADING, e.currentTarget))}
             onMouseEnter={isMobile ? undefined : (e) => openAt(GRADING, e.currentTarget)}
             onMouseLeave={isMobile ? undefined : closeSoon}>
-            <ClipboardCheck size={15} /> Chấm bài <span className="exam-menu-tag">Dùng thử</span> <ChevronDown size={14} className="exam-menu-chev" />
+            <ClipboardCheck size={15} /> Chấm bài <span className="exam-menu-tag">New</span> <ChevronDown size={14} className="exam-menu-chev" />
           </button>
         )}
       </nav>

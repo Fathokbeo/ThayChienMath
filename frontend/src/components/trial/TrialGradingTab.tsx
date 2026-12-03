@@ -1,10 +1,10 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Upload, Sparkles, PenLine, Loader2, ChevronDown, ChevronUp, FileText, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react';
+import { Upload, Sparkles, Eye, Loader2, ChevronDown, ChevronUp, FileText, Trash2, AlertCircle, CheckCircle2 } from 'lucide-react';
 import api from '../../lib/api';
 import useIsMobile from '../../lib/useIsMobile';
 import GradingDetails from '../GradingDetails';
-import MarkSubmissionEditor from '../MarkSubmissionEditor';
+import FileViewer from '../FileViewer';
 import { toast } from '../Toast';
 import TrialStudents from './TrialStudents';
 import {
@@ -26,7 +26,8 @@ type Props = {
 const MAX_FILES = 20;
 const MAX_MB = 20;
 
-// Tab "Chấm bút đỏ": danh sách học sinh dùng thử + chọn đề + tải bài làm + AI chấm + chấm bút đỏ
+// Tab "Chấm bút đỏ": danh sách học sinh dùng thử + chọn đề + tải bài làm + AI chấm.
+// AI chấm xong tự vẽ bút đỏ lên ảnh bài làm (marked_files) — ở đây chỉ XEM bài chấm, không còn chấm bút đỏ bằng tay.
 export default function TrialGradingTab({
   assignments, students, onStudentsChange, selectedId, onSelectId, onReloadAssignments, onStatus, reloadStatus,
 }: Props) {
@@ -36,7 +37,7 @@ export default function TrialGradingTab({
   const [uploadingFor, setUploadingFor] = useState<number | null>(null);
   const [gradingFor, setGradingFor] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [marking, setMarking] = useState<TrialSubmission | null>(null);
+  const [viewing, setViewing] = useState<string[] | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<number | null>(null);
   const prevGradingRef = useRef(false);
@@ -153,7 +154,7 @@ export default function TrialGradingTab({
   const statusBadge = (sub?: TrialSubmission) => {
     if (!sub) return <span className="badge badge-gray">Chưa nộp</span>;
     if (sub.grading_status === 'grading') {
-      return <span className="badge badge-orange" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Loader2 size={12} style={{ animation: 'spin 0.8s linear infinite' }} /> Đang chấm AI…</span>;
+      return <span className="badge badge-orange" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><Loader2 size={12} style={{ animation: 'spin 0.8s linear infinite' }} /> AI đang chấm &amp; sửa bút đỏ…</span>;
     }
     if (sub.grading_status === 'failed') {
       return <span className="badge badge-red" title={sub.grading_error || undefined} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}><AlertCircle size={12} /> AI chấm lỗi</span>;
@@ -166,8 +167,7 @@ export default function TrialGradingTab({
 
   const renderDetails = (sub: TrialSubmission) => {
     const isOpen = expanded.has(sub.id);
-    const hasExtra = !!(sub.feedback || sub.grading_details || sub.grading_error || sub.marked_files.length);
-    if (!hasExtra || !isOpen) return null;
+    if (!hasExtraOf(sub) || !isOpen) return null;
     return (
       <div style={{ marginTop: 8, paddingTop: 8, borderTop: '1px solid #EDEDF0', fontSize: '0.84rem' }}>
         {sub.grading_status === 'failed' && sub.grading_error && (
@@ -179,17 +179,36 @@ export default function TrialGradingTab({
           </div>
         )}
         <GradingDetails details={sub.grading_details} />
-        {sub.marked_files.length > 0 && (
-          <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 8 }}>
-            {sub.marked_files.map((f, idx) => (
-              <a key={f} className="link" href={trialFile(f)} target="_blank" rel="noreferrer" style={{ fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: 4 }}>
-                <FileText size={13} /> Bài chấm bút đỏ (trang {idx + 1})
-              </a>
-            ))}
+        {noMarks(sub) && (
+          <div style={{ marginTop: 8, fontSize: '0.78rem', color: '#B8673E', display: 'flex', alignItems: 'center', gap: 5 }}>
+            <AlertCircle size={13} style={{ flexShrink: 0 }} /> AI chưa vẽ được bút đỏ lên bài này — bấm AI chấm để chấm lại.
           </div>
         )}
       </div>
     );
+  };
+
+  // Bài đã có điểm, không đang chấm nhưng AI chưa vẽ được bút đỏ
+  const noMarks = (sub: TrialSubmission) => sub.score != null && sub.grading_status !== 'grading' && sub.marked_files.length === 0;
+  const hasExtraOf = (sub: TrialSubmission) => !!(sub.feedback || sub.grading_details || sub.grading_error || noMarks(sub));
+
+  // Nút xem: có ảnh bút đỏ → "Xem bài chấm"; đã chấm mà chưa có bút đỏ → "Xem bài làm" (file gốc)
+  const viewButton = (sub: TrialSubmission) => {
+    if (sub.marked_files.length > 0) {
+      return (
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewing(sub.marked_files.map(trialFile))}>
+          <Eye size={13} /> Xem bài chấm
+        </button>
+      );
+    }
+    if (noMarks(sub) && sub.files.length > 0) {
+      return (
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => setViewing(sub.files.map(trialFile))}>
+          <FileText size={13} /> Xem bài làm
+        </button>
+      );
+    }
+    return null;
   };
 
   return (
@@ -242,7 +261,7 @@ export default function TrialGradingTab({
             {students.map((st, idx) => {
               const sub = subByStudent.get(st.id);
               const isOpen = sub ? expanded.has(sub.id) : false;
-              const hasExtra = !!(sub && (sub.feedback || sub.grading_details || sub.grading_error || sub.marked_files.length));
+              const hasExtra = !!(sub && hasExtraOf(sub));
               return (
                 <div key={st.id} className="trial-row-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -266,9 +285,7 @@ export default function TrialGradingTab({
                         <button type="button" className="btn btn-primary btn-sm" disabled={sub.grading_status === 'grading' || gradingFor === sub.id} onClick={() => runAiGrade(sub)}>
                           <Sparkles size={13} /> AI chấm
                         </button>
-                        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMarking(sub)}>
-                          <PenLine size={13} /> Chấm bút đỏ
-                        </button>
+                        {viewButton(sub)}
                         {hasExtra && (
                           <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleExpand(sub.id)}>
                             {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Chi tiết
@@ -301,7 +318,7 @@ export default function TrialGradingTab({
                 {students.map((st, idx) => {
                   const sub = subByStudent.get(st.id);
                   const isOpen = sub ? expanded.has(sub.id) : false;
-                  const hasExtra = !!(sub && (sub.feedback || sub.grading_details || sub.grading_error || sub.marked_files.length));
+                  const hasExtra = !!(sub && hasExtraOf(sub));
                   return (
                     <tr key={st.id}>
                       <td style={{ color: '#86868B', verticalAlign: 'top', paddingTop: 12 }}>{idx + 1}</td>
@@ -332,9 +349,7 @@ export default function TrialGradingTab({
                               <button type="button" className="btn btn-primary btn-sm" disabled={sub.grading_status === 'grading' || gradingFor === sub.id} onClick={() => runAiGrade(sub)}>
                                 <Sparkles size={13} /> AI chấm
                               </button>
-                              <button type="button" className="btn btn-secondary btn-sm" onClick={() => setMarking(sub)}>
-                                <PenLine size={13} /> Chấm bút đỏ
-                              </button>
+                              {viewButton(sub)}
                               {hasExtra && (
                                 <button type="button" className="btn btn-ghost btn-sm" onClick={() => toggleExpand(sub.id)}>
                                   {isOpen ? <ChevronUp size={14} /> : <ChevronDown size={14} />} Chi tiết
@@ -356,22 +371,7 @@ export default function TrialGradingTab({
         )}
       </div>
 
-      {marking && assignment && (
-        <MarkSubmissionEditor
-          apiBase="/trial/submissions"
-          submissionId={marking.id}
-          files={marking.files.map(trialFile)}
-          studentName={marking.student_name}
-          maxScore={assignment.max_score}
-          score={marking.score != null ? String(marking.score) : ''}
-          feedback={marking.feedback || ''}
-          onClose={() => setMarking(null)}
-          onSaved={() => {
-            if (activeId != null) loadSubs(activeId, true);
-            onReloadAssignments();
-          }}
-        />
-      )}
+      {viewing && <FileViewer files={viewing} onClose={() => setViewing(null)} />}
     </div>
   );
 }

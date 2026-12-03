@@ -319,6 +319,10 @@ async function gradeOne(submissionId, { force = false } = {}) {
       .run(total, feedback, JSON.stringify(details), new Date().toISOString(), needAi ? 1 : 0, submissionId);
     settleBest(db, submissionId); // nộp nhiều lần → giữ lần có điểm cao nhất
     console.log(`[grading-queue] ✅ Đã chấm bài nộp #${submissionId}: ${total}/${sub.max_score}${needAi ? ' (auto+AI)' : ' (auto)'}`);
+    // AI sửa bút đỏ lên ảnh bài làm — chạy nền, không chờ, lỗi chỉ ghi log (require lười để tránh vòng require)
+    if (needAi && hasImages) {
+      setImmediate(() => { require('./aiMarks').aiMarkSubmission({ kind: 'homework', id: submissionId }); });
+    }
     return { score: total, feedback, details };
   } catch (err) {
     // Chưa có khóa Claude / hết ngân sách tháng: KHÔNG tính là 1 lần thử — giữ bài ở trạng thái chờ, tự chấm khi AI bật lại

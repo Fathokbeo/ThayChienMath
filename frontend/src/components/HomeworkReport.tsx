@@ -9,6 +9,7 @@ import { savePdf } from '../lib/native';
 // (LÀM TỐT – CẦN SỬA – GỢI Ý + nhãn lỗi), không có thống kê cả lớp, phổ điểm, so sánh giữa các em.
 // Mức tính theo tỉ lệ trên thang của bài (thang 10: Tốt 8–10, Khá 6,5–7,75, Đạt 5–6,25, Chưa đạt dưới 5).
 // Tải được ra file PDF A4, chân trang "Nhận xét lớp X · Trang n/N", không cắt ngang dòng học sinh.
+// Trang dùng thử (không có lớp) truyền brand trung tính; chân trang/tên file dùng tên đề thay cho lớp.
 
 const LEVEL_COLOR: Record<Level['key'], { color: string; bg: string }> = {
   good: { color: '#3A7D5C', bg: '#E5F1EA' },
@@ -45,12 +46,22 @@ function levelRanges(max: number) {
   });
 }
 
-// "Nhan_xet_gui_phu_huynh_9A1_03-12-2026.pdf"
+// Bỏ dấu tiếng Việt + ký tự lạ để đặt tên file
+const slug = (t: unknown) => String(t || '').normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
+  .replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '');
+
+// Có lớp: "Nhan_xet_gui_phu_huynh_9A1_03-12-2026.pdf"; không có lớp (trang dùng thử): "Nhan_xet_<ten_de>_03-12-2026.pdf"
 function pdfFileName(hw: any) {
-  const cls = classShort(hw.class_title).normalize('NFD').replace(/\p{M}/gu, '').replace(/đ/g, 'd').replace(/Đ/g, 'D')
-    .replace(/[^A-Za-z0-9]+/g, '_').replace(/^_+|_+$/g, '') || 'lop';
   const d = testDate(hw) || new Date();
+  if (!classShort(hw.class_title)) return `Nhan_xet_${slug(hw.title) || 'bai_kiem_tra'}_${dmy(d, '-')}.pdf`;
+  const cls = slug(classShort(hw.class_title)) || 'lop';
   return `Nhan_xet_gui_phu_huynh_${cls}_${dmy(d, '-')}.pdf`;
+}
+
+// Nhãn chân trang PDF: có lớp → "Nhận xét lớp X"; không có lớp → "Nhận xét · <tên đề>"
+function footerLabel(hw: { class_title?: unknown; title?: unknown }) {
+  const cls = classShort(hw.class_title);
+  return cls ? `Nhận xét lớp ${cls}` : `Nhận xét · ${String(hw.title || '').trim()}`.replace(/ · $/, '');
 }
 
 // Chụp bản nhận xét thành ảnh rồi chia trang A4; chỉ ngắt trang ở ranh giới đánh dấu data-pdf-break
@@ -113,9 +124,11 @@ type CardProps = {
   forPdf?: boolean;
   downloading?: boolean;
   onDownload?: () => void;
+  brand: string;
+  emptyText: string;
 };
 
-function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false, onDownload }: CardProps) {
+function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false, onDownload, brand, emptyText }: CardProps) {
   const max = hw.max_score > 0 ? hw.max_score : 10;
   const date = testDate(hw);
   const ranges = levelRanges(max);
@@ -134,7 +147,7 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
       <div data-pdf-break style={{ background: 'linear-gradient(135deg, #1F5C68, #174A55)', color: 'white', padding: isMobile ? '1rem 1.1rem' : '1.25rem 1.5rem', display: 'flex', alignItems: 'center', gap: 16 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: '0.72rem', letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.85, fontWeight: 700 }}>
-            Trạm Toán Aplus · Năm học {schoolYear(date || new Date())} · Môn Toán
+            {brand} · Năm học {schoolYear(date || new Date())} · Môn Toán
           </div>
           <div style={{ fontSize: isMobile ? '1.25rem' : '1.6rem', fontWeight: 800, margin: '4px 0 2px' }}>Nhận xét bài kiểm tra</div>
           <div style={{ fontSize: '0.85rem', opacity: 0.92, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: forPdf ? 'normal' : 'nowrap' }}>{meta}</div>
@@ -231,7 +244,7 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
               </div>
             );
           })}
-          {rows.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: '#86868B' }}>Lớp chưa có học sinh</div>}
+          {rows.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: '#86868B' }}>{emptyText}</div>}
         </div>
 
         <div data-pdf-break style={{ fontSize: '0.76rem', color: '#6E6E73', display: 'flex', flexWrap: 'wrap', gap: '4px 14px', alignItems: 'center' }}>
@@ -247,7 +260,16 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
   );
 }
 
-export default function HomeworkReport({ hw, roster }: { hw: any; roster: any[] }) {
+type ReportProps = {
+  hw: any;
+  roster: any[];
+  /** Chữ ở băng tiêu đề (mặc định tên trung tâm) */
+  brand?: string;
+  /** Dòng hiện khi danh sách trống */
+  emptyText?: string;
+};
+
+export default function HomeworkReport({ hw, roster, brand = 'Trạm Toán Aplus', emptyText = 'Lớp chưa có học sinh' }: ReportProps) {
   const isMobile = useIsMobile();
   const [exporting, setExporting] = useState(false);
   const pdfRef = useRef<HTMLDivElement>(null);
@@ -260,8 +282,7 @@ export default function HomeworkReport({ hw, roster }: { hw: any; roster: any[] 
     const frame = requestAnimationFrame(async () => {
       try {
         if (!pdfRef.current) throw new Error('no node');
-        const label = `Nhận xét lớp ${classShort(hw.class_title)}`.trim();
-        await exportPdf(pdfRef.current, pdfFileName(hw), label);
+        await exportPdf(pdfRef.current, pdfFileName(hw), footerLabel(hw));
         if (!cancelled) toast.success('Đã tải file PDF');
       } catch {
         if (!cancelled) toast.error('Không tạo được file PDF');
@@ -274,11 +295,11 @@ export default function HomeworkReport({ hw, roster }: { hw: any; roster: any[] 
 
   return (
     <>
-      <ReportCard hw={hw} roster={roster} isMobile={isMobile} downloading={exporting} onDownload={() => setExporting(true)} />
+      <ReportCard hw={hw} roster={roster} isMobile={isMobile} downloading={exporting} onDownload={() => setExporting(true)} brand={brand} emptyText={emptyText} />
       {exporting && (
         <div style={{ position: 'fixed', left: -100000, top: 0, width: 900, pointerEvents: 'none' }} aria-hidden>
           <div ref={pdfRef} style={{ width: 900, background: 'white' }}>
-            <ReportCard hw={hw} roster={roster} isMobile={false} forPdf />
+            <ReportCard hw={hw} roster={roster} isMobile={false} forPdf brand={brand} emptyText={emptyText} />
           </div>
         </div>
       )}
