@@ -168,7 +168,7 @@ export function computeHomeworkStats(hw: any, roster: any[]): HwStats {
       if (part !== 'TL') { addError('OBJ', s.full_name, qText, comment); return; }
       const steps = failedSteps(comment);
       const hit = steps.map((seg) => ({ seg, tag: errorTagOf(seg) })).find((x) => x.tag);
-      const tag = hit?.tag ?? errorTagOf(comment) ?? (d.status === 'partial' ? 'TB' : 'OTHER');
+      const tag = hit?.tag ?? errorTagOf(comment) ?? (d.status === 'partial' ? 'LL' : 'OTHER');
       addError(tag, s.full_name, qText, hit?.seg ?? steps[0] ?? comment);
     });
   });
