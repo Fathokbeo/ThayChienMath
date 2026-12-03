@@ -892,7 +892,16 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 @media (max-width: 768px) { .news-editor-paper { padding: 14px 14px 20px; border-radius: 14px; } .rte .ql-toolbar.ql-snow { top: 0; } }
 
 /* ── Thanh menu đề (giống các trang kho đề): mục trên thanh tối, thả xuống danh sách loại đề / lớp ── */
-.exam-menu { position: relative; margin-bottom: 18px; }
+/* Thanh đen dính ngay dưới thanh điều hướng trên cùng khi kéo trang xuống (cao 52px + viền 1px + vùng tai thỏ) */
+.exam-menu { position: sticky; top: calc(53px + var(--sa-top, 0px)); z-index: 90; margin-bottom: 18px; }
+/* Trang xem đề: đề bên trái chiếm phần lớn, cột phải là tùy chọn tải */
+.exam-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
+.exam-detail-side { position: sticky; top: calc(120px + var(--sa-top, 0px)); }
+.exam-detail-side .dl-panel { margin-bottom: 12px; }
+@media (max-width: 900px) {
+  .exam-detail-grid { grid-template-columns: minmax(0, 1fr); }
+  .exam-detail-side { position: static; }
+}
 .exam-menu-bar { display: flex; flex-wrap: wrap; background: #1F2A2E; border-radius: 12px; overflow: hidden; }
 .exam-menu-top { display: inline-flex; align-items: center; gap: 7px; padding: 13px 18px; border: none; background: transparent; color: #fff; font-family: inherit; font-size: 0.9rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.01em; cursor: pointer; white-space: nowrap; border-right: 1px solid rgba(255,255,255,0.08); transition: background 0.15s; }
 .exam-menu-top:hover, .exam-menu-top.open { background: rgba(255,255,255,0.08); }
