@@ -8,6 +8,7 @@ const path = require('path');
 const { getDb } = require('../db/database');
 const { authMiddleware } = require('../middleware/auth');
 const { uploadTrial, uploadTrialMarked } = require('../middleware/upload');
+const { wordToPdfFields } = require('../services/wordToPdf');
 const { gradeSubmission, claudeReady } = require('../services/aiGrading');
 const supplement = require('../services/supplement');
 const trial = require('../services/trialGrading');
@@ -83,7 +84,7 @@ router.get('/assignments', (req, res) => {
   res.json(rows.map(assignmentOut));
 });
 
-router.post('/assignments', uploadTrial.fields([{ name: 'pdf', maxCount: 1 }, { name: 'answer', maxCount: 1 }]), (req, res) => {
+router.post('/assignments', uploadTrial.fields([{ name: 'pdf', maxCount: 1 }, { name: 'answer', maxCount: 1 }]), wordToPdfFields(['pdf', 'answer']), (req, res) => {
   const pdf = req.files?.pdf?.[0]; const ans = req.files?.answer?.[0];
   const bad = (msg) => { rmTrialFiles([pdf?.filename, ans?.filename]); return fail(res, 400, msg); };
   const title = String(req.body.title || '').trim();

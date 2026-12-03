@@ -54,6 +54,8 @@ function childHomework(db, studentId, nowIso, classId) {
       graded_by_ai: !!r.graded_by_ai, files: submitted ? files : [], by_teacher: !!r.submitted_by,
       score: score ?? null, score10: score !== null && score !== undefined ? round1(Math.max(0, Math.min(1, score / max)) * 10) : null,
       can_see_feedback: canSee,
+      // Tải bài chấm (PDF): đã có điểm + tới giờ mở đáp án (route /parent/children/:sid/submissions/:id/pdf kiểm lại)
+      pdf_submission_id: submitted && canSee && score !== null && score !== undefined ? r.submission_id : null,
       feedback: canSee ? feedback : null,
       grading_details: canSee ? details : null,
       // Ảnh bài làm thầy cô đã chấm trên bài — hiện từ giờ mở đáp án (lần nộp cũ đang tạm hiện thì không có)

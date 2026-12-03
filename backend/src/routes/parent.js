@@ -4,6 +4,8 @@ const router = express.Router();
 const { getDb } = require('../db/database');
 const { authMiddleware, requireRole } = require('../middleware/auth');
 const { childOverview, childClassDetail, childHomework, activityFeed } = require('../services/parentReport');
+const { submissionPages, buildPdf, sendPdf } = require('../services/submissionPdf');
+const { parseBest, jsonNames } = require('../services/bestAttempt');
 
 router.use(authMiddleware, requireRole('parent'));
 
@@ -43,6 +45,31 @@ router.get('/children/:sid/classes/:cid', (req, res) => {
   const detail = childClassDetail(db, child, req.params.cid);
   if (!detail) return res.status(404).json({ message: 'Không tìm thấy lớp' });
   res.json(detail);
+});
+
+// Tải bài chấm của con (1 file PDF, có nét bút đỏ nếu chấm trên ảnh) — giống học sinh: chỉ khi đã có điểm
+// và đã tới giờ mở đáp án.
+router.get('/children/:sid/submissions/:subId/pdf', async (req, res) => {
+  const db = getDb();
+  const child = ownChild(db, req.user.id, req.params.sid);
+  if (!child) return res.status(403).json({ message: 'Không phải học sinh do bạn theo dõi' });
+  const sub = db.prepare(`SELECT s.*,h.title hw_title,h.answer_visible_date,u.full_name
+    FROM submissions s JOIN homework h ON s.homework_id=h.id JOIN users u ON u.id=s.student_id
+    WHERE s.id=? AND s.student_id=?`).get(req.params.subId, child.id);
+  if (!sub) return res.status(404).json({ message: 'Không tìm thấy bài nộp' });
+  const canSee = !!sub.answer_visible_date && new Date().toISOString() >= sub.answer_visible_date;
+  if (!canSee) return res.status(403).json({ message: 'Chưa tới giờ xem bài chấm' });
+  const best = sub.score === null ? parseBest(sub.best_attempt) : null;
+  if (sub.score === null && !best && !jsonNames(sub.marked_files).length) return res.status(400).json({ message: 'Bài chưa được chấm' });
+  try {
+    const { pages, marked } = await submissionPages(sub);
+    if (!pages.length) return res.status(400).json({ message: 'Bài nộp không có ảnh / file để tải' });
+    const name = `${marked ? 'Bai cham' : 'Bai lam'} - ${sub.full_name} - ${sub.hw_title}`;
+    sendPdf(res, buildPdf(pages, { title: name }), name);
+  } catch (err) {
+    console.error(`[parent-pdf] #${sub.id}: ${err.message}`);
+    res.status(500).json({ message: 'Không tạo được file PDF' });
+  }
 });
 
 // Đánh dấu đã xem hết thông báo

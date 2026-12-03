@@ -270,18 +270,18 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
         )}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
           <div className="form-group">
-            <label className="label">File đề bài (PDF)</label>
+            <label className="label">File đề bài (PDF hoặc Word)</label>
             <div className="dropzone" style={{ padding: '1rem' }} onClick={() => pdfRef.current?.click()}>
-              {hwFiles.pdf ? <span style={{ color: '#3A7D5C', fontSize: '0.85rem' }}>✓ {hwFiles.pdf.name}</span> : <span style={{ fontSize: '0.82rem' }}><Upload size={16} style={{ verticalAlign: 'middle' }} /> Chọn PDF đề</span>}
+              {hwFiles.pdf ? <span style={{ color: '#3A7D5C', fontSize: '0.85rem' }}>✓ {hwFiles.pdf.name}</span> : <span style={{ fontSize: '0.82rem' }}><Upload size={16} style={{ verticalAlign: 'middle' }} /> Chọn PDF/Word đề</span>}
             </div>
-            <input ref={pdfRef} type="file" accept=".pdf" hidden onChange={(e) => { if (e.target.files?.[0]) setHwFiles({ ...hwFiles, pdf: e.target.files[0] }); }} />
+            <input ref={pdfRef} type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={(e) => { if (e.target.files?.[0]) setHwFiles({ ...hwFiles, pdf: e.target.files[0] }); }} />
           </div>
           <div className="form-group">
-            <label className="label">File đáp án (PDF cho AI)</label>
+            <label className="label">File đáp án (PDF hoặc Word)</label>
             <div className="dropzone" style={{ padding: '1rem' }} onClick={() => answerRef.current?.click()}>
-              {hwFiles.answer ? <span style={{ color: '#3A7D5C', fontSize: '0.85rem' }}>✓ {hwFiles.answer.name}</span> : <span style={{ fontSize: '0.82rem' }}><Upload size={16} style={{ verticalAlign: 'middle' }} /> Chọn PDF đáp án</span>}
+              {hwFiles.answer ? <span style={{ color: '#3A7D5C', fontSize: '0.85rem' }}>✓ {hwFiles.answer.name}</span> : <span style={{ fontSize: '0.82rem' }}><Upload size={16} style={{ verticalAlign: 'middle' }} /> Chọn PDF/Word đáp án</span>}
             </div>
-            <input ref={answerRef} type="file" accept=".pdf" hidden onChange={(e) => { if (e.target.files?.[0]) setHwFiles({ ...hwFiles, answer: e.target.files[0] }); }} />
+            <input ref={answerRef} type="file" accept=".pdf,.doc,.docx,application/pdf,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" hidden onChange={(e) => { if (e.target.files?.[0]) setHwFiles({ ...hwFiles, answer: e.target.files[0] }); }} />
           </div>
         </div>
 

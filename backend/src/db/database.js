@@ -773,6 +773,17 @@ function initSchema() {
       used INTEGER NOT NULL DEFAULT 0,
       last_used_at TEXT
     );
+    -- Tách 1 file PDF bài cả lớp thành bài từng học sinh bằng AI
+    CREATE TABLE IF NOT EXISTS class_split_jobs (
+      id TEXT PRIMARY KEY,
+      homework_id INTEGER,
+      teacher_id INTEGER,
+      status TEXT,
+      page_count INTEGER,
+      segments TEXT,
+      error TEXT,
+      created_at TEXT
+    );
   `);
   ins.run('trial_quota_normal', '3');
   ins.run('trial_quota_vip', '20');

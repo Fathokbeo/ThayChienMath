@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import { useParams, useSearchParams } from 'react-router-dom';
 import { BackButton, useBackLabel } from '../../lib/backNav';
-import { ChevronDown, ChevronRight, Lock, Eye, FileCheck2, Bot, Phone, MessageSquareQuote, PenLine } from 'lucide-react';
+import { ChevronDown, ChevronRight, Lock, Eye, FileCheck2, Bot, Phone, MessageSquareQuote, PenLine, FileDown } from 'lucide-react';
+import { downloadFromApi } from '../../lib/download';
 import api, { fileUrl } from '../../lib/api';
 import { PageHeader, SectionHeader, EmptyState, scoreTone } from '../../components/ui';
 import GradingDetails from '../../components/GradingDetails';
@@ -24,6 +25,7 @@ export default function ParentClassDetail() {
   const [filter, setFilter] = useState<Filter>('all');
   const [open, setOpen] = useState<Set<number>>(new Set());
   const [viewFiles, setViewFiles] = useState<string[] | null>(null);
+  const [pdfBusy, setPdfBusy] = useState<number | null>(null);
   const focusRef = useRef<HTMLDivElement>(null);
   const focusId = Number(params.get('bai')) || null;
 
@@ -140,6 +142,15 @@ export default function ParentClassDetail() {
                         {h.pdf_file && <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles([fileUrl(`/uploads/homework/${h.pdf_file}`)])}><Eye size={13} /> Xem đề</button>}
                         {h.files.length > 0 && <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(h.files.map((f: string) => fileUrl(`/uploads/submissions/${f}`)))}><Eye size={13} /> Bài làm của con{h.files.length > 1 ? ` (${h.files.length})` : ''}</button>}
                         {h.marked_files?.length > 0 && <button className="btn btn-marked btn-sm" onClick={() => setViewFiles(h.marked_files.map((f: string) => fileUrl(`/uploads/submissions/${f}`)))}><PenLine size={13} /> Bài thầy chấm</button>}
+                        {h.pdf_submission_id && (
+                          <button className="btn btn-ghost btn-sm" disabled={pdfBusy !== null} onClick={async () => {
+                            setPdfBusy(h.pdf_submission_id);
+                            await downloadFromApi(`/parent/children/${current!.id}/submissions/${h.pdf_submission_id}/pdf`, `${h.title}.pdf`);
+                            setPdfBusy(null);
+                          }}>
+                            <FileDown size={13} /> {pdfBusy === h.pdf_submission_id ? 'Đang tạo PDF…' : 'Tải bài chấm (PDF)'}
+                          </button>
+                        )}
                         {h.answer_file && <button className="btn btn-success btn-sm" onClick={() => setViewFiles([fileUrl(`/uploads/homework/${h.answer_file}`)])}><FileCheck2 size={13} /> Đáp án</button>}
                       </div>
                     </div>

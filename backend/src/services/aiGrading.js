@@ -52,6 +52,7 @@ Quy tắc:
 - Tự luận: mỗi ý nhỏ của đề 1 phần tử, tên "Tự luận câu <số bài>.<ý>" (vd "Tự luận câu I.1", "Tự luận câu III.2a"); bài không chia ý thì "Tự luận câu <số bài>".
 - Bài VẼ HÌNH / bài barem chấm theo TỪNG YÊU CẦU (vd "mỗi ý vẽ đúng được 0,25 điểm"): tách MỖI yêu cầu thành 1 phần tử riêng, tên "Tự luận câu <số bài>.<thứ tự>" (vd "Tự luận câu IV.1"), criteria ghi rõ yêu cầu đó.
 - criteria: tóm tắt NGẮN các bước được điểm theo barem (kèm điểm từng bước) và đáp số đúng; ghi cả các ghi chú trừ điểm của barem liên quan ý đó.
+- Chia điểm nhỏ đến 0,25. Barem KHÔNG ghi điểm chi tiết cho ý/bước nào thì TỰ CHIA theo các bước lời giải (mỗi bước 0,25) và ghi rõ trong criteria, mở đầu bằng "(tự chia) ".
 - max_points lấy ĐÚNG theo barem. TỔNG max_points của mọi phần tử PHẢI bằng ${maxScore}.
 Chỉ trả về JSON THUẦN: {"items": [{"question": "...", "max_points": <số>, "criteria": "..."}]}
 Viết công thức dạng chữ thường (vd 3/4, x^2), KHÔNG dùng LaTeX và KHÔNG dùng dấu \\ trong JSON.`;
@@ -118,6 +119,7 @@ async function detectAttempted(subBlocks, items) {
   const prompt = `Đây CHỈ là BÀI LÀM viết tay của học sinh (ảnh/PDF, có thể nhiều trang, thứ tự trang có thể lộn xộn). KHÔNG có đề, KHÔNG có đáp án.
 Với MỖI ý trong danh sách dưới đây, xác định học sinh CÓ trình bày bài làm cho ý đó trong các trang này hay không, và chép NGẮN GỌN kết quả/đáp số cuối cùng học sinh viết.
 - "done": true nếu có bài làm (kể cả làm sai, làm dở); false nếu KHÔNG tìm thấy bất kỳ nội dung nào của ý đó (bỏ trống, không có trang nào viết ý đó).
+- Có viết nhưng chữ mờ / khó đọc / trang bị xoay: vẫn done = true (KHÔNG coi là bỏ trống).
 - Trắc nghiệm: done = true nếu học sinh có ghi chữ cái đáp án cho câu đó.
 - Vẽ hình: done = true nếu có hình vẽ tương ứng.
 Danh sách ý:
@@ -144,14 +146,15 @@ function zeroNotAttempted(result, attempted) {
   return result;
 }
 
-// Gộp 2 kết quả CÙNG khung barem: mỗi ý lấy lượt có điểm thấp hơn (kèm nhận xét của lượt đó); nhận xét chung
-// lấy của lượt 1 (model mạnh). Ý hai lượt chấm khác nhau được ghi chú để giáo viên dễ soát lại.
+// Gộp 2 kết quả CÙNG khung barem (khi lượt phân xử lỗi): chấm có lợi cho học sinh → mỗi ý lấy lượt có điểm CAO hơn,
+// và đánh dấu "? GV xem lại" để giáo viên soát. Nhận xét chung lấy của lượt 1 (model mạnh).
 function mergeConservative(r1, r2) {
   const by2 = new Map(r2.details.map((d) => [normQ(d.question), d]));
   const details = r1.details.map((d1) => {
     const d2 = by2.get(normQ(d1.question));
-    if (!d2 || d2.points >= d1.points) return d1;
-    return { ...d2, comment: `${d2.comment} (Hai lượt chấm khác nhau: ${d1.points}đ / ${d2.points}đ — lấy mức thấp hơn.)`.slice(0, 900) };
+    if (!d2 || Math.abs(d2.points - d1.points) < 1e-6) return d1;
+    const hi = d2.points > d1.points ? d2 : d1;
+    return { ...hi, comment: `? GV xem lại: hai lượt chấm khác nhau (${d1.points}đ / ${d2.points}đ), tạm lấy mức có lợi. ${hi.comment}`.slice(0, 900) };
   });
   return { ...r1, details, score: round2(details.reduce((s, d) => s + d.points, 0)) };
 }
@@ -190,7 +193,7 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
   if (subPaths.length === 0 && !studentText) throw new Error('Không có bài làm để AI chấm');
 
   const noteBlock = gradingNote && gradingNote.trim()
-    ? `\nHƯỚNG DẪN CHẤM CỦA GIÁO VIÊN (BẮT BUỘC tuân theo — chấm phần nào, chấm theo kiểu gì, chia điểm thế nào):\n"""${gradingNote.trim()}"""\n`
+    ? `\nGHI CHÚ CHẤM CỦA GIÁO VIÊN — ƯU TIÊN CAO NHẤT (BẮT BUỘC tuân theo: chấm phần nào, chấm theo kiểu gì, chia điểm thế nào). Ghi chú này ĐÈ LÊN mọi nguyên tắc / quy tắc chấm ở trên: chỗ nào mâu thuẫn thì làm theo ghi chú này:\n"""${gradingNote.trim()}"""\n`
     : '';
 
   // Khối đáp án (key) của các phần objective AI phụ trách
@@ -224,29 +227,27 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
     ? `\nCHỈ CHẤM CÁC PHẦN SAU (các phần khác đã được hệ thống tự chấm, BỎ QUA): ${scopeNames.join(', ') || '(không có)'}\n`
     : '\nCHẤM TOÀN BỘ BÀI LÀM (mọi phần có trong đề, kể cả trắc nghiệm nếu có), đúng theo thang điểm của đề/barem.\n';
 
-  // Luật chấm riêng cho từng phần được giao
-  const ruleLines = [];
-  if (objOnly.multiple_choice) ruleLines.push('- TRẮC NGHIỆM: mỗi câu so với đáp án đúng (A/B/C/D); đúng hay sai theo từng câu, không có điểm một phần.');
+  // CÁCH CHẤM CỐ ĐỊNH (chuẩn chấm bút đỏ APLUS) — thay cho mọi quy tắc chấm cũ. Chỉ GHI CHÚ CHẤM của giáo viên
+  // (noteBlock, đặt cuối prompt) mới được đè lên các nguyên tắc này.
+  const ruleLines = [
+    '- NGUYÊN TẮC CHẤM (cố định, áp dụng cho mọi phần):\n'
+    + '  1. Đối chiếu TỪNG Ý với đề + hướng dẫn chấm (HDC). Thang điểm chia nhỏ đến 0,25, tổng đúng bằng thang điểm của bài. HDC thiếu điểm chi tiết thì TỰ CHIA theo các bước lời giải và ghi rõ cách chia trong "comment" (mở đầu "(tự chia)").\n'
+    + '  2. CHẤM THOÁNG, CÓ LỢI CHO HỌC SINH: chữ xấu, mờ, sửa đè hoặc viết hai đáp án → chọn cách hiểu có lợi nếu hợp lí.\n'
+    + '  3. Cách làm khác mà đúng vẫn cho ĐỦ điểm (ghi "cách khác, đúng").\n'
+    + '  4. Lỗi kéo theo chỉ trừ MỘT lần: bước sai thì không có điểm bước đó; các bước sau làm đúng dựa trên kết quả sai vẫn được điểm (ghi "lỗi kéo theo").\n'
+    + '  5. Trang / đoạn KHÔNG ĐỌC ĐƯỢC thì KHÔNG tự cho 0: chấm phần đọc được, mở đầu "comment" của ý đó bằng "? GV xem lại: <lí do>".\n'
+    + '  6. Trang xoay ngang hoặc ngược thì xoay lại rồi mới đọc. Tờ 2 / trang sau ghép đúng vào bài theo họ tên, nét chữ và số thứ tự câu.\n'
+    + '  7. Chỗ học sinh BỎ TRỐNG (không có bài làm của chính ý đó, chỉ chép đề) → 0 điểm, ghi "bỏ trống: 0". Không suy ra bài làm của ý này từ ý khác hay từ đáp án.',
+  ];
+  if (objOnly.multiple_choice) ruleLines.push('- TRẮC NGHIỆM: mỗi câu đúng đáp án thì đủ điểm câu, sai thì 0; "comment" ghi đáp án học sinh chọn và đáp án đúng.');
   if (objOnly.true_false) {
     const tfEven = !!(cfg && cfg.true_false && cfg.true_false.tfMode === 'even');
     ruleLines.push(tfEven
       ? '- ĐÚNG/SAI (mỗi câu 4 ý a,b,c,d): chia ĐỀU — mỗi ý đúng = 25% điểm câu (đúng 1 ý = 0.25, 2 ý = 0.5, 3 ý = 0.75, cả 4 ý = 1.0; TỈ LỆ trên điểm câu, quy đổi sang điểm thực tế).'
       : '- ĐÚNG/SAI (mỗi câu 4 ý a,b,c,d): chấm theo CHUẨN THPT — trong 1 câu: đúng 1 ý = 0.1, đúng 2 ý = 0.25, đúng 3 ý = 0.5, đúng cả 4 ý = 1.0 (TỈ LỆ trên điểm câu, quy đổi sang điểm thực tế).');
   }
-  if (objOnly.short_answer) ruleLines.push('- TRẢ LỜI NGẮN: khớp LINH HOẠT, chấp nhận biến thể tương đương về mặt toán học (vd "1/2" = "0,5" = "0.5"; "2" = "2,0"; bỏ qua khác biệt khoảng trắng, dấu phẩy/chấm thập phân, hoa/thường).');
-  if (gradeEssay) ruleLines.push(
-    '- TỰ LUẬN — CHẤM BÁM SÁT BAREM (bắt buộc tuân thủ):\n'
-    + '  1. Chấm theo TỪNG BƯỚC của barem: chỉ cho điểm một bước khi học sinh làm ĐÚNG BẢN CHẤT TOÁN HỌC của bước đó; điểm mỗi bước đúng bằng điểm barem ghi cho bước đó (vd 0,25đ). Không có barem chi tiết thì tự chia bước hợp lý, mỗi bước 0,25đ.\n'
-    + '  2. LỖI LOGIC & DÂY CHUYỀN: sai ở bước nào thì KHÔNG cho điểm bước đó. Các bước sau tính đúng nhưng dựa trên kết quả sai của bước trước: ghi chú rõ trong nhận xét câu; nếu barem không nói rõ thì MẶC ĐỊNH KHÔNG cho điểm phần kết quả bị ảnh hưởng.\n'
-    + '  3. ĐIỀU KIỆN XÁC ĐỊNH: luôn kiểm tra học sinh có đặt ĐKXĐ (khi cần) và có đối chiếu điều kiện ở bước kết luận không; thiếu thì trừ NGHIÊM NGẶT theo barem.\n'
-    + '  4. CÁCH GIẢI KHÁC: học sinh giải khác barem nhưng đúng logic và ra cùng kết quả → chia lại điểm tương đương barem gốc và ghi rõ "Học sinh giải theo cách khác hợp lệ". Cách giải khác phải dùng kiến thức ĐÚNG LỚP ĐANG HỌC (xác định lớp từ đề); dùng kiến thức lớp trên để làm bài lớp dưới thì KHÔNG chấp nhận.\n'
-    + '  5. Áp dụng ĐÚNG các ghi chú trừ điểm riêng trong barem (vd "thiếu 1 trường hợp trừ 0,25", "thừa/thiếu giá trị trừ 0,25", "không đánh dấu các đoạn bằng nhau trừ tối đa 0,25"…).\n'
-    + '  6. KHÔNG LÀM = 0 ĐIỂM: chỉ cho điểm một ý khi THẤY RÕ bài làm của chính ý đó trong ảnh (ghi vào "student_work"). Không tìm thấy, bỏ trống, chỉ chép lại đề → 0 điểm. KHÔNG được suy ra bài làm của ý này từ ý khác hay từ đáp án.\n'
-    + '  7. BÀI VẼ HÌNH: chấm TỪNG yêu cầu dựng hình; chỉ cho điểm yêu cầu khi hình vẽ thể hiện ĐÚNG và RÕ: đúng tên điểm, điểm nằm đúng tia/đường/đoạn được yêu cầu, đúng phía (vd "tia đối" phải ở phía bên kia), đúng quan hệ (trung điểm, bằng nhau, thẳng hàng, nằm giữa), độ dài/góc phù hợp số đo đề cho (so tỉ lệ các đoạn trên hình; vd OA = 4cm và OB = 3cm thì OA phải dài hơn OB rõ rệt). Thiếu tên điểm, sai vị trí, sai tỉ lệ rõ, hình bị gạch bỏ → 0 điểm cho yêu cầu đó. Nghi ngờ thì KHÔNG cho điểm. Áp dụng đúng ghi chú trừ điểm của barem (vd không đánh dấu các đoạn bằng nhau).\n'
-    + '  8. TRẮC NGHIỆM CÓ TẨY SỬA: lấy đáp án CUỐI CÙNG học sinh để lại; chữ bị gạch/viết đè không rõ đáp án nào hoặc khoanh nhiều đáp án → coi là SAI.\n'
-    + '  9. Khi barem KHÔNG quy định khác: bài đại (đại số, giải tích, xác suất…) chỉ ghi đáp số, không có lời giải/các bước → tối đa 50% điểm câu; bài hình tính toán/chứng minh: thiếu hình vẽ minh họa → tối đa 50%, chỉ có hình vẽ không có lời giải → tối đa 25% (vi phạm nhiều mức thì lấy mức trần THẤP NHẤT). Bài yêu cầu VẼ HÌNH thì chấm theo từng ý vẽ của barem.'
-  );
-  const objectiveRules = ruleLines.length ? `\nQUY TẮC CHẤM TỪNG PHẦN:\n${ruleLines.join('\n')}\n` : '';
+  if (objOnly.short_answer) ruleLines.push('- TRẢ LỜI NGẮN: chấp nhận mọi cách viết tương đương về mặt toán học (vd "1/2" = "0,5" = "0.5"; "2" = "2,0"; bỏ qua khác biệt khoảng trắng, dấu phẩy/chấm thập phân, hoa/thường).');
+  const objectiveRules = `\nCÁCH CHẤM:\n${ruleLines.join('\n')}\n`;
 
   // Hướng dẫn AI lấy bài làm khách quan từ đâu: từ đáp án đã điền sẵn, hay tự dò trong ảnh.
   const imageScanNote = gradeObjective
@@ -257,22 +258,21 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
 
   // promptBody: vai trò + ngữ cảnh + quy tắc (dùng chung cho mọi lượt). jsonFormatBlock tách riêng
   // để có thể chèn thêm reviewBlock (kết quả 2 lượt đầu) vào GIỮA cho lượt rà soát.
-  const makePromptBody = (rubricText) => `${answerDocNote}VAI TRÒ: Bạn là một giáo viên Toán xuất sắc, giàu kinh nghiệm giảng dạy và chấm thi cấp THCS/THPT, tư duy logic chặt chẽ, am hiểu cách trình bày bài giải tự luận, luôn chấm CÔNG TÂM và BÁM SÁT BAREM hướng dẫn chấm.
-NHIỆM VỤ: Chấm bài làm môn Toán của học sinh trên thang ${maxScore} điểm. Việc chấm điểm phải dựa TRỰC TIẾP và CHÍNH XÁC vào barem điểm từng bước (trong file đáp án / hướng dẫn chấm).
-${scopeBlock}${rubricText}${answerKeyBlock}${noteBlock}${objectiveRules}
+  const makePromptBody = (rubricText) => `${answerDocNote}VAI TRÒ: Bạn là một giáo viên Toán xuất sắc, giàu kinh nghiệm giảng dạy và chấm thi cấp THCS/THPT, tư duy logic chặt chẽ, am hiểu cách trình bày bài giải tự luận, chấm theo chuẩn chấm bút đỏ APLUS: công tâm, thoáng, có lợi cho học sinh.
+NHIỆM VỤ: Chấm bài làm môn Toán của học sinh trên thang ${maxScore} điểm. Đối chiếu từng ý với đề và hướng dẫn chấm (trong file đáp án).
+${scopeBlock}${rubricText}${answerKeyBlock}${objectiveRules}
 CÁCH ĐỌC BÀI LÀM (ảnh, nếu có):
 - Thứ tự các trang/ảnh có thể KHÔNG đúng thứ tự thực tế. Tự xác định thứ tự đọc dựa vào số bài/câu và tính liên tục của lời giải.
 - Bài làm là chữ viết tay (có thể xấu, mờ, nghiêng, tẩy xóa). Đọc thật kỹ TỪNG dòng; dựa vào ngữ cảnh toán học để nhận diện đúng con số, ký hiệu, phân số, lũy thừa, dấu. Nội dung bị gạch bỏ thì coi như học sinh đã xóa.
-- Chỉ coi là sai khi thực sự sai; không suy diễn có lợi cho học sinh khi lập luận mập mờ.
 
 CÁCH TRẢ KẾT QUẢ:
 - Mỗi Ý NHỎ của đề (vd Bài I.1, Bài I.2, Bài III.2a…) là MỘT dòng trong "details"; câu trắc nghiệm có thể gộp mỗi câu một dòng. Đặt tên dòng tự luận dạng "Tự luận câu <số bài>.<ý>" (vd "Tự luận câu I.1", "Tự luận câu III.2a"), trắc nghiệm dạng "TN câu <n>".
-- "comment" của mỗi dòng = BẢNG CHẤM THU GỌN theo barem: liệt kê từng bước "<bước barem>: Đúng/Sai/Thiếu (+điểm)", nêu RÕ lý do trừ điểm (sai ở đâu, thiếu bước nào, lỗi dây chuyền, thiếu ĐKXĐ…). Ngắn gọn, tiếng Việt.
+- "comment" của mỗi dòng = BẢNG CHẤM THU GỌN theo barem: liệt kê từng bước — bước đúng ghi "đ" kèm điểm (vd "Biến đổi về x^2 = 4: đ (0,25)"); bước sai ghi ngắn "→ sửa: <cách đúng>"; bỏ trống ghi "bỏ trống: 0". Nêu RÕ lý do trừ điểm (sai ở đâu, thiếu bước nào, lỗi kéo theo…). Ngắn gọn, tiếng Việt, số thập phân dùng DẤU PHẨY (vd 0,25; 7,25).
 - "student_work" = chép NGẮN GỌN bài làm/đáp số học sinh viết cho ý đó (vd "x = -6", "chọn B", "vẽ A trên Oy, I trung điểm AB"); không có bài làm thì ghi đúng "KHÔNG LÀM".
 - "points" = điểm đạt được của ý đó, "max_points" = điểm tối đa của ý theo barem. "score" PHẢI bằng tổng "points" (không vượt quá ${maxScore}).
 - "status": "correct" nếu đạt điểm tối đa của ý, "wrong" nếu 0 điểm, "partial" nếu đạt một phần.
-- "feedback" = NHẬN XÉT CỦA GIÁO VIÊN gồm 3 phần ngắn: "Điểm tốt: …", "Lỗi sai/Lỗ hổng kiến thức: …", "Lời khuyên: …".
-- Viết công thức dạng chữ thường (vd 3/4, x^2, căn(2), góc xOy), KHÔNG dùng LaTeX và KHÔNG dùng dấu \ (gạch chéo ngược) trong JSON.`;
+- "feedback" = LỜI PHÊ CUỐI BÀI: 1–2 câu động viên, nêu MỘT điểm mạnh và MỘT điều cần cố gắng. Nếu có ý ghi "? GV xem lại" thì thêm một dòng "Cần GV xem lại: <ý> — <lí do>".
+- Viết công thức dạng chữ thường (vd 3/4, x^2, căn(2), góc xOy), KHÔNG dùng LaTeX và KHÔNG dùng dấu \ (gạch chéo ngược) trong JSON.${noteBlock}`;
   const promptBody = makePromptBody(rubricBlock);
 
   const jsonFormatBlock = `
@@ -280,7 +280,7 @@ CÁCH TRẢ KẾT QUẢ:
 Trả về JSON đúng định dạng sau (chỉ JSON, không kèm chữ nào khác):
 {
   "score": <tổng điểm, từ 0 đến ${maxScore}>,
-  "feedback": "<Điểm tốt: … Lỗi sai/Lỗ hổng kiến thức: … Lời khuyên: …>",
+  "feedback": "<1–2 câu phê: một điểm mạnh + một điều cần cố gắng>",
   "details": [
     {"question": "<vd: TN câu 1 / Tự luận câu II.2>", "student_work": "<bài làm của HS cho ý này hoặc KHÔNG LÀM>", "status": "correct|wrong|partial", "points": <điểm đạt>, "max_points": <điểm tối đa của ý>, "comment": "<bảng chấm thu gọn theo barem>"}
   ]
@@ -335,8 +335,8 @@ Trả về JSON đúng định dạng sau (chỉ JSON, không kèm chữ nào kh
   }
   // Có barem có cấu trúc (2 lượt cùng khung ý): CHỈ gửi các ý hai lượt cho điểm KHÁC NHAU sang Opus phân xử,
   // ý đã khớp giữ nguyên → lượt phân xử ngắn hơn nhiều (đầu ra chỉ vài ý thay vì cả bài).
-  // Phân xử lỗi → mỗi ý lấy điểm THẤP HƠN của 2 lượt (đo trên bài thật: sai lệch của AI chủ yếu là cho điểm dễ dãi
-  // ngẫu nhiên — mỗi lượt dễ dãi ở chỗ khác nhau, nhất là bài vẽ hình — lấy mức thấp hơn khử được phần lớn).
+  // Phân xử lỗi → trước đây lấy điểm THẤP HƠN của 2 lượt (vì AI hay cho điểm dễ dãi
+  // ngẫu nhiên). Nay chấm theo chuẩn APLUS (có lợi cho học sinh): phân xử lỗi → lấy mức cao hơn, đánh dấu GV xem lại.
   if (rubricItems) {
     const by1 = new Map(result1.details.map((d) => [normQ(d.question), d]));
     const by2 = new Map(result2.details.map((d) => [normQ(d.question), d]));
@@ -353,9 +353,9 @@ LƯỢT 2 (model nhẹ — tham khảo thêm):
 ${describeDetails(pick(by2))}
 
 NHIỆM VỤ CỦA BẠN — PHÂN XỬ, CHỐT ĐIỂM CHÍNH THỨC CHO ĐÚNG ${disputed.length} Ý TRÊN:
-- Tự xem lại bài làm (ảnh/PDF) và barem, chấm lại TỪNG ý đó theo ĐÚNG các quy tắc ở trên (chấm từng bước barem, lỗi dây chuyền, ĐKXĐ, cách giải khác hợp lệ, ghi chú trừ điểm của barem, không làm = 0).
-- Ưu tiên LƯỢT 1 nếu cả hai cách đều hợp lý; chỉ theo LƯỢT 2 khi LƯỢT 1 thực sự sai barem; cả hai sai thì tự chấm đúng.
-- "details" CHỈ gồm ${disputed.length} ý này; "feedback" để chuỗi rỗng. Hãy quyết đoán, nhất quán, đúng barem.`;
+- Tự xem lại bài làm (ảnh/PDF) và barem, chấm lại TỪNG ý đó theo ĐÚNG các quy tắc ở trên (CÁCH CHẤM ở trên) và GHI CHÚ CHẤM CỦA GIÁO VIÊN (nếu có — ưu tiên cao nhất).
+- Cả hai cách đều hợp lí thì chọn cách CÓ LỢI cho học sinh; cả hai sai thì tự chấm đúng.
+- "details" CHỈ gồm ${disputed.length} ý này; "feedback" để chuỗi rỗng. Hãy quyết đoán, nhất quán.`;
     const disputedMax = round2(disputed.reduce((sum, it) => sum + it.max_points, 0));
     try {
       const arb = await callModelOnce(buildContent(makePromptBody(rubricBlockFor(disputed)) + jsonFormatBlock, reviewText, false), disputedMax, 'review', disputed);
@@ -367,7 +367,7 @@ NHIỆM VỤ CỦA BẠN — PHÂN XỬ, CHỐT ĐIỂM CHÍNH THỨC CHO ĐÚNG
       return final;
     } catch (err) {
       const merged = mergeConservative(result1, result2);
-      console.error(`[AI grading] phân xử lỗi: ${err.message} → mỗi ý lấy điểm thấp hơn của 2 lượt = ${merged.score}`);
+      console.error(`[AI grading] phân xử lỗi: ${err.message} → mỗi ý lấy điểm có lợi hơn của 2 lượt (đánh dấu GV xem lại) = ${merged.score}`);
       return merged;
     }
   }
@@ -380,10 +380,10 @@ ${describeResult('LƯỢT 1 (model mạnh — ƯU TIÊN hơn khi có bất đồ
 ${describeResult('LƯỢT 2 (model nhẹ — tham khảo thêm)', result2)}
 
 NHIỆM VỤ CỦA BẠN — ĐÂY LÀ LƯỢT CHẤM CUỐI, CHỐT ĐIỂM CHÍNH THỨC CỦA HỌC SINH:
-- Tự xem lại bài làm (ảnh/PDF) và barem, rà soát lại TỪNG ý theo ĐÚNG các quy tắc ở trên (chấm từng bước barem, lỗi dây chuyền, ĐKXĐ, cách giải khác hợp lệ, ghi chú trừ điểm của barem).
+- Tự xem lại bài làm (ảnh/PDF) và barem, rà soát lại TỪNG ý theo ĐÚNG các quy tắc ở trên (CÁCH CHẤM ở trên) và GHI CHÚ CHẤM CỦA GIÁO VIÊN (nếu có — ưu tiên cao nhất).
 - Ý nào hai lượt đồng thuận → giữ nguyên, trừ khi bạn tự phát hiện cả hai đều sai so với barem.
-- Ý nào bất đồng → tự chấm lại ý đó theo barem; ưu tiên LƯỢT 1 nếu cả hai cách đều hợp lý; chỉ theo LƯỢT 2 khi LƯỢT 1 thực sự sai barem.
-- Kết quả bạn trả về là điểm CHÍNH THỨC, CUỐI CÙNG — hãy quyết đoán, nhất quán, đúng barem.`;
+- Ý nào bất đồng → tự chấm lại ý đó; cả hai cách đều hợp lí thì chọn cách CÓ LỢI cho học sinh.
+- Kết quả bạn trả về là điểm CHÍNH THỨC, CUỐI CÙNG — hãy quyết đoán, nhất quán.`;
   try {
     const final = zeroNotAttempted(await callModelOnce(buildContent(promptBody + jsonFormatBlock, reviewBlock, false), maxScore, 'review', null), attempted);
     console.log(`[AI grading] lượt 1=${result1.score}, lượt 2=${result2.score} → rà soát chốt điểm = ${final.score}`);

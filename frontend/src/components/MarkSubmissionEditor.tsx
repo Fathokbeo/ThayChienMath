@@ -12,14 +12,14 @@ import { Pen, Type, Check, X, Eraser, Move, Undo2, Redo2, ZoomIn, ZoomOut, Save,
 
 export type MarkItem =
   | { t: 'pen'; c: string; w: number; p: number[] } // p: x0,y0,x1,y1,...
-  | { t: 'text'; c: string; s: number; x: number; y: number; text: string; b?: 1 } // x,y: góc trên trái
+  | { t: 'text'; c: string; s: number; x: number; y: number; text: string; b?: 1; i?: 1 } // x,y: góc trên trái; i: chữ nghiêng (bút đỏ AI)
   | { t: 'tick' | 'cross'; c: string; s: number; x: number; y: number }; // x,y: tâm
 type Pages = MarkItem[][];
 type Tool = 'pen' | 'text' | 'd' | 'tick' | 'cross' | 'score' | 'erase' | 'move';
 interface PageImg { img: CanvasImageSource; w: number; h: number; src: number } // src: chỉ số file bài nộp gốc
 // Bố cục trang do máy chủ tính (xoay ảnh ngang + sắp thứ tự, xem backend services/submissionPdf.js)
 interface Layout { order: number[]; rot: number[] }
-interface Editing { page: number; idx: number | null; x: number; y: number; s: number; c: string; b?: 1; value: string }
+interface Editing { page: number; idx: number | null; x: number; y: number; s: number; c: string; b?: 1; i?: 1; value: string }
 
 const COLORS = [{ c: '#E0241B', label: 'Đỏ' }, { c: '#1D4ED8', label: 'Xanh' }];
 const PEN_SIZES = [0.0025, 0.0042, 0.007];
@@ -34,18 +34,18 @@ const isPdf = (url: string) => url.split('?')[0].toLowerCase().endsWith('.pdf');
 const r4 = (v: number) => Math.round(v * 10000) / 10000;
 
 // ── Vẽ ──────────────────────────────────────────────────────────────
-const fontOf = (it: { s: number; b?: 1 }, k: number) => `${it.b ? 'bold ' : ''}${it.s * k}px ${FONT}`;
+const fontOf = (it: { s: number; b?: 1; i?: 1 }, k: number) => `${it.i ? 'italic ' : ''}${it.b ? 'bold ' : ''}${it.s * k}px ${FONT}`;
 
 let measureCtx: CanvasRenderingContext2D | null = null;
-function textWidth(text: string, s: number, b?: 1): number {
+function textWidth(text: string, s: number, b?: 1, i?: 1): number {
   if (!measureCtx) measureCtx = document.createElement('canvas').getContext('2d');
   if (!measureCtx) return text.length * s * 0.5;
-  measureCtx.font = fontOf({ s, b }, 1000);
+  measureCtx.font = fontOf({ s, b, i }, 1000);
   return measureCtx.measureText(text).width / 1000;
 }
 function textBox(it: Extract<MarkItem, { t: 'text' }>) {
   const lines = it.text.split('\n');
-  const w = Math.max(...lines.map((l) => textWidth(l, it.s, it.b)), it.s * 0.4);
+  const w = Math.max(...lines.map((l) => textWidth(l, it.s, it.b, it.i)), it.s * 0.4);
   return { x0: it.x, y0: it.y, x1: it.x + w, y1: it.y + lines.length * it.s * LINE };
 }
 
@@ -365,7 +365,7 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
       if (ed.idx !== null) { items.splice(ed.idx, 1); commit(replacePage(cur, ed.page, items)); }
       return;
     }
-    const item: MarkItem = { t: 'text', c: ed.c, s: ed.s, x: r4(ed.x), y: r4(ed.y), text, ...(ed.b ? { b: 1 as const } : {}) };
+    const item: MarkItem = { t: 'text', c: ed.c, s: ed.s, x: r4(ed.x), y: r4(ed.y), text, ...(ed.b ? { b: 1 as const } : {}), ...(ed.i ? { i: 1 as const } : {}) };
     if (ed.idx !== null) {
       const old = items[ed.idx];
       if (old && old.t === 'text' && old.text === text) return; // không đổi gì
@@ -399,7 +399,7 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
     if (tool === 'text') {
       const hit = topHit(cur[i], pt.x, pt.y, 0.006);
       const it = hit >= 0 ? cur[i][hit] : null;
-      if (it && it.t === 'text') setEditing({ page: i, idx: hit, x: it.x, y: it.y, s: it.s, c: it.c, b: it.b, value: it.text });
+      if (it && it.t === 'text') setEditing({ page: i, idx: hit, x: it.x, y: it.y, s: it.s, c: it.c, b: it.b, i: it.i, value: it.text });
       else setEditing({ page: i, idx: null, x: pt.x, y: pt.y - ts * 0.6, s: ts, c: color, value: '' });
       return;
     }
@@ -717,7 +717,7 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
                     position: 'absolute', left: ed.x * cssW, top: ed.y * cssW, margin: 0, padding: 0, resize: 'none', overflow: 'hidden',
                     font: fontOf(ed, cssW), lineHeight: LINE, color: ed.c, background: 'rgba(255,255,255,0.75)',
                     border: `1px dashed ${ed.c}`, outline: 'none', borderRadius: 2,
-                    width: Math.min(cssW * (1 - ed.x) - 4, Math.max(cssW * 0.3, (Math.max(...ed.value.split('\n').map((l) => textWidth(l, ed.s, ed.b))) + ed.s) * cssW)),
+                    width: Math.min(cssW * (1 - ed.x) - 4, Math.max(cssW * 0.3, (Math.max(...ed.value.split('\n').map((l) => textWidth(l, ed.s, ed.b, ed.i))) + ed.s) * cssW)),
                   }} />
               )}
             </div>

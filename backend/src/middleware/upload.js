@@ -50,11 +50,28 @@ const uploadAd = multer({
   limits: { fileSize: 10 * 1024 * 1024 },
 });
 
+const WORD_MIMES = ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream', ''];
+const wordExtOf = (file) => path.extname(String(file.originalname || '')).toLowerCase();
+const isWordFile = (file) => ['.doc', '.docx'].includes(wordExtOf(file)) && WORD_MIMES.includes(String(file.mimetype || '').toLowerCase());
+
+// Giống createStorage nhưng giữ đúng đuôi .doc/.docx đã whitelist thay vì .bin khi mime là octet-stream
+function createDocStorage(subDir) {
+  const dir = path.join(UPLOADS_DIR, subDir);
+  fs.mkdirSync(dir, { recursive: true });
+  return multer.diskStorage({
+    destination: (req, file, cb) => cb(null, dir),
+    filename: (req, file, cb) => {
+      cb(null, `${uuidv4()}${isWordFile(file) ? wordExtOf(file) : safeExt(file)}`);
+    },
+  });
+}
+
 const uploadHomework = multer({
-  storage: createStorage('homework'),
+  storage: createDocStorage('homework'),
   fileFilter: (req, file, cb) => {
-    if (file.mimetype === 'application/pdf') cb(null, true);
-    else cb(badFile('Chỉ chấp nhận file PDF'));
+    const isDocField = file.fieldname === 'pdf_file' || file.fieldname === 'answer_file';
+    if (file.mimetype === 'application/pdf' || (isDocField && isWordFile(file))) cb(null, true);
+    else cb(badFile('Chỉ chấp nhận file PDF hoặc Word (.doc, .docx)'));
   },
   limits: { fileSize: 50 * 1024 * 1024 },
 });
@@ -79,13 +96,14 @@ const uploadMarked = multer({
   limits: { fileSize: 15 * 1024 * 1024, files: 60, fieldSize: 8 * 1024 * 1024 },
 });
 
-// "Chấm bài" dùng thử: đề, đáp án, bài làm (PDF/ảnh) + ảnh trang đã chấm — lưu riêng uploads/trial
+// "Chấm bài" dùng thử: đề, đáp án (PDF/Word/ảnh), bài làm (PDF/ảnh) + ảnh trang đã chấm — lưu riêng uploads/trial
 const TRIAL_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
 const uploadTrial = multer({
-  storage: createStorage('trial'),
+  storage: createDocStorage('trial'),
   fileFilter: (req, file, cb) => {
-    if (TRIAL_TYPES.includes(file.mimetype)) cb(null, true);
-    else cb(badFile('Chỉ chấp nhận file PDF hoặc ảnh (JPG/PNG/WEBP)'));
+    const isDocField = file.fieldname === 'pdf' || file.fieldname === 'answer';
+    if (TRIAL_TYPES.includes(file.mimetype) || (isDocField && isWordFile(file))) cb(null, true);
+    else cb(badFile(isDocField ? 'Chỉ chấp nhận file PDF, Word (.doc, .docx) hoặc ảnh (JPG/PNG/WEBP)' : 'Chỉ chấp nhận file PDF hoặc ảnh (JPG/PNG/WEBP)'));
   },
   limits: { fileSize: 20 * 1024 * 1024 },
 });
@@ -169,9 +187,6 @@ const uploadContent = {
 // File Word để riêng ở uploads/exam-docs: thư mục này KHÔNG phục vụ tĩnh, chỉ tải qua API có kiểm tra quyền tải.
 const EXAM_DOCS_DIR = path.join(UPLOADS_DIR, 'exam-docs');
 fs.mkdirSync(EXAM_DOCS_DIR, { recursive: true });
-const WORD_MIMES = ['application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/octet-stream', ''];
-const wordExtOf = (file) => path.extname(String(file.originalname || '')).toLowerCase();
-const isWordFile = (file) => ['.doc', '.docx'].includes(wordExtOf(file)) && WORD_MIMES.includes(String(file.mimetype || '').toLowerCase());
 const uploadExam = multer({
   storage: multer.diskStorage({
     destination: (req, file, cb) => cb(null, file.fieldname === 'docx' ? EXAM_DOCS_DIR : path.join(UPLOADS_DIR, 'exams')),
@@ -198,4 +213,4 @@ const uploadNewsVideo = multer({
   limits: { fileSize: 300 * 1024 * 1024 },
 });
 
-module.exports = { uploadTrial, uploadTrialMarked, uploadMarked, uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto };
+module.exports = { uploadTrial, uploadTrialMarked, uploadMarked, uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto, WORD_MIMES, wordExtOf, isWordFile };

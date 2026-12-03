@@ -5,6 +5,7 @@ const fs = require('fs');
 const { getDb } = require('../db/database');
 const { authMiddleware, requireRole } = require('../middleware/auth');
 const { uploadHomework, uploadSubmission, uploadMarked } = require('../middleware/upload');
+const { wordToPdfFields } = require('../services/wordToPdf');
 const { enqueue, gradeOne } = require('../services/gradingQueue');
 const { needsAiGrading, stripAnswers, stripHsaAnswers, parsePartsConfig, partEnabled, keyIsSet } = require('../services/homeworkParts');
 const { computeMaxScore, DEFAULT_POINTS } = require('../services/homeworkScoring');
@@ -140,6 +141,7 @@ router.post(
   '/classes/:classId/homework',
   requireRole('teacher', 'admin'),
   uploadHomework.fields([{ name: 'pdf_file', maxCount: 1 }, { name: 'answer_file', maxCount: 1 }]),
+  wordToPdfFields(['pdf_file', 'answer_file']),
   (req, res) => {
     const { title, description, due_date, answer_visible_date, max_score, grading_note, chapter_id, solution_video_url, parts_config, hw_order, max_attempts, exam_type, hsa_config, time_limit_minutes } = req.body;
     if (!title) return res.status(400).json({ message: 'Cần tiêu đề bài tập' });
@@ -192,6 +194,7 @@ router.put(
   '/homework/:id',
   requireRole('teacher', 'admin'),
   uploadHomework.fields([{ name: 'pdf_file', maxCount: 1 }, { name: 'answer_file', maxCount: 1 }]),
+  wordToPdfFields(['pdf_file', 'answer_file']),
   (req, res) => {
     const { title, description, due_date, answer_visible_date, max_score, grading_note, chapter_id, solution_video_url, parts_config, hw_order, max_attempts, exam_type, hsa_config, time_limit_minutes } = req.body;
     const db = getDb();
@@ -755,3 +758,4 @@ router.post('/submissions/:id/regrade', requireRole('teacher', 'admin'), async (
 });
 
 module.exports = router;
+module.exports.storeSubmission = storeSubmission;

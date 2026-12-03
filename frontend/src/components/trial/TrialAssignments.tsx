@@ -3,7 +3,7 @@ import { FileText, KeyRound, Trash2, Upload, Plus } from 'lucide-react';
 import api from '../../lib/api';
 import useIsMobile from '../../lib/useIsMobile';
 import { toast } from '../Toast';
-import { ACCEPT_FILES, errMsg, toastTrialError, trialFile, type TrialAssignment } from './shared';
+import { ACCEPT_DOCS, errMsg, toastTrialError, trialFile, type TrialAssignment } from './shared';
 
 type Props = { assignments: TrialAssignment[] | null; reload: () => void };
 
@@ -17,9 +17,9 @@ function FilePick({ title, file, onPick }: { title: string; file: File | null; o
       {title}
       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         <button type="button" className="btn btn-outline btn-sm" onClick={() => ref.current?.click()}><Upload size={14} /> Chọn file</button>
-        <span style={{ fontWeight: 400, fontSize: '0.82rem', color: file ? '#1D1D1F' : '#86868B', overflowWrap: 'anywhere', minWidth: 0 }}>{file ? file.name : 'PDF hoặc ảnh (JPG/PNG/WEBP), ≤ 20MB'}</span>
+        <span style={{ fontWeight: 400, fontSize: '0.82rem', color: file ? '#1D1D1F' : '#86868B', overflowWrap: 'anywhere', minWidth: 0 }}>{file ? file.name : 'PDF, Word (.doc/.docx) hoặc ảnh (JPG/PNG/WEBP), ≤ 20MB'}</span>
       </div>
-      <input ref={ref} type="file" accept={ACCEPT_FILES} hidden onChange={(e) => {
+      <input ref={ref} type="file" accept={ACCEPT_DOCS} hidden onChange={(e) => {
         const f = e.target.files?.[0] || null;
         e.target.value = '';
         if (f && f.size > MAX_MB * 1024 * 1024) { toast.error(`File quá lớn (tối đa ${MAX_MB}MB)`); return; }

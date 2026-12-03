@@ -9,6 +9,7 @@ import FileViewer from '../../components/FileViewer';
 import HomeworkReport from '../../components/HomeworkReport';
 import HomeworkStats from '../../components/HomeworkStats';
 import ProxySubmitModal from '../../components/ProxySubmitModal';
+import ClassPdfSubmitModal from '../../components/ClassPdfSubmitModal';
 import SupplementPanel from '../../components/SupplementPanel';
 import MarkSubmissionEditor from '../../components/MarkSubmissionEditor';
 import { toast } from '../../components/Toast';
@@ -16,7 +17,7 @@ import { saveWorkbook } from '../../lib/native';
 import { downloadFromApi } from '../../lib/download';
 import { parsePartsConfig, hasObjectiveParts } from '../../lib/homeworkParts';
 import { summarizeEssayFeedback, homeworkHasEssay } from '../../lib/feedbackSummary';
-import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera, PenLine, FileDown, Loader2 } from 'lucide-react';
+import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera, PenLine, FileDown, Loader2, FileStack } from 'lucide-react';
 
 // Danh sách URL file của một bài nộp (hỗ trợ cũ: 1 file, mới: nhiều file dạng JSON)
 function submissionFileUrls(s: any): string[] {
@@ -48,6 +49,8 @@ export default function HomeworkDetail() {
   const [filter, setFilter] = useState<'all' | 'submitted' | 'missing' | 'review' | 'stats' | 'supplement'>('all');
   // Nộp hộ: giáo viên thu bài trên lớp, chụp ảnh/chọn file rồi nộp thay học sinh (null = bắt đầu từ em chưa nộp đầu tiên)
   const [proxy, setProxy] = useState<{ open: boolean; start: number | null }>({ open: false, start: null });
+  // Nộp cả lớp bằng 1 file PDF: AI tự đọc tên và chia bài cho từng học sinh
+  const [classPdfOpen, setClassPdfOpen] = useState(false);
   // Màn chấm trên bài làm (bút đỏ, chữ, dấu "đ", điểm...) của bài nộp đang chấm
   const [marking, setMarking] = useState(false);
   // Đang tạo PDF: 'class' = cả lớp, số = id bài nộp của 1 học sinh
@@ -271,6 +274,10 @@ export default function HomeworkDetail() {
             title="Thu bài trên lớp: chụp ảnh / chọn file rồi nộp hộ từng em, không cần đăng nhập tài khoản học sinh">
             <Camera size={14} /> Nộp hộ
           </button>
+          <button className="btn btn-secondary btn-sm" onClick={() => setClassPdfOpen(true)} disabled={roster.length === 0}
+            title="Nộp bài cả lớp từ 1 file PDF quét liền: AI tự đọc tên và chia cho từng học sinh">
+            <FileStack size={14} /> Nộp cả lớp (1 file PDF)
+          </button>
           {/* Bài cả lớp → 1 file PDF: ảnh xoay đúng chiều, trang đúng thứ tự, bài đã chấm trên ảnh dùng bản có nét bút đỏ */}
           <button className="btn btn-secondary btn-sm" onClick={() => downloadPdf('class')} disabled={submittedCount === 0 || pdfBusy !== null}
             title="Tải bài làm cả lớp thành 1 file PDF (bài đã chấm trên ảnh lấy bản có nét chấm; mỗi học sinh 1 mục trong mục lục)">
@@ -329,18 +336,21 @@ export default function HomeworkDetail() {
                   <td>
                     {fileUrls.length > 0 ? (
                       <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
-                        <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(fileUrls)}>
-                          <Eye size={13} /> Xem{fileUrls.length > 1 ? ` (${fileUrls.length})` : ''}
-                        </button>
-                        {s.marked_files && (
-                          <button className="btn btn-ghost btn-sm" style={{ color: '#C0281F' }} onClick={() => setViewFiles(markedFileUrls(s))} title="Xem bài đã chấm trên ảnh (học sinh thấy từ giờ mở đáp án)">
-                            <PenLine size={13} /> Bài đã chấm
+                        {/* Đã chấm trên ảnh (bút đỏ AI / giáo viên) → nút chính mở bài chấm, bài gốc để nút phụ */}
+                        {s.marked_files ? (
+                          <>
+                            <button className="btn btn-ghost btn-sm" style={{ color: '#C0281F' }} onClick={() => setViewFiles(markedFileUrls(s))} title="Xem bài đã chấm bút đỏ (học sinh thấy từ giờ mở đáp án)">
+                              <PenLine size={13} /> Xem bài chấm
+                            </button>
+                            <button className="btn btn-ghost btn-sm" style={{ fontSize: '0.75rem', color: '#6E6E73' }} onClick={() => setViewFiles(fileUrls)} title="Xem bài làm gốc chưa có nét chấm">
+                              <Eye size={12} /> Bài gốc{fileUrls.length > 1 ? ` (${fileUrls.length})` : ''}
+                            </button>
+                          </>
+                        ) : (
+                          <button className="btn btn-ghost btn-sm" onClick={() => setViewFiles(fileUrls)}>
+                            <Eye size={13} /> Xem{fileUrls.length > 1 ? ` (${fileUrls.length})` : ''}
                           </button>
                         )}
-                        <button className="btn btn-ghost btn-sm" onClick={() => downloadPdf(s.submission_id)} disabled={pdfBusy !== null}
-                          title={s.marked_files ? 'Tải bài đã chấm (PDF)' : 'Tải bài làm (PDF) — ảnh xoay đúng chiều, trang đúng thứ tự'}>
-                          {pdfBusy === s.submission_id ? <Loader2 size={13} className="spin" /> : <FileDown size={13} />} PDF
-                        </button>
                       </div>
                     ) : submitted && s.structured_answers ? (
                       <span style={{ fontSize: '0.78rem', color: '#6E5A94' }}>Đã làm bài</span>
@@ -452,6 +462,9 @@ export default function HomeworkDetail() {
 
       <ProxySubmitModal open={proxy.open} homeworkId={hw.id} roster={roster} startStudentId={proxy.start}
         onClose={() => setProxy({ open: false, start: null })} onSubmitted={fetchHw} />
+
+      <ClassPdfSubmitModal open={classPdfOpen} homeworkId={hw.id}
+        onClose={() => setClassPdfOpen(false)} onDone={fetchHw} />
 
       {/* File Viewer Modal */}
       {viewFiles && <FileViewer files={viewFiles} onClose={() => setViewFiles(null)} />}

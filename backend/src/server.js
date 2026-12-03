@@ -74,6 +74,7 @@ app.use('/api/teacher', require('./routes/teacher'));
 app.use('/api/student', require('./routes/student'));
 app.use('/api/parent', require('./routes/parent'));
 app.use('/api/trial', require('./routes/trialGrading')); // "Chấm bài" dùng thử (trước /api)
+app.use('/api', require('./routes/classSplit'));
 app.use('/api', require('./routes/homework'));
 
 // Initialize DB (creates tables + default admin)
