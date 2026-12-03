@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
-import { ChevronDown, FileText, FolderOpen, Star, ClipboardCheck, GraduationCap, Copy, BookOpen, Layers } from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { ChevronDown, FileText, FolderOpen, Star, ClipboardCheck, GraduationCap, Copy, BookOpen, Layers, PenLine, MessageSquareText, Sparkles } from 'lucide-react';
 import { gradeLabel } from '../lib/publicSite';
 import useIsMobile from '../lib/useIsMobile';
 
@@ -25,12 +25,23 @@ type Props = {
   hrefFor?: (grade: string, category?: string) => string;
   onPick?: (grade: string, category?: string) => void;
   showEmpty?: boolean; // quản trị: hiện cả loại chưa có đề (để biết còn thiếu gì)
+  gradingMenu?: boolean; // trang công khai: thêm mục "CHẤM BÀI" (dùng thử) cuối thanh
 };
+
+// Mục "CHẤM BÀI" (dùng thử) — các tab của trang /cham-thu
+const GRADING_LINKS = [
+  { to: '/cham-thu/de-cham', label: 'Đề chấm', Icon: FileText },
+  { to: '/cham-thu/but-do', label: 'Chấm bút đỏ', Icon: PenLine },
+  { to: '/cham-thu/nhan-xet', label: 'Nhận xét', Icon: MessageSquareText },
+  { to: '/cham-thu/bt-ca-nhan-hoa', label: 'BT cá nhân hóa', Icon: Sparkles },
+];
+const GRADING = -1; // chỉ số "open" của mục CHẤM BÀI
 
 // Thanh menu đề: mỗi mục (vd "Toán 10", "THCS") bấm/rê chuột thì thả xuống danh sách — mục 1 lớp → các loại đề
 // của lớp đó; mục nhiều lớp → các lớp. Điện thoại: thanh cuộn ngang, danh sách thả xuống chiếm cả chiều ngang.
-export default function ExamMenuBar({ meta, activeGrade, activeCategory, hrefFor, onPick, showEmpty }: Props) {
+export default function ExamMenuBar({ meta, activeGrade, activeCategory, hrefFor, onPick, showEmpty, gradingMenu }: Props) {
   const isMobile = useIsMobile();
+  const { pathname } = useLocation();
   const [open, setOpen] = useState<number | null>(null);
   const [dropLeft, setDropLeft] = useState(0);
   const wrapRef = useRef<HTMLDivElement>(null);
@@ -64,7 +75,17 @@ export default function ExamMenuBar({ meta, activeGrade, activeCategory, hrefFor
   };
   const Count = ({ n }: { n: number }) => <span className="exam-menu-count">{n}</span>;
 
-  const group = open !== null ? meta.menu[open] : null;
+  const group = open !== null && open >= 0 ? meta.menu[open] : null;
+  const gradingDrop = open === GRADING && (
+    <div className="exam-menu-drop" style={isMobile ? { left: 0, right: 0 } : { left: dropLeft }}
+      onMouseEnter={() => window.clearTimeout(closeTimer.current)} onMouseLeave={isMobile ? undefined : closeSoon}>
+      {GRADING_LINKS.map(({ to, label, Icon }) => (
+        <Link key={to} to={to} className={`exam-menu-link ${pathname === to ? 'active' : ''}`} onClick={() => setOpen(null)}>
+          <Icon size={15} /> {label}
+        </Link>
+      ))}
+    </div>
+  );
   const dropdown = group && (
     <div className="exam-menu-drop" style={isMobile ? { left: 0, right: 0 } : { left: dropLeft }}
       onMouseEnter={() => window.clearTimeout(closeTimer.current)} onMouseLeave={isMobile ? undefined : closeSoon}>
@@ -101,8 +122,18 @@ export default function ExamMenuBar({ meta, activeGrade, activeCategory, hrefFor
             </button>
           );
         })}
+        {gradingMenu && (
+          <button type="button" className={`exam-menu-top ${pathname.startsWith('/cham-thu') ? 'active' : ''} ${open === GRADING ? 'open' : ''}`}
+            aria-expanded={open === GRADING}
+            onClick={(e) => (open === GRADING ? setOpen(null) : openAt(GRADING, e.currentTarget))}
+            onMouseEnter={isMobile ? undefined : (e) => openAt(GRADING, e.currentTarget)}
+            onMouseLeave={isMobile ? undefined : closeSoon}>
+            <ClipboardCheck size={15} /> Chấm bài <span className="exam-menu-tag">Dùng thử</span> <ChevronDown size={14} className="exam-menu-chev" />
+          </button>
+        )}
       </nav>
       {dropdown}
+      {gradingDrop}
     </div>
   );
 }

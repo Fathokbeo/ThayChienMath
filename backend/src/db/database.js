@@ -724,6 +724,59 @@ function initSchema() {
     );
   `);
 
+  // "Chấm bài" dùng thử: khách tự tạo đề + danh sách học sinh + bài làm RIÊNG (không đụng lớp thật). File ở uploads/trial.
+  db.exec(`
+    CREATE TABLE IF NOT EXISTS trial_assignments (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      title TEXT NOT NULL,
+      max_score REAL DEFAULT 10,
+      note TEXT,
+      pdf_file TEXT, pdf_name TEXT,
+      answer_file TEXT, answer_name TEXT,
+      supplement TEXT,               -- JSON {generated_at, format, items}
+      supplement_status TEXT,        -- null | generating | ready | failed
+      supplement_error TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_trial_asg_user ON trial_assignments(user_id);
+    CREATE TABLE IF NOT EXISTS trial_students (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      full_name TEXT NOT NULL,
+      sort_order INTEGER DEFAULT 0,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+    );
+    CREATE INDEX IF NOT EXISTS idx_trial_students_user ON trial_students(user_id);
+    CREATE TABLE IF NOT EXISTS trial_submissions (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      assignment_id INTEGER NOT NULL REFERENCES trial_assignments(id) ON DELETE CASCADE,
+      student_id INTEGER NOT NULL REFERENCES trial_students(id) ON DELETE CASCADE,
+      user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+      files TEXT,                    -- JSON tên file
+      score REAL,
+      feedback TEXT,
+      grading_details TEXT,
+      grading_status TEXT,           -- null | grading | done | failed
+      grading_error TEXT,
+      graded_at TEXT,
+      marked_files TEXT,
+      marks TEXT,
+      page_layout TEXT,
+      created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+      UNIQUE(assignment_id, student_id)
+    );
+    CREATE INDEX IF NOT EXISTS idx_trial_sub_user ON trial_submissions(user_id);
+    -- Số lượt AI (chấm / soạn BT) đã dùng
+    CREATE TABLE IF NOT EXISTS trial_usage (
+      user_id INTEGER PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+      used INTEGER NOT NULL DEFAULT 0,
+      last_used_at TEXT
+    );
+  `);
+  ins.run('trial_quota_normal', '3');
+  ins.run('trial_quota_vip', '20');
+
   // Tài khoản quản trị đầu tiên (chỉ khi database chưa có admin nào):
   // - ADMIN_USERNAME / ADMIN_PASSWORD trong .env → tạo đúng tài khoản đó (mật khẩu không lưu dạng chữ thường).
   // - Không đặt: máy cá nhân / bản demo vẫn tạo admin / admin123 cho tiện; còn bản chạy thật (NODE_ENV=production,

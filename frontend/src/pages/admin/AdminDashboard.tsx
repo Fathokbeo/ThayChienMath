@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import AiUsageCard from '../../components/AiUsageCard';
+import TrialGradingAdminCard from '../../components/TrialGradingAdminCard';
 import api from '../../lib/api';
 import { Users, BookOpen, School, ClipboardList, FileCheck, GraduationCap, ChevronRight, ClipboardCheck, FileStack } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -83,6 +84,7 @@ export default function AdminDashboard() {
       </div>
 
       <AiUsageCard />
+      <TrialGradingAdminCard />
 
       {/* Danh sách lớp (trang admin không hiện "Hôm nay" / "Sắp đến hạn") */}
       <TeachingOverview showDeadlines={false} />

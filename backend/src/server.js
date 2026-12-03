@@ -73,6 +73,7 @@ app.use('/api/admin', require('./routes/admin'));
 app.use('/api/teacher', require('./routes/teacher'));
 app.use('/api/student', require('./routes/student'));
 app.use('/api/parent', require('./routes/parent'));
+app.use('/api/trial', require('./routes/trialGrading')); // "Chấm bài" dùng thử (trước /api)
 app.use('/api', require('./routes/homework'));
 
 // Initialize DB (creates tables + default admin)
@@ -91,6 +92,8 @@ if (seedDemo) require('./db/demoSeed').seedDemoIfEmpty(db);
 
 // Bật hàng đợi chấm bài AI nền (phục hồi bài còn dở + thử lại khi lỗi)
 require('./services/gradingQueue').startGradingWorker();
+// "Chấm bài" dùng thử: việc chấm / soạn BT còn dở từ lần chạy trước → báo lỗi để người dùng bấm lại
+require('./services/trialGrading').recoverInterrupted();
 
 // Gắn nhãn AI cho khóa học chưa có (lần đầu / đổi tên-mô tả) — chạy nền sau khi khởi động, kiểm tra lại mỗi 30 phút
 {

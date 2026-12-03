@@ -59,7 +59,7 @@ export default function ExamList() {
         </h1>
         <p style={{ margin: '0 0 1.25rem', color: '#6E6E73' }}>{titles.examsSub}</p>
 
-        {meta && <ExamMenuBar meta={meta} activeGrade={grade} activeCategory={category} hrefFor={examHref} />}
+        {meta && <ExamMenuBar meta={meta} activeGrade={grade} activeCategory={category} hrefFor={examHref} gradingMenu />}
 
         {/* Đang xem 1 lớp: các loại đề của lớp đó để lọc nhanh */}
         {grade && cats.length > 0 && (

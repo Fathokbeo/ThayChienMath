@@ -1,5 +1,5 @@
 import React from 'react';
-import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ToastContainer from './components/Toast';
 import GoogleLinkModal from './components/GoogleLink';
@@ -16,6 +16,7 @@ import NewsEditor from './pages/admin/NewsEditor';
 import Register from './pages/Register';
 import GuestAccount from './pages/GuestAccount';
 import PrivacyPolicy from './pages/public/PrivacyPolicy';
+import TrialGrading from './pages/public/TrialGrading';
 
 import AdminDashboard from './pages/admin/AdminDashboard';
 import UserManagement from './pages/admin/UserManagement';
@@ -34,6 +35,7 @@ import ClassDetail from './pages/teacher/ClassDetail';
 import HomeworkDetail from './pages/teacher/HomeworkDetail';
 import StudentManagement from './pages/teacher/StudentManagement';
 import { NavTracker } from './lib/backNav';
+import { safeNext } from './lib/navigation';
 import TeacherHomework from './pages/teacher/TeacherHomework';
 
 import StudentDashboard from './pages/student/StudentDashboard';
@@ -61,6 +63,12 @@ function ProtectedRoute({ children, role }: { children: React.ReactElement; role
   return children;
 }
 
+// Đã đăng nhập mà còn ở trang đăng nhập/đăng ký → về đúng trang ?next= (vd /cham-thu) nếu có, không thì trang theo vai trò
+function AfterLogin({ role }: { role: string }) {
+  const next = safeNext(new URLSearchParams(useLocation().search).get('next'));
+  return <Navigate to={next || `/${role}`} replace />;
+}
+
 function AppRoutes() {
   const { user } = useAuth();
   return (
@@ -77,8 +85,10 @@ function AppRoutes() {
       <Route path="/tin-tuc" element={<NewsList />} />
       <Route path="/tin-tuc/:id" element={<NewsDetail />} />
       <Route path="/chinh-sach-bao-mat" element={<PrivacyPolicy />} />
-      <Route path="/login" element={user ? <Navigate to={`/${user.role}`} replace /> : <Login />} />
-      <Route path="/dang-ky" element={user ? <Navigate to={`/${user.role}`} replace /> : <Register />} />
+      <Route path="/cham-thu" element={<Navigate to="/cham-thu/de-cham" replace />} />
+      <Route path="/cham-thu/:tab" element={<TrialGrading />} />
+      <Route path="/login" element={user ? <AfterLogin role={user.role} /> : <Login />} />
+      <Route path="/dang-ky" element={user ? <AfterLogin role={user.role} /> : <Register />} />
       <Route path="/guest" element={<ProtectedRoute role="guest"><GuestAccount /></ProtectedRoute>} />
 
       {/* Admin */}

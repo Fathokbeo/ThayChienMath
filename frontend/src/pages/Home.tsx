@@ -116,7 +116,7 @@ export default function Home() {
 
       {/* 1. Đề — vào thẳng giao diện xem đề (menu lớp → loại đề + 6 đề mới nhất), không còn khối tiêu đề lớn */}
       <Section id="de-thi" alt>
-        {examMeta && examMeta.menu.length > 0 && <ExamMenuBar meta={examMeta} hrefFor={examHref} />}
+        {examMeta && examMeta.menu.length > 0 && <ExamMenuBar meta={examMeta} hrefFor={examHref} gradingMenu />}
         {exams.length === 0 ? <Empty text="Chưa có đề nào" loading={!ready} /> : (
           <div className="exam-list" style={{ background: '#F5F5F7', ...(isMobile ? {} : { display: 'grid', gridTemplateColumns: '1fr 1fr', columnGap: 32 }) }}>
             {exams.slice(0, 6).map((e) => <ExamCard key={e.id} exam={e} />)}

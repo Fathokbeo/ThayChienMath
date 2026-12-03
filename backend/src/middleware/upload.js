@@ -79,6 +79,25 @@ const uploadMarked = multer({
   limits: { fileSize: 15 * 1024 * 1024, files: 60, fieldSize: 8 * 1024 * 1024 },
 });
 
+// "Chấm bài" dùng thử: đề, đáp án, bài làm (PDF/ảnh) + ảnh trang đã chấm — lưu riêng uploads/trial
+const TRIAL_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg', 'image/webp'];
+const uploadTrial = multer({
+  storage: createStorage('trial'),
+  fileFilter: (req, file, cb) => {
+    if (TRIAL_TYPES.includes(file.mimetype)) cb(null, true);
+    else cb(badFile('Chỉ chấp nhận file PDF hoặc ảnh (JPG/PNG/WEBP)'));
+  },
+  limits: { fileSize: 20 * 1024 * 1024 },
+});
+const uploadTrialMarked = multer({
+  storage: createStorage('trial'),
+  fileFilter: (req, file, cb) => {
+    if (/^image\/(jpe?g|png|webp)$/i.test(file.mimetype || '')) cb(null, true);
+    else cb(badFile('Ảnh bài chấm không hợp lệ'));
+  },
+  limits: { fileSize: 15 * 1024 * 1024, files: 60, fieldSize: 8 * 1024 * 1024 },
+});
+
 const uploadVideo = multer({
   storage: createStorage('videos'),
   fileFilter: (req, file, cb) => {
@@ -179,4 +198,4 @@ const uploadNewsVideo = multer({
   limits: { fileSize: 300 * 1024 * 1024 },
 });
 
-module.exports = { uploadMarked, uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto };
+module.exports = { uploadTrial, uploadTrialMarked, uploadMarked, uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto };

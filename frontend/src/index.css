@@ -905,6 +905,13 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .exam-menu-link.active { background: var(--tc-rust); }
 .exam-menu-count { margin-left: auto; font-size: 0.75rem; font-weight: 600; color: rgba(255,255,255,0.55); text-transform: none; }
 .exam-menu-empty { padding: 11px 18px; color: rgba(255,255,255,0.55); font-size: 0.86rem; }
+.exam-menu-tag { font-size: 0.62rem; font-weight: 700; text-transform: none; letter-spacing: 0; padding: 1px 6px; border-radius: 99px; background: #F2C14E; color: #1F2A2E; line-height: 1.5; }
+.trial-tabs { display: flex; gap: 6px; flex-wrap: wrap; margin: 0 0 16px; }
+.trial-tabs .ph-chip { text-decoration: none; display: inline-flex; align-items: center; gap: 6px; }
+.trial-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.trial-table th, .trial-table td { padding: 8px 10px; border-bottom: 1px solid #EDEDF0; text-align: left; vertical-align: middle; }
+.trial-table th { font-size: 0.78rem; color: #6E6E73; font-weight: 600; }
+.trial-row-card { border: 1px solid #ECECF0; border-radius: 12px; padding: 10px 12px; background: #fff; }
 @media (max-width: 768px) {
   .exam-menu-bar { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; border-radius: 10px; }
   .exam-menu-bar::-webkit-scrollbar { display: none; }

@@ -220,6 +220,7 @@ interface Props {
   feedback: string;
   onClose: () => void;
   onSaved: (r: { score: number | null; feedback: string | null; marked: boolean }) => void;
+  apiBase?: string; // gốc API bài nộp (mặc định '/submissions'; trang chấm thử dùng '/trial/submissions')
 }
 
 type Gesture =
@@ -229,7 +230,7 @@ type Gesture =
   | { kind: 'pan'; sx: number; sy: number; sl: number; st: number }
   | { kind: 'tap'; page: number; sx: number; sy: number; pt: { x: number; y: number } };
 
-export default function MarkSubmissionEditor({ submissionId, files, studentName, maxScore, score: initialScore, feedback, onClose, onSaved }: Props) {
+export default function MarkSubmissionEditor({ submissionId, files, studentName, maxScore, score: initialScore, feedback, onClose, onSaved, apiBase = '/submissions' }: Props) {
   const [status, setStatus] = useState<'loading' | 'ready' | 'error'>('loading');
   const [errMsg, setErrMsg] = useState('');
   const [pageImgs, setPageImgs] = useState<PageImg[]>([]);
@@ -279,7 +280,7 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
       try {
         const [imgs, saved] = await Promise.all([
           loadPages(urls, objectUrls),
-          api.get(`/submissions/${submissionId}/marks`).then((r) => r.data).catch(() => null),
+          api.get(`${apiBase}/${submissionId}/marks`).then((r) => r.data).catch(() => null),
         ]);
         if (cancelled) return;
         const savedPages: Pages = Array.isArray(saved?.marks?.pages) ? saved.marks.pages : [];
@@ -297,7 +298,7 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
       }
     })();
     return () => { cancelled = true; objectUrls.forEach((u) => URL.revokeObjectURL(u)); };
-  }, [submissionId, filesKey]);
+  }, [submissionId, filesKey, apiBase]);
 
   // Chiều rộng vùng xem (đổi khi xoay màn hình / đổi cỡ cửa sổ)
   useEffect(() => {
@@ -548,15 +549,15 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
     setSaving(true);
     try {
       if (layoutDirty && layoutRef.current) {
-        await api.put(`/submissions/${submissionId}/layout`, layoutRef.current);
+        await api.put(`${apiBase}/${submissionId}/layout`, layoutRef.current);
         setLayoutDirty(false);
       }
       if (cur.every((p) => p.length === 0)) {
         // Không còn nét nào → bỏ bài chấm trên ảnh (nếu đã có)
-        if (hadSaved) await api.delete(`/submissions/${submissionId}/marks`);
+        if (hadSaved) await api.delete(`${apiBase}/${submissionId}/marks`);
         let r = { score: initialNum, feedback: feedback || null };
         if (sendScore) {
-          await api.put(`/submissions/${submissionId}/grade`, { score: scoreNum, feedback });
+          await api.put(`${apiBase}/${submissionId}/grade`, { score: scoreNum, feedback });
           r = { score: scoreNum, feedback: feedback || null };
         }
         toast.success(hadSaved ? 'Đã bỏ nét chấm trên bài' : sendScore ? 'Đã lưu điểm' : layoutDirty ? 'Đã lưu chiều xoay trang' : 'Chưa có nét chấm nào');
@@ -568,7 +569,7 @@ export default function MarkSubmissionEditor({ submissionId, files, studentName,
       for (let i = 0; i < pageImgs.length; i++) fd.append('pages', await pageBlob(pageImgs[i], cur[i]), `trang-${i + 1}.jpg`);
       fd.append('marks', JSON.stringify({ v: 1, pages: cur }));
       if (sendScore) { fd.append('score', String(scoreNum)); fd.append('feedback', feedback || ''); }
-      const { data } = await api.put(`/submissions/${submissionId}/marks`, fd);
+      const { data } = await api.put(`${apiBase}/${submissionId}/marks`, fd);
       toast.success(data.message || 'Đã lưu bài chấm');
       setDirty(false);
       onSaved({ score: data.score ?? null, feedback: data.feedback ?? null, marked: true });

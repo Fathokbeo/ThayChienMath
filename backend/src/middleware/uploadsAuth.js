@@ -5,7 +5,7 @@ const { userFromRequest, userFromFileTicket } = require('../services/security');
 const PUBLIC_DIRS = new Set(['ads', 'courses', 'featured_students', 'staff', 'featured_courses', 'achievements', 'exams', 'news']);
 
 // Thư mục cần đăng nhập + đúng quyền: đề bài, đáp án, bài nộp, video và tài liệu bài giảng, ảnh trợ giảng.
-const PROTECTED_DIRS = new Set(['homework', 'submissions', 'videos', 'lessons', 'assistants']);
+const PROTECTED_DIRS = new Set(['homework', 'submissions', 'videos', 'lessons', 'assistants', 'trial']);
 
 // Chặn ký tự đại diện của LIKE để tên file do người dùng gửi lên không khớp nhầm sang bản ghi khác.
 const likeSafe = (s) => s.replace(/[\\%_]/g, (m) => '\\' + m);
@@ -52,6 +52,15 @@ function checkFileAccess(db, user, dir, file) {
     if (user.role === 'student') return verdict(sub.student_id === user.id); // chỉ xem bài của chính mình
     if (user.role === 'parent') return verdict(!!db.prepare('SELECT 1 FROM parent_students WHERE parent_id=? AND student_id=?').get(user.id, sub.student_id)); // bài của con
     return verdict(canAccessClass(db, user, sub.class_id));
+  }
+
+  // "Chấm bài" dùng thử: chỉ CHỦ dữ liệu (user_id) hoặc admin
+  if (dir === 'trial') {
+    const like = `%"${likeSafe(file)}"%`;
+    const row = db.prepare('SELECT user_id FROM trial_assignments WHERE pdf_file=? OR answer_file=?').get(file, file)
+      || db.prepare(`SELECT user_id FROM trial_submissions WHERE files LIKE ? ESCAPE '\\' OR marked_files LIKE ? ESCAPE '\\'`).get(like, like);
+    if (!row) return 'notfound';
+    return verdict(user.role === 'admin' || row.user_id === user.id);
   }
 
   if (dir === 'videos') {

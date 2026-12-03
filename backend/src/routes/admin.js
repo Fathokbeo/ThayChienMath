@@ -70,6 +70,41 @@ router.put('/ai-usage/budget', (req, res) => {
   res.json({ budget: v });
 });
 
+// ── "Chấm bài" dùng thử: hạn mức lượt + người đã dùng ────────────────
+router.get('/trial-grading', (req, res) => {
+  const db = getDb();
+  const trial = require('../services/trialGrading');
+  const rows = db.prepare(`SELECT u.id,u.full_name,u.email,u.role,u.vip_until,t.used,t.last_used_at
+    FROM trial_usage t JOIN users u ON u.id=t.user_id ORDER BY t.last_used_at IS NULL, t.last_used_at DESC, u.id DESC`).all();
+  res.json({
+    quota_normal: trial.quotaNormal(db),
+    quota_vip: trial.quotaVip(db),
+    users: rows.map((u) => ({
+      id: u.id, full_name: u.full_name, email: u.email, role: u.role, vip: trial.isVip(u),
+      used: u.used, quota: trial.quotaOf(db, u), last_used_at: u.last_used_at,
+    })),
+  });
+});
+
+router.put('/trial-grading/settings', (req, res) => {
+  const ok = (v) => Number.isInteger(v) && v >= 0 && v <= 10000;
+  const qn = Number(req.body?.quota_normal); const qv = Number(req.body?.quota_vip);
+  if (!ok(qn) || !ok(qv)) return res.status(400).json({ message: 'Hạn mức phải là số nguyên từ 0 đến 10000' });
+  const up = getDb().prepare('INSERT INTO site_settings (key,value) VALUES (?,?) ON CONFLICT(key) DO UPDATE SET value=excluded.value');
+  up.run('trial_quota_normal', String(qn));
+  up.run('trial_quota_vip', String(qv));
+  res.json({ message: 'Đã lưu hạn mức dùng thử', quota_normal: qn, quota_vip: qv });
+});
+
+router.put('/trial-grading/users/:id', (req, res) => {
+  const used = Number(req.body?.used);
+  if (!Number.isInteger(used) || used < 0) return res.status(400).json({ message: 'Số lượt đã dùng không hợp lệ' });
+  const db = getDb();
+  if (!db.prepare('SELECT 1 FROM users WHERE id=?').get(req.params.id)) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+  db.prepare('INSERT INTO trial_usage (user_id,used) VALUES (?,?) ON CONFLICT(user_id) DO UPDATE SET used=excluded.used').run(req.params.id, used);
+  res.json({ message: 'Đã cập nhật số lượt đã dùng' });
+});
+
 // ── Stats ──────────────────────────────────────────────────────────────
 router.get('/stats', (req, res) => {
   const db = getDb();

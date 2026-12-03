@@ -106,13 +106,21 @@ async function generateSupplement(hw, { prompt, format }) {
   const pdf = hw.pdf_file ? path.join(HW_DIR, hw.pdf_file) : null;
   if (!pdf || !fs.existsSync(pdf)) throw Object.assign(new Error('Bài tập chưa có file đề (PDF) để AI đọc'), { status: 400 });
   const ans = hw.answer_file ? path.join(HW_DIR, hw.answer_file) : null;
+  return generateSupplementFromFiles({ pdfPath: pdf, answerPath: ans, prompt, format, structure: structureNote(hw) });
+}
+
+// Lõi soạn bổ trợ từ đường dẫn file (dùng cho BTVN và "Chấm bài" dùng thử). structure mặc định: đề tự luận.
+async function generateSupplementFromFiles({ pdfPath, answerPath, prompt, format, structure }) {
+  if (!claudeReady()) throw aiOffError();
+  if (!pdfPath || !fs.existsSync(pdfPath)) throw Object.assign(new Error('Chưa có file đề để AI đọc'), { status: 400 });
+  const pdf = pdfPath; const ans = answerPath || null;
   const content = [text('FILE ĐỀ BÀI TẬP VỀ NHÀ:'), await fileBlock(pdf)];
   if (ans && fs.existsSync(ans)) content.push(text('FILE ĐÁP ÁN / LỜI GIẢI (để hiểu đúng ý từng câu):'), await fileBlock(ans));
   const fmt = FORMATS[format] || FORMATS.mc;
   content.push(text(`Bạn là giáo viên Toán THPT Việt Nam. Hãy soạn BÀI TẬP BỔ TRỢ cho đề bài tập về nhà ở trên.
 
 Cấu trúc đề:
-${structureNote(hw)}
+${structure || structureNote({})}
 
 YÊU CẦU:
 - Đọc TỪNG CÂU của đề (mọi phần). Với MỖI câu, đánh giá độ khó ("easy" | "medium" | "hard") và soạn câu luyện thêm cùng dạng kiến thức/kĩ năng nhưng ĐỔI số liệu hoặc tình huống (không chép lại đề):
@@ -215,4 +223,4 @@ function supplementForDetails(supplementRaw, gradingDetailsRaw) {
   return out;
 }
 
-module.exports = { startGeneration, supplementState, saveEdited, supplementForDetails, keyOfLabel, normalizeSupplement, parseSupplement };
+module.exports = { startGeneration, supplementState, saveEdited, supplementForDetails, keyOfLabel, normalizeSupplement, parseSupplement, generateSupplementFromFiles, FORMATS };
