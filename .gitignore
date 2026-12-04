@@ -39,3 +39,8 @@ Thumbs.db
 # Video hướng dẫn (file nặng, không đưa lên git)
 video/
 .delegate/
+
+# graphify: đồ thị tri thức sinh tự động + hook chứa đường dẫn riêng của máy
+graphify-out/
+.claude/settings.json
+.claude/settings.local.json
