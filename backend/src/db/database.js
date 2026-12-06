@@ -335,6 +335,11 @@ function initSchema() {
   if (!userCols2.some(c => c.name === 'google_email')) db.exec('ALTER TABLE users ADD COLUMN google_email TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL');
 
+  // Ảnh quảng cáo: hiện ở đâu — 'home' (khung đầu trang chủ) hoặc 'login' (ảnh trung tâm, cột trái trang đăng nhập)
+  if (!db.prepare('PRAGMA table_info(advertisements)').all().some(c => c.name === 'placement')) {
+    db.exec("ALTER TABLE advertisements ADD COLUMN placement TEXT DEFAULT 'home'");
+  }
+
   // Mốc phụ huynh đã xem thông báo (các hoạt động của con sau mốc này được đánh dấu "mới")
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'notif_seen_at')) {
     db.exec('ALTER TABLE users ADD COLUMN notif_seen_at TEXT');

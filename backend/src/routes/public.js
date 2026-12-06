@@ -14,9 +14,11 @@ const EXAMS_DIR = path.join(__dirname, '../../uploads/exams');
 // Bỏ dấu tiếng Việt + chữ thường để tìm kiếm ("Giữa Kỳ" → "giua ky")
 const fold = (s) => String(s).normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/đ/g, 'd').replace(/Đ/g, 'D').toLowerCase();
 
+// ?placement=login → ảnh trung tâm ở trang đăng nhập; mặc định ảnh khung đầu trang chủ
 router.get('/ads', (req, res) => {
   const db = getDb();
-  res.json(db.prepare('SELECT * FROM advertisements WHERE active=1 ORDER BY ad_order,created_at').all());
+  const placement = req.query.placement === 'login' ? 'login' : 'home';
+  res.json(db.prepare("SELECT * FROM advertisements WHERE active=1 AND COALESCE(placement,'home')=? ORDER BY ad_order,created_at").all(placement));
 });
 
 // Danh sách khóa học công khai — chỉ các khóa admin chọn hiện ở trang chủ (show_on_home), kèm sĩ số

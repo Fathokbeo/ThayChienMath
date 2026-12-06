@@ -246,10 +246,11 @@ router.get('/ads', (req, res) => {
 router.post('/ads', uploadAd.single('image'), (req, res) => {
   if (!req.file) return res.status(400).json({ message: 'Cần file ảnh' });
   const { title, link, order } = req.body;
+  const placement = req.body.placement === 'login' ? 'login' : 'home';
   const db = getDb();
   const result = db.prepare(
-    'INSERT INTO advertisements (image_path,title,link,ad_order) VALUES (?,?,?,?)'
-  ).run(req.file.filename, title || null, link || null, parseInt(order) || 0);
+    'INSERT INTO advertisements (image_path,title,link,ad_order,placement) VALUES (?,?,?,?,?)'
+  ).run(req.file.filename, title || null, link || null, parseInt(order) || 0, placement);
   res.status(201).json({ id: result.lastInsertRowid, image_path: req.file.filename, title });
 });
 

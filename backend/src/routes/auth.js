@@ -62,6 +62,31 @@ router.post('/login', (req, res) => {
   }
 
   const db = getDb();
+
+  // Một ô đăng nhập chung (không chọn mục): server tự nhận ra tài khoản.
+  // - Tên đăng nhập của giáo viên/admin/học sinh/phụ huynh, hoặc email của khách → đúng tài khoản đó.
+  // - Phụ huynh gõ tên đăng nhập CỦA CON + mật khẩu phụ huynh → tài khoản phụ huynh của con.
+  // - Tên của con + mật khẩu đúng cho CẢ học sinh lẫn phụ huynh (hai mật khẩu trùng nhau) → hỏi lại "Học sinh
+  //   hay Phụ huynh?" (field 'choose'); giao diện gửi lại kèm portal đã chọn.
+  if (!PORTAL_ROLES[portal]) {
+    const lc = username.trim().toLowerCase();
+    const direct = db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(username)
+      || (lc.includes('@') ? db.prepare("SELECT * FROM users WHERE role='guest' AND active=1 AND (lower(username)=? OR lower(email)=?) ORDER BY id LIMIT 1").get(lc, lc) : null);
+    const parent = direct?.role === 'student' ? findParentForLogin(db, direct.username) : null;
+    const okDirect = direct ? bcrypt.compareSync(password, direct.password) : (bcrypt.compareSync(password, DUMMY_HASH), false);
+    const okParent = parent ? bcrypt.compareSync(password, parent.password) : false;
+    if (!okDirect && !okParent) {
+      recordLoginFailure(req, username);
+      return res.status(401).json({ field: 'password', message: BAD_LOGIN });
+    }
+    clearLoginFailures(req, username);
+    if (okDirect && okParent) {
+      return res.status(409).json({ field: 'choose', choices: ['student', 'parent'], message: 'Bạn đăng nhập với tư cách học sinh hay phụ huynh?' });
+    }
+    return issueLogin(req, res, okDirect ? direct : parent);
+  }
+
+  // Có chọn mục (portal): giữ cách cũ — dùng khi trả lời câu hỏi "Học sinh hay Phụ huynh?" và cho bản app cũ.
   // Mục Phụ huynh: gõ tên đăng nhập CỦA CON (hoặc tên tài khoản phụ huynh) → tài khoản phụ huynh của con
   const user = portal === 'parent'
     ? findParentForLogin(db, username)
@@ -119,7 +144,7 @@ router.post('/google', async (req, res) => {
   if (!user) {
     const same = findByEmail(db, g.email);
     if (same && same.role !== 'guest') {
-      return res.status(409).json({ message: `Email này thuộc tài khoản ${PORTAL_OF_ROLE[same.role]} — hãy đăng nhập ở mục "${PORTAL_OF_ROLE[same.role]}" bằng tên đăng nhập và mật khẩu.` });
+      return res.status(409).json({ message: `Email này thuộc tài khoản ${PORTAL_OF_ROLE[same.role]} — hãy đăng nhập bằng tên đăng nhập và mật khẩu, rồi vào menu tài khoản → "Liên kết Google" để lần sau bấm Google là vào.` });
     }
     if (same) {
       db.prepare('UPDATE users SET google_sub=?, google_email=?, avatar_url=COALESCE(avatar_url, ?), email=COALESCE(email, ?) WHERE id=?').run(g.sub, g.email, g.picture, g.email, same.id);

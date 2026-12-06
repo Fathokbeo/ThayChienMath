@@ -1,25 +1,14 @@
 import { useEffect, useState } from 'react';
-import type { FormEvent } from 'react';
+import type { CSSProperties, FormEvent } from 'react';
 import { useNavigate, Link, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import type { Portal } from '../contexts/AuthContext';
-import { Eye, EyeOff, ArrowRight, Presentation, GraduationCap, HeartHandshake, UserRound } from 'lucide-react';
+import { Eye, EyeOff, ArrowRight } from 'lucide-react';
 import { toast } from '../components/Toast';
-import api from '../lib/api';
+import api, { fileUrl } from '../lib/api';
 import { useBrandName } from '../lib/brand';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import { safeNext } from '../lib/navigation';
-import { IS_NATIVE } from '../lib/native';
-
-// 4 mục đăng nhập. Phụ huynh gõ TÊN ĐĂNG NHẬP CỦA CON + mật khẩu phụ huynh (không phải nhớ thêm tên nào).
-// Khách: tự đăng ký bằng email, hoặc đăng nhập bằng Google.
-const PORTALS: { key: Portal; label: string; icon: typeof Presentation; user: string; pass: string; hint: string }[] = [
-  { key: 'teacher', label: 'Giáo viên', icon: Presentation, user: 'Tên đăng nhập', pass: 'Mật khẩu', hint: 'Dành cho giáo viên và quản trị viên.' },
-  { key: 'student', label: 'Học sinh', icon: GraduationCap, user: 'Tên đăng nhập', pass: 'Mật khẩu', hint: 'Tài khoản do thầy cô cấp — hãy liên hệ để được tạo.' },
-  { key: 'parent', label: 'Phụ huynh', icon: HeartHandshake, user: 'Tên đăng nhập của con', pass: 'Mật khẩu phụ huynh', hint: 'Dùng tên đăng nhập của con. Mật khẩu mặc định là số điện thoại phụ huynh đã đăng ký với thầy cô (chưa đăng ký số thì dùng mật khẩu của con).' },
-  { key: 'guest', label: 'Khách', icon: UserRound, user: 'Email', pass: 'Mật khẩu', hint: 'Tài khoản khách dùng để tải đề, theo dõi tin tức và đăng ký học. Học sinh của trung tâm dùng mục Học sinh.' },
-];
-const PORTAL_KEY = 'login_portal';
 
 // Bản demo: server trả danh sách tài khoản thử (database thật trả null → không hiện gì)
 type DemoAccounts = {
@@ -28,34 +17,77 @@ type DemoAccounts = {
   classes: { title: string; students: string[] }[];
 };
 
-// Đăng nhập: một cột ở giữa, nền trắng, ô nhập lớn, nút tròn — gọn và rõ ràng.
+type LoginAd = {
+  id: number;
+  image_path: string;
+  title?: string;
+  link?: string;
+};
+
+type ChooseRole = {
+  choices: ('student' | 'parent')[];
+  message: string;
+};
+
+// Đăng nhập 2 cột trên desktop (trái: ảnh trung tâm mờ dần, phải: một form chung tự nhận vai trò).
 export default function Login() {
   const brand = useBrandName();
   const [params] = useSearchParams();
-  const [portal, setPortal] = useState<Portal>(() => {
-    const fromUrl = params.get('muc');
-    const saved = (() => { try { return localStorage.getItem(PORTAL_KEY); } catch { return null; } })();
-    const v = fromUrl === 'phu-huynh' ? 'parent' : fromUrl === 'hoc-sinh' ? 'student' : fromUrl === 'giao-vien' ? 'teacher' : fromUrl === 'khach' ? 'guest' : saved;
-    return v === 'teacher' || v === 'parent' || v === 'guest' ? v : 'student';
-  });
-  const cur = PORTALS.find((p) => p.key === portal)!;
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [showPw, setShowPw] = useState(false);
   const [loading, setLoading] = useState(false);
   const [usernameError, setUsernameError] = useState('');
   const [passwordError, setPasswordError] = useState('');
+  const [choose, setChoose] = useState<ChooseRole | null>(null);
   const [demo, setDemo] = useState<DemoAccounts | null>(null);
+  const [demoRole, setDemoRole] = useState<'student' | 'parent'>('student');
+
+  // Slideshow ảnh trung tâm cột trái
+  const [ads, setAds] = useState<LoginAd[]>([]);
+  const [failedIds, setFailedIds] = useState<number[]>([]);
+  const [slideIdx, setSlideIdx] = useState(0);
+  const [heroPaused, setHeroPaused] = useState(false);
+  const [reducedMotion, setReducedMotion] = useState(() =>
+    typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches,
+  );
+
   const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const next = safeNext(params.get('next'));
   const goAfterLogin = (role: string) => navigate(next || `/${role}`);
 
+  useEffect(() => {
+    api.get('/public/demo-accounts').then((r) => setDemo(r.data)).catch(() => { /* không có thì thôi */ });
+    api.get('/public/ads', { params: { placement: 'login' } })
+      .then((r) => { if (Array.isArray(r.data)) setAds(r.data); })
+      .catch(() => { /* dùng nền mặc định */ });
+  }, []);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const mq = window.matchMedia('(prefers-reduced-motion: reduce)');
+    const onChange = () => setReducedMotion(mq.matches);
+    mq.addEventListener?.('change', onChange);
+    return () => mq.removeEventListener?.('change', onChange);
+  }, []);
+
+  const visibleAds = ads.filter((a) => !failedIds.includes(a.id));
+
+  useEffect(() => {
+    if (slideIdx >= visibleAds.length && visibleAds.length > 0) setSlideIdx(0);
+  }, [visibleAds.length, slideIdx]);
+
+  useEffect(() => {
+    if (visibleAds.length <= 1 || heroPaused || reducedMotion) return;
+    const timer = setInterval(() => setSlideIdx((i) => (i + 1) % visibleAds.length), 5000);
+    return () => clearInterval(timer);
+  }, [visibleAds.length, heroPaused, reducedMotion]);
+
   const onGoogle = async (credential: string) => {
     setLoading(true);
     try {
-      const user = await loginWithGoogle(credential, portal);
-      try { localStorage.setItem(PORTAL_KEY, portal); } catch { /* trình duyệt chặn lưu trữ */ }
+      const user = await loginWithGoogle(credential);
       goAfterLogin(user.role);
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Đăng nhập Google không thành công');
@@ -64,145 +96,306 @@ export default function Login() {
     }
   };
 
-  useEffect(() => {
-    api.get('/public/demo-accounts').then((r) => setDemo(r.data)).catch(() => { /* không có thì thôi */ });
-  }, []);
-
-  const doLogin = async (u: string, p: string) => {
+  const doLogin = async (u: string, p: string, portal?: Portal) => {
     setUsernameError('');
     setPasswordError('');
     if (!u || !p) { toast.error('Vui lòng nhập đầy đủ thông tin'); return; }
     setLoading(true);
     try {
       const user = await login(u.trim(), p, portal);
-      try { localStorage.setItem(PORTAL_KEY, portal); } catch { /* trình duyệt chặn lưu trữ */ }
+      setChoose(null);
       goAfterLogin(user.role);
     } catch (err: any) {
-      const field = err.response?.data?.field;
-      const message = err.response?.data?.message || 'Đăng nhập thất bại';
-      if (field === 'username') setUsernameError(message);
-      else if (field === 'password' || field === 'portal') setPasswordError(message);
-      else toast.error(message);
+      const status = err.response?.status;
+      const data = err.response?.data;
+      const field = data?.field;
+      const message = data?.message || 'Đăng nhập thất bại';
+      // Trùng mật khẩu giữa học sinh và phụ huynh → cho người dùng chọn vai trò
+      if (status === 409 && field === 'choose') {
+        setChoose({
+          choices: Array.isArray(data?.choices) ? data.choices : ['student', 'parent'],
+          message,
+        });
+      } else if (field === 'username') {
+        setChoose(null);
+        setUsernameError(message);
+      } else if (field === 'password' || field === 'portal') {
+        setChoose(null);
+        setPasswordError(message);
+      } else {
+        setChoose(null);
+        toast.error(message);
+      }
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = (e: FormEvent) => { e.preventDefault(); doLogin(username, password); };
+  const handleSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    doLogin(username, password);
+  };
 
   // Bấm 1 tài khoản demo: điền sẵn vào ô và đăng nhập luôn
-  const tryAccount = (u: string, p: string) => { setUsername(u); setPassword(p); doLogin(u, p); };
-  const field = (err: string): React.CSSProperties => ({
-    minHeight: 54, fontSize: '1.02rem', padding: '0.85rem 1rem', borderRadius: 14,
+  const tryAccount = (u: string, p: string, portal?: Portal) => {
+    setUsername(u);
+    setPassword(p);
+    setChoose(null);
+    doLogin(u, p, portal);
+  };
+
+  const field = (err: string): CSSProperties => ({
+    minHeight: 54,
+    fontSize: '1.02rem',
+    padding: '0.85rem 1rem',
+    borderRadius: 14,
     borderColor: err ? '#B04A2A' : undefined,
   });
 
+  const currentAd = visibleAds[slideIdx];
+
   return (
-    <div style={{ minHeight: '100vh', background: '#fff', display: 'flex', flexDirection: 'column' }}>
-      <header style={{ borderBottom: '1px solid rgba(0,0,0,0.08)', paddingTop: 'var(--sa-top)' }}>
-        <div style={{ height: 52, padding: '0 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
-          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 9, textDecoration: 'none', color: '#1D1D1F', fontWeight: 700, letterSpacing: '-0.02em' }}>
-            <img src="/logo.png" alt="" style={{ width: 26, height: 26, borderRadius: 7 }} /> {brand}
-          </Link>
-          <Link to="/" style={{ color: '#6E6E73', fontSize: '0.88rem', textDecoration: 'none' }}>Trang chủ</Link>
-        </div>
-      </header>
-
-      <main className="fade-in" style={{ flex: 1, display: 'flex', justifyContent: 'center', padding: '9vh 20px 3rem' }}>
-        <div style={{ width: '100%', maxWidth: 400, textAlign: 'center' }}>
-          <img src="/logo.png" alt={brand} style={{ width: 72, height: 72, borderRadius: 18, margin: '0 auto' }} />
-          <h1 style={{ margin: '22px 0 8px', fontSize: '2rem', fontWeight: 700, letterSpacing: '-0.03em', color: '#1D1D1F' }}>Đăng nhập</h1>
-          <p style={{ margin: '0 0 26px', color: '#6E6E73', fontSize: '1.02rem' }}>Học Toán cùng {brand} — mọi bài giảng, bài tập và điểm số ở một nơi.</p>
-
-          <div role="tablist" aria-label="Bạn là" className="portal-switch">
-            {PORTALS.map(({ key, label, icon: Icon }) => (
-              <button key={key} type="button" role="tab" aria-selected={portal === key}
-                className={`portal-tab ${portal === key ? 'active' : ''}`}
-                onClick={() => { setPortal(key); setUsernameError(''); setPasswordError(''); }}>
-                <Icon size={18} /> {label}
-              </button>
-            ))}
+    <div className="login-split">
+      {/* Cột trái: slideshow ảnh trung tâm (desktop ≥ 960px) */}
+      <aside
+        className="login-hero"
+        aria-label={`Hình ảnh ${brand}`}
+        onMouseEnter={() => setHeroPaused(true)}
+        onMouseLeave={() => setHeroPaused(false)}
+      >
+        {visibleAds.length > 0 ? (
+          visibleAds.map((ad, i) => (
+            <div key={ad.id} className={`login-hero-slide ${i === slideIdx ? 'active' : ''}`}>
+              <img
+                src={fileUrl(`/uploads/ads/${ad.image_path}`)}
+                alt={ad.title || brand}
+                loading={i === 0 ? 'eager' : 'lazy'}
+                onError={() => setFailedIds((prev) => (prev.includes(ad.id) ? prev : [...prev, ad.id]))}
+              />
+            </div>
+          ))
+        ) : (
+          <div className="login-hero-fallback">
+            <img src="/logo.png" alt={brand} />
           </div>
+        )}
 
-          {/* Mục khác Khách: chỉ vào được tài khoản đã liên kết Google (liên kết trong menu tài khoản) */}
-          {(portal === 'guest' || !IS_NATIVE) && (
-            <>
-              <GoogleSignInButton onCredential={onGoogle} />
-              <div className="auth-divider">{portal === 'guest' ? 'hoặc đăng nhập bằng email' : 'hoặc đăng nhập bằng tên đăng nhập'}</div>
-            </>
-          )}
-
-          <form onSubmit={handleSubmit} style={{ textAlign: 'left' }}>
-            <div className="form-group">
-              <input className="input" style={field(usernameError)} placeholder={cur.user} aria-label={cur.user}
-                value={username} autoComplete={portal === 'guest' ? 'email' : 'username'} type={portal === 'guest' ? 'email' : 'text'}
-                autoCapitalize="none" autoCorrect="off" autoFocus={portal !== 'guest'}
-                onChange={(e) => { setUsername(e.target.value); if (usernameError) setUsernameError(''); }} />
-              {usernameError && <p style={{ color: '#B04A2A', fontSize: '0.84rem', margin: '6px 4px 0' }}>{usernameError}</p>}
+        <div className="login-hero-overlay">
+          {currentAd?.title && <p className="login-hero-caption">{currentAd.title}</p>}
+          <h2 className="login-hero-brand">{brand}</h2>
+          <p className="login-hero-tagline">
+            Học Toán cùng {brand} — mọi bài giảng, bài tập và điểm số ở một nơi.
+          </p>
+          {visibleAds.length > 1 && (
+            <div className="login-hero-dots" role="tablist" aria-label="Chọn ảnh">
+              {visibleAds.map((a, i) => (
+                <button
+                  key={a.id}
+                  type="button"
+                  aria-label={`Ảnh ${i + 1}`}
+                  aria-selected={i === slideIdx}
+                  className={`login-hero-dot ${i === slideIdx ? 'active' : ''}`}
+                  onClick={() => setSlideIdx(i)}
+                />
+              ))}
             </div>
-            <div className="form-group">
-              <div style={{ position: 'relative' }}>
-                <input className="input" type={showPw ? 'text' : 'password'} style={{ ...field(passwordError), paddingRight: 52 }}
-                  placeholder={cur.pass} aria-label={cur.pass} value={password} autoComplete="current-password"
-                  onChange={(e) => { setPassword(e.target.value); if (passwordError) setPasswordError(''); }} />
-                <button type="button" onClick={() => setShowPw(!showPw)} title={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'} className="icon-btn"
-                  style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}>
-                  {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
-                </button>
-              </div>
-              {passwordError && <p style={{ color: '#B04A2A', fontSize: '0.84rem', margin: '6px 4px 0' }}>{passwordError}</p>}
-            </div>
-
-            <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginTop: 8, minHeight: 52 }}>
-              {loading ? 'Đang đăng nhập…' : <>Đăng nhập <ArrowRight size={18} /></>}
-            </button>
-          </form>
-
-          {portal === 'guest' && (
-            <p style={{ margin: '18px 0 0', fontSize: '0.92rem', color: '#515154' }}>
-              Chưa có tài khoản? <Link to={`/dang-ky${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="link" style={{ fontWeight: 600 }}>Đăng ký miễn phí</Link>
-            </p>
           )}
+        </div>
+      </aside>
 
-          {demo ? (
-            <section className="demo-box" aria-label="Tài khoản dùng thử">
-              <div className="demo-box-head">
-                <span className="demo-box-title">Tài khoản dùng thử</span>
-                {portal !== 'teacher' && <span className="demo-box-pass">Mật khẩu <code>{demo.password}</code></span>}
+      {/* Cột phải: header + form đăng nhập + chân trang */}
+      <div className="login-panel">
+        <header className="login-header">
+          <div className="login-header-inner">
+            <Link to="/" className="login-brand">
+              <img src="/logo.png" alt="" /> {brand}
+            </Link>
+            <Link to="/" className="login-home-link">Trang chủ</Link>
+          </div>
+        </header>
+
+        <main className="login-main fade-in">
+          <div className="login-card">
+            <h1 className="login-title">Đăng nhập</h1>
+            <p className="login-sub">Chào mừng bạn đến với {brand}</p>
+
+            <GoogleSignInButton onCredential={onGoogle} />
+            <div className="auth-divider">hoặc đăng nhập bằng tài khoản</div>
+
+            <form onSubmit={handleSubmit}>
+              <div className="form-group">
+                <input
+                  className="input"
+                  style={field(usernameError)}
+                  placeholder="Tên đăng nhập hoặc email"
+                  aria-label="Tên đăng nhập hoặc email"
+                  value={username}
+                  type="text"
+                  autoComplete="username"
+                  autoCapitalize="none"
+                  autoCorrect="off"
+                  autoFocus
+                  onChange={(e) => {
+                    setUsername(e.target.value);
+                    if (usernameError) setUsernameError('');
+                    if (choose) setChoose(null);
+                  }}
+                />
+                {usernameError && <p style={{ color: '#B04A2A', fontSize: '0.84rem', margin: '6px 4px 0' }}>{usernameError}</p>}
               </div>
-              <p className="demo-box-note">
-                {portal === 'teacher' ? 'Bấm một tài khoản để đăng nhập ngay.'
-                  : portal === 'student' ? 'Bấm một học sinh để đăng nhập ngay (hs1 = Học sinh 1…).'
-                  : 'Phụ huynh đăng nhập bằng tên đăng nhập của con. Bấm một học sinh để xem với vai trò phụ huynh.'}
-              </p>
-              {portal === 'teacher' ? (
-                <div className="demo-box-list">
-                  {demo.teacher.map((a) => (
-                    <button key={a.username} type="button" className="demo-acc" disabled={loading} onClick={() => tryAccount(a.username, a.password)}>
-                      {a.username}<span>{a.label} · mật khẩu {a.password}</span>
-                    </button>
-                  ))}
+
+              <div className="form-group">
+                <div style={{ position: 'relative' }}>
+                  <input
+                    className="input"
+                    type={showPw ? 'text' : 'password'}
+                    style={{ ...field(passwordError), paddingRight: 52 }}
+                    placeholder="Mật khẩu"
+                    aria-label="Mật khẩu"
+                    value={password}
+                    autoComplete="current-password"
+                    onChange={(e) => {
+                      setPassword(e.target.value);
+                      if (passwordError) setPasswordError('');
+                      if (choose) setChoose(null);
+                    }}
+                  />
+                  <button
+                    type="button"
+                    onClick={() => setShowPw(!showPw)}
+                    title={showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
+                    className="icon-btn"
+                    style={{ position: 'absolute', right: 8, top: '50%', transform: 'translateY(-50%)' }}
+                  >
+                    {showPw ? <EyeOff size={18} /> : <Eye size={18} />}
+                  </button>
                 </div>
-              ) : demo.classes.map((c) => (
-                <div key={c.title}>
-                  <div className="demo-box-group">{c.title}</div>
-                  <div className="demo-box-list">
-                    {c.students.map((u) => (
-                      <button key={u} type="button" className="demo-acc" disabled={loading} onClick={() => tryAccount(u, demo.password)}>{u}</button>
-                    ))}
+                {passwordError && <p style={{ color: '#B04A2A', fontSize: '0.84rem', margin: '6px 4px 0' }}>{passwordError}</p>}
+              </div>
+
+              {choose ? (
+                <div className="login-choose" role="region" aria-live="polite">
+                  <p className="login-choose-msg">{choose.message}</p>
+                  <div className="login-choose-actions">
+                    {choose.choices.includes('student') && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        disabled={loading}
+                        onClick={() => doLogin(username, password, 'student')}
+                      >
+                        Tôi là học sinh
+                      </button>
+                    )}
+                    {choose.choices.includes('parent') && (
+                      <button
+                        type="button"
+                        className="btn btn-secondary"
+                        disabled={loading}
+                        onClick={() => doLogin(username, password, 'parent')}
+                      >
+                        Tôi là phụ huynh
+                      </button>
+                    )}
+                  </div>
+                  <div className="login-choose-back">
+                    <button type="button" onClick={() => setChoose(null)}>Quay lại</button>
                   </div>
                 </div>
-              ))}
-            </section>
-          ) : (
-            <p style={{ color: '#86868B', fontSize: '0.86rem', marginTop: 22, lineHeight: 1.55 }}>{cur.hint}</p>
-          )}
-        </div>
-      </main>
+              ) : (
+                <button type="submit" className="btn btn-primary btn-lg" disabled={loading} style={{ width: '100%', marginTop: 8, minHeight: 52 }}>
+                  {loading ? 'Đang đăng nhập…' : <>Đăng nhập <ArrowRight size={18} /></>}
+                </button>
+              )}
+            </form>
 
-      <footer style={{ textAlign: 'center', color: '#AEAEB2', fontSize: '0.78rem', padding: '1.25rem' }}>
-        © {new Date().getFullYear()} {brand}
-      </footer>
+            <div className="login-hints">
+              <p>Phụ huynh: dùng tên đăng nhập của con và mật khẩu phụ huynh.</p>
+              <p>
+                Chưa có tài khoản?{' '}
+                <Link to={`/dang-ky${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="link" style={{ fontWeight: 600 }}>
+                  Đăng ký miễn phí
+                </Link>
+              </p>
+            </div>
+
+            {demo && (
+              <section className="demo-box" aria-label="Tài khoản dùng thử">
+                <div className="demo-box-head">
+                  <span className="demo-box-title">Tài khoản dùng thử</span>
+                  <span className="demo-box-pass">Mật khẩu <code>{demo.password}</code></span>
+                </div>
+                <p className="demo-box-note">Bấm một tài khoản để đăng nhập ngay.</p>
+
+                {demo.teacher.length > 0 && (
+                  <div>
+                    <div className="demo-box-group">Giáo viên</div>
+                    <div className="demo-box-list">
+                      {demo.teacher.map((a) => (
+                        <button
+                          key={a.username}
+                          type="button"
+                          className="demo-acc"
+                          disabled={loading}
+                          onClick={() => tryAccount(a.username, a.password)}
+                        >
+                          {a.username}<span>{a.label} · mật khẩu {a.password}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {demo.classes.length > 0 && (
+                  <>
+                    <div className="demo-role-row">
+                      <span className="demo-role-label">Vào với vai trò:</span>
+                      <div className="demo-role-switch" role="group" aria-label="Vai trò dùng thử">
+                        <button
+                          type="button"
+                          className={demoRole === 'student' ? 'active' : ''}
+                          onClick={() => setDemoRole('student')}
+                        >
+                          Học sinh
+                        </button>
+                        <button
+                          type="button"
+                          className={demoRole === 'parent' ? 'active' : ''}
+                          onClick={() => setDemoRole('parent')}
+                        >
+                          Phụ huynh
+                        </button>
+                      </div>
+                    </div>
+                    {demo.classes.map((c) => (
+                      <div key={c.title}>
+                        <div className="demo-box-group">{c.title}</div>
+                        <div className="demo-box-list">
+                          {c.students.map((u) => (
+                            <button
+                              key={u}
+                              type="button"
+                              className="demo-acc"
+                              disabled={loading}
+                              onClick={() => tryAccount(u, demo.password, demoRole)}
+                            >
+                              {u}
+                            </button>
+                          ))}
+                        </div>
+                      </div>
+                    ))}
+                  </>
+                )}
+              </section>
+            )}
+          </div>
+        </main>
+
+        <footer className="login-footer">
+          © {new Date().getFullYear()} {brand}
+        </footer>
+      </div>
     </div>
   );
 }
