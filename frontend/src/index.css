@@ -490,7 +490,8 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .demo-role-switch button { border: 0; background: none; padding: 3px 10px; border-radius: 6px; font-family: inherit; font-size: 0.78rem; font-weight: 600; color: var(--tc-ink-2); cursor: pointer; }
 .demo-role-switch button.active { background: #fff; color: var(--tc-accent); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1); }
 
-@media (min-width: 960px) {
+/* Cột ảnh trung tâm chỉ hiện trên máy tính (màn rộng + chuột); điện thoại, máy tính bảng chỉ có form */
+@media (min-width: 960px) and (hover: hover) and (pointer: fine) {
   .login-split { display: grid; grid-template-columns: 55% 45%; }
   .login-hero {
     display: block; position: sticky; top: 0; height: 100vh; overflow: hidden;

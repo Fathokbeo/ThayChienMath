@@ -59,6 +59,8 @@ export default function Login() {
 
   useEffect(() => {
     api.get('/public/demo-accounts').then((r) => setDemo(r.data)).catch(() => { /* không có thì thôi */ });
+    // Điện thoại / máy tính bảng không hiện cột ảnh → không tải ảnh (khớp media query .login-hero trong index.css)
+    if (!window.matchMedia?.('(min-width: 960px) and (hover: hover) and (pointer: fine)').matches) return;
     api.get('/public/ads', { params: { placement: 'login' } })
       .then((r) => { if (Array.isArray(r.data)) setAds(r.data); })
       .catch(() => { /* dùng nền mặc định */ });
