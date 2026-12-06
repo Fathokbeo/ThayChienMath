@@ -3,16 +3,33 @@
 export type AccessFlag = 'account' | 'student' | 'vip' | 'buy';
 export type FileAccess = {
   has_file: boolean; allowed: boolean; via: string | null; flags: AccessFlag[]; price: number | null;
+  base_price?: number | null; vip_price?: number | null;
   need_login?: boolean; vip_out_of_quota?: boolean; quota_left?: number;
 };
 export type VipPlan = { id: string; name: string; price: number; days: number; word_quota: number };
 export type VipStatus = { vip: boolean; vip_until: string | null; word_quota: number };
 export type PaymentOrder = {
-  code: string; kind: 'vip' | 'file'; title: string; amount: number; status: 'pending' | 'paid' | 'cancelled';
-  exam_id?: number | null; file_kind?: 'pdf' | 'docx' | null; created_at: string; paid_at?: string | null;
+  code: string; kind: 'vip' | 'file' | 'course'; title: string; amount: number; status: 'pending' | 'paid' | 'cancelled';
+  exam_id?: number | null; file_kind?: 'pdf' | 'docx' | null; course_id?: number | null; class_id?: number | null;
+  created_at: string; paid_at?: string | null;
   bank: { name: string; bin: string; account: string; account_name: string }; qr: string | null;
 };
-export type OrderRequest = { kind: 'vip'; plan_id: string } | { kind: 'file'; exam_id: number; file_kind: 'pdf' | 'docx' };
+export type CourseOrderRequest = {
+  kind: 'course';
+  course_id: number;
+  class_id: number;
+  student_name: string;
+  parent_name: string;
+  parent_phone: string;
+  email: string;
+  school?: string;
+  grade?: string;
+  note?: string;
+};
+export type OrderRequest =
+  | { kind: 'vip'; plan_id: string }
+  | { kind: 'file'; exam_id: number; file_kind: 'pdf' | 'docx' }
+  | CourseOrderRequest;
 
 export const ACCESS_OPTIONS: { value: AccessFlag; label: string; hint: string }[] = [
   { value: 'account', label: 'Mọi tài khoản', hint: 'Ai đã đăng nhập (kể cả tài khoản khách) đều tải miễn phí' },

@@ -30,7 +30,7 @@ router.use(authMiddleware);
 
 router.get('/me', (req, res) => {
   const db = getDb();
-  const orders = db.prepare(`SELECT code,kind,plan_id,title,amount,status,exam_id,file_kind,created_at,paid_at FROM payment_orders
+  const orders = db.prepare(`SELECT code,kind,plan_id,title,amount,status,exam_id,file_kind,course_id,class_id,created_at,paid_at FROM payment_orders
     WHERE user_id=? ORDER BY id DESC LIMIT 30`).all(req.user.id);
   const files = db.prepare(`SELECT u.exam_id, u.kind, u.source, u.created_at, e.title FROM exam_unlocks u
     JOIN exam_papers e ON e.id=u.exam_id WHERE u.user_id=? ORDER BY u.created_at DESC LIMIT 100`).all(req.user.id);

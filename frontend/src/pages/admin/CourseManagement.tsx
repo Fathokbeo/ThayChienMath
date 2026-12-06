@@ -3,7 +3,8 @@ import { Link } from 'react-router-dom';
 import api, { fileUrl } from '../../lib/api';
 import Modal from '../../components/Modal';
 import { toast } from '../../components/Toast';
-import { Plus, Edit, Trash2, BookOpen, School, Users, ChevronRight, Home } from 'lucide-react';
+import { Plus, Edit, Trash2, BookOpen, School, Users, ChevronRight, Home, QrCode } from 'lucide-react';
+import { vnd } from '../../lib/payments';
 
 interface Course {
   id: number;
@@ -13,6 +14,10 @@ interface Course {
   price: string | null;
   open_registration: number;
   show_on_home: number;
+  sale_enabled?: number;
+  sale_price?: number | null;
+  sale_discount_price?: number | null;
+  sale_vip_price?: number | null;
   thumbnail: string;
   creator_name: string;
   created_by: number | null;
@@ -43,7 +48,10 @@ export default function CourseManagement() {
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<Course | null>(null);
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ title: '', description: '', teacher_id: '', price: '', open_registration: true, show_on_home: true });
+  const [form, setForm] = useState({
+    title: '', description: '', teacher_id: '', price: '', open_registration: true, show_on_home: true,
+    sale_enabled: false, sale_price: '', sale_discount_price: '', sale_vip_price: '',
+  });
   const [file, setFile] = useState<File | null>(null);
   const [preview, setPreview] = useState('');
   const fileRef = useRef<HTMLInputElement>(null);
@@ -60,7 +68,10 @@ export default function CourseManagement() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ title: '', description: '', teacher_id: '', price: '', open_registration: true, show_on_home: true });
+    setForm({
+      title: '', description: '', teacher_id: '', price: '', open_registration: true, show_on_home: true,
+      sale_enabled: false, sale_price: '', sale_discount_price: '', sale_vip_price: '',
+    });
     setFile(null);
     setPreview('');
     setModal(true);
@@ -70,7 +81,14 @@ export default function CourseManagement() {
     setEditing(c);
     // Chỉ pre-select khi khóa đang thuộc một giáo viên (created_by là GV); admin-quản-lý → bỏ trống.
     const ownedByTeacher = teachers.some((t) => t.id === c.created_by);
-    setForm({ title: c.title, description: c.description || '', teacher_id: ownedByTeacher ? String(c.created_by) : '', price: c.price || '', open_registration: c.open_registration !== 0, show_on_home: c.show_on_home !== 0 });
+    setForm({
+      title: c.title, description: c.description || '', teacher_id: ownedByTeacher ? String(c.created_by) : '',
+      price: c.price || '', open_registration: c.open_registration !== 0, show_on_home: c.show_on_home !== 0,
+      sale_enabled: !!c.sale_enabled,
+      sale_price: c.sale_price ? String(c.sale_price) : '',
+      sale_discount_price: c.sale_discount_price ? String(c.sale_discount_price) : '',
+      sale_vip_price: c.sale_vip_price ? String(c.sale_vip_price) : '',
+    });
     setFile(null);
     setPreview(c.thumbnail ? fileUrl(`/uploads/courses/${c.thumbnail}`) : '');
     setModal(true);
@@ -78,10 +96,29 @@ export default function CourseManagement() {
 
   const handleSave = async () => {
     if (!form.title) { toast.error('Cần tiêu đề khóa học'); return; }
+    const salePrice = form.sale_price ? Number(form.sale_price) : null;
+    const discountPrice = form.sale_discount_price ? Number(form.sale_discount_price) : null;
+    const vipPrice = form.sale_vip_price ? Number(form.sale_vip_price) : null;
+    if (form.sale_enabled && (!salePrice || salePrice <= 0)) {
+      toast.error('Nhập giá gốc khi bật bán online qua QR'); return;
+    }
+    if (salePrice && discountPrice != null && discountPrice >= salePrice) {
+      toast.error('Giá khuyến mãi phải thấp hơn giá gốc'); return;
+    }
+    if (salePrice && vipPrice != null && vipPrice >= salePrice) {
+      toast.error('Giá cho VIP phải thấp hơn giá gốc'); return;
+    }
     setLoading(true);
     try {
       let courseId: number;
-      const payload = { title: form.title, description: form.description, teacher_id: form.teacher_id || null, price: form.price, open_registration: form.open_registration, show_on_home: form.show_on_home };
+      const payload = {
+        title: form.title, description: form.description, teacher_id: form.teacher_id || null,
+        price: form.price, open_registration: form.open_registration, show_on_home: form.show_on_home,
+        sale_enabled: form.sale_enabled,
+        sale_price: salePrice,
+        sale_discount_price: discountPrice,
+        sale_vip_price: vipPrice,
+      };
       if (editing) {
         await api.put(`/admin/courses/${editing.id}`, payload);
         courseId = editing.id;
@@ -156,6 +193,11 @@ export default function CourseManagement() {
               {c.description && <p style={{ margin: '0 0 10px', fontSize: '0.83rem', color: '#6E6E73', lineHeight: 1.5 }}>{c.description}</p>}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '0.85rem', marginBottom: 8 }}>
                 <strong style={{ color: '#B8673E' }}>{c.price || 'Chưa đặt học phí'}</strong>
+                {!!c.sale_enabled && !!c.sale_price && (
+                  <span className="badge badge-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <QrCode size={11} /> Bán QR · {vnd(c.sale_discount_price || c.sale_price)}
+                  </span>
+                )}
                 {!c.open_registration && <span className="badge badge-gray">Không nhận đăng ký</span>}
                 {c.show_on_home === 0 && <span className="badge badge-gray">Ẩn khỏi trang chủ</span>}
               </div>
@@ -225,6 +267,37 @@ export default function CourseManagement() {
             <input type="checkbox" checked={form.show_on_home} onChange={(e) => setForm({ ...form, show_on_home: e.target.checked })} />
             Hiện khóa này ở mục “Các khóa học” trang chủ
           </label>
+        </div>
+        <div className="form-group" style={{ background: '#F7F7F9', borderRadius: 12, padding: '12px 14px' }}>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.92rem', fontWeight: 700, cursor: 'pointer', color: '#1D1D1F' }}>
+            <input type="checkbox" checked={form.sale_enabled} onChange={(e) => setForm({ ...form, sale_enabled: e.target.checked })} />
+            <QrCode size={16} color="#1F5C68" /> Bán online qua QR
+          </label>
+          <div style={{ fontSize: '0.78rem', color: '#6E6E73', marginTop: 4 }}>
+            Học sinh / khách chọn lớp, điền thông tin và quét QR thanh toán — tiền về hệ thống tự xếp vào lớp.
+          </div>
+          {form.sale_enabled && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginTop: 12 }}>
+              <label className="form-field">
+                <span>Giá gốc (đồng) *</span>
+                <input className="input" inputMode="numeric" placeholder="vd 1500000" value={form.sale_price}
+                  onChange={(e) => setForm({ ...form, sale_price: e.target.value.replace(/\D/g, '') })} />
+                <small style={{ color: '#6E6E73', fontSize: '0.75rem' }}>{form.sale_price ? vnd(Number(form.sale_price)) : 'Bắt buộc'}</small>
+              </label>
+              <label className="form-field">
+                <span>Giá khuyến mãi</span>
+                <input className="input" inputMode="numeric" placeholder="Tùy chọn" value={form.sale_discount_price}
+                  onChange={(e) => setForm({ ...form, sale_discount_price: e.target.value.replace(/\D/g, '') })} />
+                <small style={{ color: '#6E6E73', fontSize: '0.75rem' }}>{form.sale_discount_price ? vnd(Number(form.sale_discount_price)) : 'Để trống = không'}</small>
+              </label>
+              <label className="form-field">
+                <span>Giá cho VIP</span>
+                <input className="input" inputMode="numeric" placeholder="Tùy chọn" value={form.sale_vip_price}
+                  onChange={(e) => setForm({ ...form, sale_vip_price: e.target.value.replace(/\D/g, '') })} />
+                <small style={{ color: '#6E6E73', fontSize: '0.75rem' }}>{form.sale_vip_price ? vnd(Number(form.sale_vip_price)) : 'Để trống = không'}</small>
+              </label>
+            </div>
+          )}
         </div>
         <div className="form-group">
           <label className="label">Giáo viên phụ trách</label>

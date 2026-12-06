@@ -350,7 +350,7 @@ router.get('/classes/:id/ranking', (req, res) => {
 });
 
 router.put('/classes/:id', (req, res) => {
-  const { title, description } = req.body;
+  const { title, description, open_enroll, capacity, schedule } = req.body || {};
   const db = getDb();
   const cls = db.prepare('SELECT * FROM classes WHERE id=?').get(req.params.id);
   if (!cls) return res.status(404).json({ message: 'Không tìm thấy' });
@@ -358,6 +358,19 @@ router.put('/classes/:id', (req, res) => {
   const sets = []; const vals = [];
   if (title) { sets.push('title=?'); vals.push(title); }
   if (description !== undefined) { sets.push('description=?'); vals.push(description); }
+  if (open_enroll !== undefined) { sets.push('open_enroll=?'); vals.push(open_enroll ? 1 : 0); }
+  if (capacity !== undefined) {
+    if (capacity === null || capacity === '') {
+      sets.push('capacity=?'); vals.push(null);
+    } else {
+      const cap = typeof capacity === 'boolean' ? NaN : Number(capacity);
+      if (!Number.isInteger(cap) || cap < 1) return res.status(400).json({ message: 'Sĩ số tối đa phải là số nguyên ≥ 1' });
+      sets.push('capacity=?'); vals.push(cap);
+    }
+  }
+  if (schedule !== undefined) {
+    sets.push('schedule=?'); vals.push(String(schedule || '').trim().slice(0, 200) || null);
+  }
   if (sets.length > 0) { vals.push(req.params.id); db.prepare(`UPDATE classes SET ${sets.join(',')} WHERE id=?`).run(...vals); }
   res.json({ message: 'Đã cập nhật' });
 });
@@ -375,7 +388,7 @@ router.delete('/classes/:id', (req, res) => {
 router.get('/classes', (req, res) => {
   const db = getDb();
   let q = `
-    SELECT cl.id, cl.title, cl.teacher_id, co.title course_title
+    SELECT cl.id, cl.title, cl.teacher_id, cl.open_enroll, cl.capacity, cl.schedule, co.title course_title
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id
     WHERE cl.active=1`;
   const p = [];

@@ -8,7 +8,7 @@ import ExamSearch from './ExamSearch';
 import { homeTitlesFrom } from '../lib/publicSite';
 import { PAGE_MAX } from '../lib/layout';
 import useIsMobile from '../lib/useIsMobile';
-import { Phone, MapPin, Clock, Mail, ExternalLink, LogIn, LogOut, ChevronDown, Home, BookOpen, Newspaper, FileStack, LayoutDashboard, LayoutGrid, Settings, GraduationCap, LineChart, type LucideIcon } from 'lucide-react';
+import { Phone, MapPin, Clock, Mail, ExternalLink, LogIn, LogOut, ChevronDown, Home, BookOpen, Newspaper, FileStack, LayoutDashboard, LayoutGrid, Settings, GraduationCap, LineChart, UserCog, type LucideIcon } from 'lucide-react';
 import { ENTER_LABEL, roleColors, accountSubtitle } from '../lib/navigation';
 
 // Các mục của trang chủ — gom vào 1 nút "Trang chủ" thả xuống
@@ -110,15 +110,15 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
       ? <img src={user.avatar_url} alt="" referrerPolicy="no-referrer" className="avatar" style={{ width: size, height: size, objectFit: 'cover' }} />
       : <span className="avatar" style={{ width: size, height: size, background: avBg, color: avFg, fontSize: size > 34 ? '1rem' : '0.82rem' }}>{user?.full_name?.[0] || 'U'}</span>
   );
-  // Đầu menu tài khoản: ảnh đại diện + họ tên + vai trò · tên đăng nhập
+  // Đầu menu tài khoản: ảnh đại diện + họ tên + vai trò · tên đăng nhập (bấm → /tai-khoan)
   const accountHeader = user && (
-    <div style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px 10px' }}>
+    <Link to="/tai-khoan" className="menu-account-head" onClick={() => setAccountOpen(false)}>
       {avatar(38)}
       <div style={{ minWidth: 0 }}>
-        <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{user.full_name}</div>
+        <div style={{ fontWeight: 600, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', color: '#1D1D1F' }}>{user.full_name}</div>
         <div style={{ fontSize: '0.8rem', color: '#86868B' }}>{accountSubtitle(user)}</div>
       </div>
-    </div>
+    </Link>
   );
 
   return (
@@ -196,8 +196,13 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                     <div className="menu-panel" role="menu">
                       {accountHeader}
                       <div className="menu-sep" />
-                      <Link to={dashLink} className="menu-item" role="menuitem" onClick={() => setAccountOpen(false)} style={{ color: '#1F5C68', fontWeight: 600 }}>
-                        <LayoutDashboard size={17} color="#1F5C68" /> {ENTER_LABEL[user.role]}
+                      {user.role !== 'guest' && (
+                        <Link to={dashLink} className="menu-item" role="menuitem" onClick={() => setAccountOpen(false)} style={{ color: '#1F5C68', fontWeight: 600 }}>
+                          <LayoutDashboard size={17} color="#1F5C68" /> {ENTER_LABEL[user.role]}
+                        </Link>
+                      )}
+                      <Link to="/tai-khoan" className="menu-item" role="menuitem" onClick={() => setAccountOpen(false)}>
+                        <UserCog size={17} /> Quản lý tài khoản
                       </Link>
                       <button className="menu-item" role="menuitem" style={{ color: '#B04A2A' }} onClick={handleLogout}>
                         <LogOut size={17} color="#B04A2A" /> Đăng xuất

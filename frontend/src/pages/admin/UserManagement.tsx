@@ -2,8 +2,9 @@ import { useState, useEffect } from 'react';
 import api from '../../lib/api';
 import Modal from '../../components/Modal';
 import { toast } from '../../components/Toast';
-import { Plus, Edit, Trash2, Search, UserCheck, UserX, Eye, EyeOff } from 'lucide-react';
+import { Plus, Edit, Trash2, Search, UserCheck, UserX, Eye, EyeOff, Crown, X } from 'lucide-react';
 import { useSearchParams } from 'react-router-dom';
+import { fmtDate } from '../../lib/payments';
 
 interface ClassRef { id: number; title: string; course_title: string | null; }
 interface User {
@@ -15,8 +16,21 @@ interface User {
   active: number;
   created_at: string;
   plain_password: string | null;
+  vip_until?: string | null;
+  vip_word_quota?: number | null;
   classes?: ClassRef[];
   children?: { id: number; username: string; full_name: string }[]; // phụ huynh: các con đang theo dõi
+}
+
+function isoToVnDate(iso?: string | null): string {
+  if (!iso) return '';
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return '';
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Ho_Chi_Minh' }).format(d);
+}
+
+function isVipActive(u: Pick<User, 'vip_until'>): boolean {
+  return !!u.vip_until && new Date(u.vip_until).getTime() > Date.now();
 }
 
 export default function UserManagement() {
@@ -29,7 +43,7 @@ export default function UserManagement() {
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<User | null>(null);
   const [loading, setLoading] = useState(false);
-  const [form, setForm] = useState({ username: '', password: '', full_name: '', parent_phone: '', role: 'student' });
+  const [form, setForm] = useState({ username: '', password: '', full_name: '', parent_phone: '', role: 'student', vip_until: '', vip_word_quota: '0' });
   const [searchParams] = useSearchParams();
   const [selected, setSelected] = useState<Set<number>>(new Set());
   const [showPw, setShowPw] = useState(false);
@@ -74,13 +88,17 @@ export default function UserManagement() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ username: '', password: '', full_name: '', parent_phone: '', role: 'student' });
+    setForm({ username: '', password: '', full_name: '', parent_phone: '', role: 'student', vip_until: '', vip_word_quota: '0' });
     setModal(true);
   };
 
   const openEdit = (u: User) => {
     setEditing(u);
-    setForm({ username: u.username, password: '', full_name: u.full_name, parent_phone: u.parent_phone || '', role: u.role });
+    setForm({
+      username: u.username, password: '', full_name: u.full_name, parent_phone: u.parent_phone || '', role: u.role,
+      vip_until: isoToVnDate(u.vip_until),
+      vip_word_quota: String(u.vip_word_quota ?? 0),
+    });
     setModal(true);
   };
 
@@ -95,9 +113,20 @@ export default function UserManagement() {
         const payload: any = { full_name: form.full_name, parent_phone: form.parent_phone };
         if (form.password) payload.password = form.password;
         await api.put(`/admin/users/${editing.id}`, payload);
+        const origDate = isoToVnDate(editing.vip_until);
+        const origQuota = String(editing.vip_word_quota ?? 0);
+        if (form.vip_until !== origDate || form.vip_word_quota !== origQuota) {
+          await api.put(`/admin/users/${editing.id}/vip`, {
+            vip_until: form.vip_until || null,
+            vip_word_quota: Math.max(0, Number(form.vip_word_quota) || 0),
+          });
+        }
         toast.success('Đã cập nhật tài khoản');
       } else {
-        await api.post('/admin/users', form);
+        await api.post('/admin/users', {
+          username: form.username, password: form.password, full_name: form.full_name,
+          parent_phone: form.parent_phone, role: form.role,
+        });
         toast.success('Đã tạo tài khoản');
       }
       setModal(false);
@@ -242,6 +271,11 @@ export default function UserManagement() {
                       >
                         {u.full_name}
                       </strong>
+                      {isVipActive(u) && (
+                        <span className="vip-badge" style={{ marginLeft: 6 }} title={`VIP đến ${fmtDate(u.vip_until)} · ${u.vip_word_quota ?? 0} lượt Word`}>
+                          <Crown size={10} /> VIP
+                        </span>
+                      )}
                       {expandedClasses.has(u.id) && (
                         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4, marginTop: 4 }}>
                           {u.classes && u.classes.length > 0 ? u.classes.map((c) => (
@@ -255,6 +289,11 @@ export default function UserManagement() {
                   ) : u.role === 'parent' ? (
                     <>
                       <strong>{u.full_name}</strong>
+                      {isVipActive(u) && (
+                        <span className="vip-badge" style={{ marginLeft: 6 }} title={`VIP đến ${fmtDate(u.vip_until)} · ${u.vip_word_quota ?? 0} lượt Word`}>
+                          <Crown size={10} /> VIP
+                        </span>
+                      )}
                       <div style={{ fontSize: '0.76rem', color: '#86868B', marginTop: 2 }}>
                         Đăng nhập mục Phụ huynh bằng: {(u.children || []).map((c) => c.username).join(', ') || '—'}
                       </div>
@@ -262,9 +301,23 @@ export default function UserManagement() {
                   ) : u.role === 'guest' ? (
                     <>
                       <strong>{u.full_name}</strong>
+                      {isVipActive(u) && (
+                        <span className="vip-badge" style={{ marginLeft: 6 }} title={`VIP đến ${fmtDate(u.vip_until)} · ${u.vip_word_quota ?? 0} lượt Word`}>
+                          <Crown size={10} /> VIP
+                        </span>
+                      )}
                       {(u as any).google ? <span className="badge badge-blue" style={{ fontSize: '0.66rem', marginLeft: 6 }}>Google</span> : null}
                     </>
-                  ) : <strong>{u.full_name}</strong>}
+                  ) : (
+                    <>
+                      <strong>{u.full_name}</strong>
+                      {isVipActive(u) && (
+                        <span className="vip-badge" style={{ marginLeft: 6 }} title={`VIP đến ${fmtDate(u.vip_until)} · ${u.vip_word_quota ?? 0} lượt Word`}>
+                          <Crown size={10} /> VIP
+                        </span>
+                      )}
+                    </>
+                  )}
                 </td>
                 <td style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{u.username}</td>
                 <td style={{ fontFamily: 'monospace', color: '#515154' }}>
@@ -335,6 +388,31 @@ export default function UserManagement() {
           <label className="label">Số điện thoại</label>
           <input className="input" type="tel" placeholder="vd: 0912 345 678" value={form.parent_phone} onChange={(e) => setForm({ ...form, parent_phone: e.target.value })} />
         </div>
+        {editing && (
+          <div className="form-group" style={{ background: '#FFFCF8', border: '1px solid #F0E6DA', borderRadius: 12, padding: '12px 14px' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontWeight: 700, fontSize: '0.9rem', color: '#8A4B2A', marginBottom: 10 }}>
+              <Crown size={15} /> Gói VIP & lượt tải Word
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10 }}>
+              <label className="form-field">
+                <span>VIP đến ngày</span>
+                <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+                  <input className="input" type="date" value={form.vip_until} onChange={(e) => setForm({ ...form, vip_until: e.target.value })} />
+                  {form.vip_until && (
+                    <button type="button" className="btn btn-ghost btn-sm btn-icon" title="Xóa hạn VIP" onClick={() => setForm({ ...form, vip_until: '' })}>
+                      <X size={14} />
+                    </button>
+                  )}
+                </div>
+              </label>
+              <label className="form-field">
+                <span>Lượt tải Word còn lại</span>
+                <input className="input" inputMode="numeric" value={form.vip_word_quota}
+                  onChange={(e) => setForm({ ...form, vip_word_quota: e.target.value.replace(/\D/g, '') })} />
+              </label>
+            </div>
+          </div>
+        )}
         {!editing && (
           <div className="form-group">
             <label className="label">Vai trò *</label>

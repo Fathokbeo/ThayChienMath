@@ -152,26 +152,44 @@ const uploaded = (req, field) => req.files?.[field]?.[0]?.filename || null;
 
 router.post('/exams', uploadExam, (req, res) => {
   const f = examFields(req.body || {});
+  const cleanup = () => { rmExamFile(uploaded(req, 'thumbnail')); rmExamFile(uploaded(req, 'pdf')); rmExamDoc(uploaded(req, 'docx')); };
   if (!f.title) {
-    rmExamFile(uploaded(req, 'thumbnail')); rmExamFile(uploaded(req, 'pdf')); rmExamDoc(uploaded(req, 'docx'));
+    cleanup();
     return res.status(400).json({ message: 'Cần tên đề' });
   }
-  const r = getDb().prepare(`INSERT INTO exam_papers (title,grade,category,description,published_at,thumbnail,pdf_file,docx_file,pdf_access,docx_access,pdf_price,docx_price,active)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  const pdfPrice = priceOf(req.body.pdf_price, null);
+  const docxPrice = priceOf(req.body.docx_price, null);
+  const pdfVipPrice = priceOf(req.body.pdf_vip_price, null);
+  const docxVipPrice = priceOf(req.body.docx_vip_price, null);
+  if ((pdfVipPrice !== null && (!pdfPrice || pdfVipPrice >= pdfPrice)) || (docxVipPrice !== null && (!docxPrice || docxVipPrice >= docxPrice))) {
+    cleanup();
+    return res.status(400).json({ message: 'Giá VIP phải thấp hơn giá bán lẻ' });
+  }
+  const r = getDb().prepare(`INSERT INTO exam_papers (title,grade,category,description,published_at,thumbnail,pdf_file,docx_file,pdf_access,docx_access,pdf_price,docx_price,pdf_vip_price,docx_vip_price,active)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(f.title, f.grade, f.category, f.description, f.published_at || new Date().toISOString().slice(0, 10),
       uploaded(req, 'thumbnail'), uploaded(req, 'pdf'), uploaded(req, 'docx'),
       accessOf(req.body.pdf_access, 'account'), accessOf(req.body.docx_access, 'account'),
-      priceOf(req.body.pdf_price, null), priceOf(req.body.docx_price, null), req.body.active === '0' ? 0 : 1);
+      pdfPrice, docxPrice, pdfVipPrice, docxVipPrice, req.body.active === '0' ? 0 : 1);
   res.status(201).json({ id: r.lastInsertRowid });
 });
 
 router.put('/exams/:id', uploadExam, (req, res) => {
   const db = getDb();
   const cur = db.prepare('SELECT * FROM exam_papers WHERE id=?').get(req.params.id);
-  if (!cur) return res.status(404).json({ message: 'Không tìm thấy đề' });
-  const f = examFields({ ...cur, ...req.body });
-  if (!f.title) return res.status(400).json({ message: 'Cần tên đề' });
   const thumb = uploaded(req, 'thumbnail'); const pdf = uploaded(req, 'pdf'); const docx = uploaded(req, 'docx');
+  const cleanupNew = () => { rmExamFile(thumb); rmExamFile(pdf); rmExamDoc(docx); };
+  if (!cur) { cleanupNew(); return res.status(404).json({ message: 'Không tìm thấy đề' }); }
+  const f = examFields({ ...cur, ...req.body });
+  if (!f.title) { cleanupNew(); return res.status(400).json({ message: 'Cần tên đề' }); }
+  const nextPdfPrice = priceOf(req.body.pdf_price, cur.pdf_price);
+  const nextDocxPrice = priceOf(req.body.docx_price, cur.docx_price);
+  const nextPdfVipPrice = priceOf(req.body.pdf_vip_price, cur.pdf_vip_price);
+  const nextDocxVipPrice = priceOf(req.body.docx_vip_price, cur.docx_vip_price);
+  if ((nextPdfVipPrice !== null && (!nextPdfPrice || nextPdfVipPrice >= nextPdfPrice)) || (nextDocxVipPrice !== null && (!nextDocxPrice || nextDocxVipPrice >= nextDocxPrice))) {
+    cleanupNew();
+    return res.status(400).json({ message: 'Giá VIP phải thấp hơn giá bán lẻ' });
+  }
   // Thay file mới thì xóa file cũ; remove_pdf=1 / remove_docx=1 / remove_thumbnail=1 → bỏ file đang có
   const nextThumb = thumb || (req.body.remove_thumbnail === '1' ? null : cur.thumbnail);
   const nextPdf = pdf || (req.body.remove_pdf === '1' ? null : cur.pdf_file);
@@ -180,10 +198,10 @@ router.put('/exams/:id', uploadExam, (req, res) => {
   if (nextPdf !== cur.pdf_file) rmExamFile(cur.pdf_file);
   if (nextDocx !== cur.docx_file) rmExamDoc(cur.docx_file);
   db.prepare(`UPDATE exam_papers SET title=?, grade=?, category=?, description=?, published_at=?, thumbnail=?, pdf_file=?, docx_file=?,
-    pdf_access=?, docx_access=?, pdf_price=?, docx_price=?, active=? WHERE id=?`).run(
+    pdf_access=?, docx_access=?, pdf_price=?, docx_price=?, pdf_vip_price=?, docx_vip_price=?, active=? WHERE id=?`).run(
     f.title, f.grade, f.category, f.description, f.published_at || cur.published_at, nextThumb, nextPdf, nextDocx,
     accessOf(req.body.pdf_access, cur.pdf_access ?? 'account'), accessOf(req.body.docx_access, cur.docx_access ?? 'account'),
-    priceOf(req.body.pdf_price, cur.pdf_price), priceOf(req.body.docx_price, cur.docx_price),
+    nextPdfPrice, nextDocxPrice, nextPdfVipPrice, nextDocxVipPrice,
     req.body.active === undefined ? cur.active : (req.body.active === '0' || req.body.active === false ? 0 : 1), cur.id,
   );
   res.json({ message: 'Đã cập nhật' });

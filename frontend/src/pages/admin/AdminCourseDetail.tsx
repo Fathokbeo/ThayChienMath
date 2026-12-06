@@ -4,7 +4,7 @@ import { BackButton, useBackLabel } from '../../lib/backNav';
 import api, { fileUrl } from '../../lib/api';
 import Modal from '../../components/Modal';
 import { toast } from '../../components/Toast';
-import { School, Users, BookOpen, Plus, Edit, Trash2, ChevronRight } from 'lucide-react';
+import { School, Users, BookOpen, Plus, Edit, Trash2, ChevronRight, CalendarClock } from 'lucide-react';
 
 export default function AdminCourseDetail() {
   const { courseId } = useParams<{ courseId: string }>();
@@ -13,7 +13,7 @@ export default function AdminCourseDetail() {
   useBackLabel(course?.title);
   const [modal, setModal] = useState(false);
   const [editing, setEditing] = useState<any>(null);
-  const [form, setForm] = useState({ title: '', description: '' });
+  const [form, setForm] = useState({ title: '', description: '', open_enroll: true, capacity: '', schedule: '' });
   const [loading, setLoading] = useState(false);
 
   useEffect(() => {
@@ -32,35 +32,57 @@ export default function AdminCourseDetail() {
 
   const openCreate = () => {
     setEditing(null);
-    setForm({ title: '', description: '' });
+    setForm({ title: '', description: '', open_enroll: true, capacity: '', schedule: '' });
     setModal(true);
   };
 
   const openEdit = (cls: any) => {
     setEditing(cls);
-    setForm({ title: cls.title, description: cls.description || '' });
+    setForm({
+      title: cls.title,
+      description: cls.description || '',
+      open_enroll: cls.open_enroll !== 0,
+      capacity: cls.capacity != null ? String(cls.capacity) : '',
+      schedule: cls.schedule || '',
+    });
     setModal(true);
   };
 
   const saveClass = async () => {
     if (!form.title) { toast.error('Cần tiêu đề lớp học'); return; }
+    const cap = form.capacity.trim() ? Number(form.capacity) : null;
+    if (cap !== null && (!Number.isInteger(cap) || cap < 1)) {
+      toast.error('Sĩ số tối đa phải là số nguyên lớn hơn 0'); return;
+    }
     setLoading(true);
     try {
       if (editing) {
         await api.put(`/teacher/classes/${editing.id}`, {
           title: form.title,
           description: form.description,
+          open_enroll: form.open_enroll,
+          capacity: cap,
+          schedule: form.schedule.trim(),
         });
         toast.success('Đã cập nhật lớp học');
       } else {
-        await api.post(`/admin/courses/${courseId}/classes`, {
+        const { data } = await api.post(`/admin/courses/${courseId}/classes`, {
           title: form.title,
           description: form.description,
         });
+        if (data?.id && (!form.open_enroll || cap !== null || form.schedule.trim())) {
+          await api.put(`/teacher/classes/${data.id}`, {
+            title: form.title,
+            description: form.description,
+            open_enroll: form.open_enroll,
+            capacity: cap,
+            schedule: form.schedule.trim(),
+          }).catch(() => {});
+        }
         toast.success('Đã tạo lớp học');
       }
       setModal(false);
-      setForm({ title: '', description: '' });
+      setForm({ title: '', description: '', open_enroll: true, capacity: '', schedule: '' });
       fetchCourse();
     } catch (err: any) {
       toast.error(err.response?.data?.message || 'Lỗi');
@@ -133,10 +155,16 @@ export default function AdminCourseDetail() {
                 <div style={{ flex: 1 }}>
                   <h3 style={{ margin: '0 0 4px', fontSize: '0.93rem', fontWeight: 700, color: '#1D1D1F' }}>{cls.title}</h3>
                   {cls.teacher_name && <div style={{ fontSize: '0.78rem', color: '#6E6E73', marginBottom: 4 }}>GV: {cls.teacher_name}</div>}
-                  <div style={{ display: 'flex', gap: 10, fontSize: '0.76rem', color: '#A1A1A6' }}>
-                    <span><Users size={11} style={{ verticalAlign: 'middle' }} /> {cls.student_count} học sinh</span>
+                  <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', fontSize: '0.76rem', color: '#A1A1A6' }}>
+                    <span><Users size={11} style={{ verticalAlign: 'middle' }} /> {cls.student_count}{cls.capacity ? `/${cls.capacity}` : ''} học sinh</span>
                     <span><BookOpen size={11} style={{ verticalAlign: 'middle' }} /> {cls.lesson_count} bài</span>
+                    {cls.open_enroll === 0 && <span className="badge badge-gray" style={{ fontSize: '0.68rem' }}>Tắt mua online</span>}
                   </div>
+                  {cls.schedule && (
+                    <div style={{ fontSize: '0.76rem', color: '#6E6E73', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
+                      <CalendarClock size={12} /> {cls.schedule}
+                    </div>
+                  )}
                 </div>
               </div>
               <div style={{ display: 'flex', gap: 6, marginTop: 10 }}>
@@ -179,6 +207,22 @@ export default function AdminCourseDetail() {
           <label className="label">Mô tả</label>
           <textarea className="input" placeholder="Mô tả..." value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} />
+        </div>
+        <div className="form-group">
+          <label className="label">Lịch học</label>
+          <input className="input" placeholder="vd: T3–T5 18h–19h30" maxLength={200} value={form.schedule}
+            onChange={(e) => setForm({ ...form, schedule: e.target.value })} />
+        </div>
+        <div className="form-group" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'end' }}>
+          <label className="form-field">
+            <span>Sĩ số tối đa</span>
+            <input className="input" inputMode="numeric" placeholder="Để trống = không giới hạn" value={form.capacity}
+              onChange={(e) => setForm({ ...form, capacity: e.target.value.replace(/\D/g, '') })} />
+          </label>
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8, minHeight: 40, fontSize: '0.88rem', cursor: 'pointer' }}>
+            <input type="checkbox" checked={form.open_enroll} onChange={(e) => setForm({ ...form, open_enroll: e.target.checked })} />
+            Nhận mua online
+          </label>
         </div>
         <div style={{ fontSize: '0.78rem', color: '#6E6E73' }}>
           Lớp học sẽ do <strong>{course.creator_name}</strong> — giáo viên phụ trách khóa học này — quản lý.

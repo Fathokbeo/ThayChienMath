@@ -4,6 +4,7 @@
 // sẵn số tiền + nội dung = mã đơn → người dùng quét bằng app ngân hàng → dịch vụ đọc giao dịch (SePay / Casso…)
 // gọi webhook /api/payments/webhook → khớp mã đơn + đủ tiền → đánh dấu đã trả, mở quyền ngay. Admin cũng xác nhận tay được.
 const crypto = require('crypto');
+const { ensureParentAccount } = require('./parentAccounts');
 
 const ACCESS = ['account', 'student', 'vip', 'buy'];
 const STAFF = ['admin', 'teacher'];
@@ -92,14 +93,31 @@ function userRow(db, user) {
   return user ? db.prepare('SELECT id, role, vip_until, vip_word_quota FROM users WHERE id=? AND active=1').get(user.id) || null : null;
 }
 
+function courseSaleInfo(course, viewerIsVip = false) {
+  const salePrice = toPrice(course?.sale_price);
+  const sale = !!(course && course.active && course.sale_enabled && salePrice);
+  const rawDiscount = toPrice(course?.sale_discount_price);
+  const discountPrice = salePrice && rawDiscount && rawDiscount < salePrice ? rawDiscount : null;
+  const rawVip = toPrice(course?.sale_vip_price);
+  const vipPrice = salePrice && rawVip && rawVip < salePrice ? rawVip : null;
+  const salePriceEffective = sale ? (discountPrice ?? salePrice) : null;
+  const price = sale
+    ? Math.min(...[salePrice, discountPrice, viewerIsVip ? vipPrice : null].filter(Boolean))
+    : null;
+  return { sale, price, sale_price: salePrice, discount_price: discountPrice, vip_price: vipPrice, sale_price_effective: salePriceEffective };
+}
+
 // Trả về: { has_file, allowed, via, options } — options cho biết người dùng có thể làm gì để được tải
 function fileAccess(db, exam, kind, user) {
   const file = kind === 'pdf' ? exam.pdf_file : exam.docx_file;
   const flags = parseAccess(kind === 'pdf' ? exam.pdf_access : exam.docx_access);
-  const price = toPrice(kind === 'pdf' ? exam.pdf_price : exam.docx_price);
-  const base = { has_file: !!file, flags, price: flags.includes('buy') ? price : null };
+  const basePrice = flags.includes('buy') ? toPrice(kind === 'pdf' ? exam.pdf_price : exam.docx_price) : null;
+  const rawVipPrice = flags.includes('buy') ? toPrice(kind === 'pdf' ? exam.pdf_vip_price : exam.docx_vip_price) : null;
+  const vipPrice = basePrice && rawVipPrice && rawVipPrice < basePrice ? rawVipPrice : null;
+  const u = file ? userRow(db, user) : null;
+  const price = basePrice && u && isVip(u) && vipPrice ? vipPrice : basePrice;
+  const base = { has_file: !!file, flags, price, base_price: basePrice, vip_price: vipPrice };
   if (!file) return { ...base, allowed: false, via: null };
-  const u = userRow(db, user);
   if (u && STAFF.includes(u.role)) return { ...base, allowed: true, via: 'staff' };
   if (u) {
     const unlocked = db.prepare('SELECT source FROM exam_unlocks WHERE user_id=? AND exam_id=? AND kind=?').get(u.id, exam.id, kind);
@@ -145,7 +163,7 @@ function createOrder(db, user, body) {
   if (body.kind === 'vip') {
     const plan = cfg.vip_plans.find((p) => p.id === String(body.plan_id));
     if (!plan) throw new PaymentError(400, 'Gói VIP không hợp lệ');
-    item = { kind: 'vip', plan_id: plan.id, exam_id: null, file_kind: null, amount: plan.price, title: `${plan.name} · ${plan.days} ngày` + (plan.word_quota ? ` · ${plan.word_quota} lượt tải Word` : '') };
+    item = { kind: 'vip', plan_id: plan.id, exam_id: null, file_kind: null, course_id: null, class_id: null, meta: null, amount: plan.price, title: `${plan.name} · ${plan.days} ngày` + (plan.word_quota ? ` · ${plan.word_quota} lượt tải Word` : '') };
   } else if (body.kind === 'file') {
     const fileKind = body.file_kind === 'pdf' ? 'pdf' : 'docx';
     const exam = db.prepare('SELECT * FROM exam_papers WHERE id=? AND active=1').get(body.exam_id);
@@ -153,18 +171,61 @@ function createOrder(db, user, body) {
     const acc = fileAccess(db, exam, fileKind, user);
     if (acc.allowed) throw new PaymentError(400, 'Bạn đã tải được file này rồi');
     if (!acc.has_file || !acc.flags.includes('buy') || !acc.price) throw new PaymentError(400, 'File này không bán lẻ');
-    item = { kind: 'file', plan_id: null, exam_id: exam.id, file_kind: fileKind, amount: acc.price, title: `File ${fileKind === 'pdf' ? 'PDF' : 'Word'}: ${exam.title}`.slice(0, 200) };
+    item = { kind: 'file', plan_id: null, exam_id: exam.id, file_kind: fileKind, course_id: null, class_id: null, meta: null, amount: acc.price, title: `File ${fileKind === 'pdf' ? 'PDF' : 'Word'}: ${exam.title}`.slice(0, 200) };
+  } else if (body.kind === 'course') {
+    const u = userRow(db, user);
+    if (!u || !['guest', 'student'].includes(u.role)) {
+      throw new PaymentError(403, 'Hãy dùng tài khoản học sinh hoặc tài khoản khách để mua khóa học');
+    }
+    const student_name = String(body.student_name ?? '').replace(/\s+/g, ' ').trim();
+    const parent_name = String(body.parent_name ?? '').replace(/\s+/g, ' ').trim();
+    const cleanPhone = String(body.parent_phone ?? '').replace(/[\s.\-()]/g, '').trim();
+    const email = String(body.email ?? '').trim().toLowerCase();
+    const school = String(body.school ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
+    const grade = String(body.grade ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
+    const note = String(body.note ?? '').trim().slice(0, 500);
+    if (!student_name || student_name.length > 80) throw new PaymentError(400, 'Vui lòng nhập họ tên học sinh');
+    if (!parent_name || parent_name.length > 80) throw new PaymentError(400, 'Vui lòng nhập họ tên phụ huynh');
+    if (!/^0\d{8,10}$/.test(cleanPhone)) throw new PaymentError(400, 'Số điện thoại phụ huynh không hợp lệ');
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) throw new PaymentError(400, 'Email không hợp lệ');
+
+    const course = db.prepare('SELECT * FROM courses WHERE id=? AND active=1').get(body.course_id);
+    const saleInfo = courseSaleInfo(course, isVip(u));
+    if (!course || !saleInfo.sale || !saleInfo.price) throw new PaymentError(400, 'Khóa học này hiện không mở bán trực tuyến');
+    const cls = db.prepare('SELECT * FROM classes WHERE id=? AND course_id=? AND active=1').get(body.class_id, course.id);
+    if (!cls || !cls.open_enroll) throw new PaymentError(400, 'Lớp học này hiện không mở đăng ký trực tuyến');
+    if (db.prepare('SELECT 1 FROM class_students WHERE class_id=? AND student_id=?').get(cls.id, u.id)) {
+      throw new PaymentError(400, 'Bạn đã ở trong lớp này');
+    }
+    if (cls.capacity != null) {
+      const count = db.prepare('SELECT COUNT(*) n FROM class_students WHERE class_id=?').get(cls.id).n;
+      if (count >= cls.capacity) throw new PaymentError(409, 'Lớp này đã đủ chỗ');
+    }
+    const meta = JSON.stringify({ student_name, parent_name, parent_phone: cleanPhone, email, school, grade, note });
+    item = {
+      kind: 'course', plan_id: null, exam_id: null, file_kind: null,
+      course_id: course.id, class_id: cls.id, meta,
+      amount: saleInfo.price,
+      title: `Khóa học: ${course.title} · ${cls.title}`.slice(0, 200),
+    };
   } else throw new PaymentError(400, 'Loại đơn không hợp lệ');
 
   // Đơn cùng món, chưa trả, còn mới → dùng lại (bấm Mua nhiều lần không sinh nhiều mã)
   const since = new Date(Date.now() - ORDER_REUSE_MS).toISOString().replace('T', ' ').slice(0, 19);
   const existing = db.prepare(`SELECT * FROM payment_orders WHERE user_id=? AND status='pending' AND kind=? AND amount=?
-    AND COALESCE(plan_id,'')=? AND COALESCE(exam_id,0)=? AND COALESCE(file_kind,'')=? AND created_at >= ? ORDER BY id DESC LIMIT 1`)
-    .get(user.id, item.kind, item.amount, item.plan_id || '', item.exam_id || 0, item.file_kind || '', since);
-  if (existing) return existing;
+    AND COALESCE(plan_id,'')=? AND COALESCE(exam_id,0)=? AND COALESCE(file_kind,'')=?
+    AND COALESCE(course_id,0)=? AND COALESCE(class_id,0)=? AND created_at >= ? ORDER BY id DESC LIMIT 1`)
+    .get(user.id, item.kind, item.amount, item.plan_id || '', item.exam_id || 0, item.file_kind || '', item.course_id || 0, item.class_id || 0, since);
+  if (existing) {
+    if (item.meta && existing.meta !== item.meta) {
+      db.prepare('UPDATE payment_orders SET meta=? WHERE id=?').run(item.meta, existing.id);
+      existing.meta = item.meta;
+    }
+    return existing;
+  }
   const code = newCode(db);
-  const r = db.prepare('INSERT INTO payment_orders (code,user_id,kind,plan_id,exam_id,file_kind,title,amount) VALUES (?,?,?,?,?,?,?,?)')
-    .run(code, user.id, item.kind, item.plan_id, item.exam_id, item.file_kind, item.title, item.amount);
+  const r = db.prepare('INSERT INTO payment_orders (code,user_id,kind,plan_id,exam_id,file_kind,course_id,class_id,meta,title,amount) VALUES (?,?,?,?,?,?,?,?,?,?,?)')
+    .run(code, user.id, item.kind, item.plan_id, item.exam_id, item.file_kind, item.course_id, item.class_id, item.meta, item.title, item.amount);
   return db.prepare('SELECT * FROM payment_orders WHERE id=?').get(r.lastInsertRowid);
 }
 
@@ -173,7 +234,9 @@ function orderView(db, order) {
   const cfg = paymentConfig(db);
   return {
     code: order.code, kind: order.kind, title: order.title, amount: order.amount, status: order.status,
-    exam_id: order.exam_id, file_kind: order.file_kind, created_at: order.created_at, paid_at: order.paid_at,
+    exam_id: order.exam_id, file_kind: order.file_kind,
+    course_id: order.course_id || null, class_id: order.class_id || null,
+    created_at: order.created_at, paid_at: order.paid_at,
     bank: { name: cfg.bank_name, bin: cfg.bank_bin, account: cfg.bank_account, account_name: cfg.bank_account_name },
     qr: order.status === 'pending' && paymentsReady(cfg)
       ? vietQrPayload({ bin: cfg.bank_bin, account: cfg.bank_account, amount: order.amount, content: order.code }) : null,
@@ -196,6 +259,50 @@ function markPaid(db, orderId, { amount, via, txn }) {
       const from = u?.vip_until && new Date(u.vip_until) > new Date() ? new Date(u.vip_until) : new Date();
       from.setDate(from.getDate() + plan.days);
       db.prepare('UPDATE users SET vip_until=?, vip_word_quota=COALESCE(vip_word_quota,0)+? WHERE id=?').run(from.toISOString(), plan.word_quota, o.user_id);
+    }
+    if (o.kind === 'course' && o.user_id) {
+      let meta = {};
+      try { meta = JSON.parse(o.meta || '{}') || {}; } catch { meta = {}; }
+      const u = db.prepare('SELECT * FROM users WHERE id=?').get(o.user_id);
+      if (u) {
+        if (u.role === 'guest') {
+          db.prepare("UPDATE users SET role='student', full_name=?, parent_phone=?, email=COALESCE(NULLIF(email,''), ?) WHERE id=?")
+            .run(meta.student_name || u.full_name, meta.parent_phone || u.parent_phone || null, meta.email || null, u.id);
+        } else if (u.role === 'student' && meta.parent_phone) {
+          db.prepare("UPDATE users SET parent_phone=COALESCE(NULLIF(parent_phone,''), ?) WHERE id=?")
+            .run(meta.parent_phone, u.id);
+        }
+      }
+      const cls = o.class_id ? db.prepare('SELECT * FROM classes WHERE id=?').get(o.class_id) : null;
+      const course = o.course_id ? db.prepare('SELECT * FROM courses WHERE id=?').get(o.course_id) : null;
+      if (cls) {
+        const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order),0) m FROM class_students WHERE class_id=?').get(cls.id).m;
+        db.prepare('INSERT OR IGNORE INTO class_students (class_id, student_id, sort_order) VALUES (?,?,?)').run(cls.id, o.user_id, maxOrder + 1);
+      }
+      const paidAmt = amount ?? o.amount;
+      const noteParts = [];
+      if (meta.parent_name) noteParts.push(`Họ tên phụ huynh: ${meta.parent_name}`);
+      if (meta.email) noteParts.push(`email: ${meta.email}`);
+      noteParts.push(`đã thanh toán ${Number(paidAmt).toLocaleString('vi-VN')}đ mã ${o.code}`);
+      if (meta.note) noteParts.push(meta.note);
+      if (!cls) noteParts.push('Lớp đã bị xóa — cần xếp tay');
+      db.prepare(`INSERT INTO course_registrations
+        (course_id, course_title, student_name, parent_phone, school, class_name, note, status, user_id, order_code, class_id, class_title)
+        VALUES (?,?,?,?,?,?,?,'enrolled',?,?,?,?)`).run(
+        o.course_id || null,
+        course ? course.title : (o.title || ''),
+        meta.student_name || u?.full_name || '',
+        meta.parent_phone || u?.parent_phone || '',
+        meta.school || '',
+        meta.grade || '',
+        noteParts.join(' · '),
+        o.user_id,
+        o.code,
+        cls ? cls.id : (o.class_id || null),
+        cls ? cls.title : null,
+      );
+      // Lỗi tạo tài khoản phụ huynh không được làm hỏng việc ghi nhận tiền (khởi động lại server sẽ tạo bù)
+      try { ensureParentAccount(db, o.user_id, { createdBy: null }); } catch (e) { console.error('[payments] ensureParentAccount:', e.message); }
     }
     return true;
   })();
@@ -253,5 +360,5 @@ function vipStatus(db, user) {
 
 module.exports = {
   ACCESS, PaymentError, parseAccess, accessString, toPrice, paymentConfig, paymentsReady, saveConfig, rotateWebhookKey,
-  vietQrPayload, fileAccess, consumeVipQuota, createOrder, orderView, markPaid, webhookAuthorized, handleWebhook, logWebhook, vipStatus, vipPlans,
+  vietQrPayload, courseSaleInfo, fileAccess, consumeVipQuota, createOrder, orderView, markPaid, webhookAuthorized, handleWebhook, logWebhook, vipStatus, vipPlans,
 };

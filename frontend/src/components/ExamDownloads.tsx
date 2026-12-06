@@ -66,12 +66,21 @@ export default function ExamDownloads({ examId, access, payments, vip, loggedIn,
         const a = access[kind];
         const canBuy = !NO_SELLING && !a.allowed && loggedIn && payments.enabled && a.flags.includes('buy') && !!a.price;
         const canVip = !NO_SELLING && !a.allowed && loggedIn && payments.enabled && a.flags.includes('vip') && payments.vip_plans.length > 0;
+        const basePrice = a.base_price ?? a.price;
+        const hasVipDiscount = !NO_SELLING && a.flags.includes('buy') && a.vip_price != null && basePrice != null && a.vip_price < basePrice;
+        const isVipBuying = hasVipDiscount && !!vip?.vip && a.price === a.vip_price;
         return (
           <div key={kind} className="dl-file">
             <span className="dl-icon" style={{ background: bg, color: fg }}>{a.allowed ? <Icon size={20} /> : <Lock size={18} />}</span>
             <div className="dl-info">
               <div className="dl-name">{name} {a.via?.startsWith('vip') && <span className="vip-badge"><Crown size={11} /> VIP</span>}</div>
               <div className="dl-sub">{statusText(a, vip)}</div>
+              {!a.allowed && hasVipDiscount && !vip?.vip && (
+                <div className="dl-sub" style={{ color: '#8A4B2A', fontWeight: 600 }}>
+                  <Crown size={12} style={{ verticalAlign: '-2px', marginRight: 3 }} />
+                  Thành viên VIP chỉ {vnd(a.vip_price)}
+                </div>
+              )}
             </div>
             <div className="dl-actions">
               {a.allowed ? (
@@ -83,7 +92,16 @@ export default function ExamDownloads({ examId, access, payments, vip, loggedIn,
                 <Link to={`/login?muc=khach&next=${next}`} className="btn btn-primary btn-sm"><LogIn size={14} /> Đăng nhập để tải</Link>
               ) : (
                 <>
-                  {canBuy && <button type="button" className="btn btn-primary btn-sm" onClick={() => setRequest({ kind: 'file', exam_id: examId, file_kind: kind })}><ShoppingBag size={14} /> Mua file · {vnd(a.price)}</button>}
+                  {canBuy && (
+                    <button type="button" className="btn btn-primary btn-sm" onClick={() => setRequest({ kind: 'file', exam_id: examId, file_kind: kind })}>
+                      <ShoppingBag size={14} />
+                      {isVipBuying ? (
+                        <>Mua file · {vnd(a.price)} (giá VIP) <s style={{ opacity: 0.72, fontWeight: 500, marginLeft: 2 }}>{vnd(basePrice)}</s></>
+                      ) : (
+                        <>Mua file · {vnd(a.price)}</>
+                      )}
+                    </button>
+                  )}
                   {canVip && <button type="button" className="btn btn-sm vip-btn" onClick={() => setChoosingVip(true)}><Crown size={14} /> {a.vip_out_of_quota ? 'Gia hạn VIP' : 'Nâng cấp VIP'}</button>}
                   {!NO_SELLING && !canBuy && !canVip && a.flags.some((f) => f === 'buy' || f === 'vip') && !payments.enabled && <span className="dl-sub">Trung tâm chưa mở thanh toán trực tuyến</span>}
                 </>

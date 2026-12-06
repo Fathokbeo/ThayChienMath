@@ -13,16 +13,18 @@ import { ACCESS_OPTIONS, parseFlags, vnd, type AccessFlag } from '../../lib/paym
 
 type Exam = {
   id: number; title: string; grade: string | null; description: string | null; thumbnail: string | null; pdf_file: string | null;
-  docx_file: string | null; pdf_access: string | null; docx_access: string | null; pdf_price: number | null; docx_price: number | null; published_at: string | null; active: number; created_at: string;
+  docx_file: string | null; pdf_access: string | null; docx_access: string | null; pdf_price: number | null; docx_price: number | null;
+  pdf_vip_price?: number | null; docx_vip_price?: number | null; published_at: string | null; active: number; created_at: string;
   category: string | null;
 };
 // Tóm tắt quyền tải để hiện ở danh sách đề
-const accessSummary = (flags: AccessFlag[], price: number | null) => !flags.length ? 'chỉ xem'
-  : flags.map((f) => (f === 'buy' ? `mua lẻ ${vnd(price)}` : ACCESS_OPTIONS.find((o) => o.value === f)?.label.toLowerCase())).join(', ');
+const accessSummary = (flags: AccessFlag[], price: number | null, vipPrice?: number | null) => !flags.length ? 'chỉ xem'
+  : flags.map((f) => (f === 'buy' ? `mua lẻ ${vnd(price)}${vipPrice ? ` (VIP ${vnd(vipPrice)})` : ''}` : ACCESS_OPTIONS.find((o) => o.value === f)?.label.toLowerCase())).join(', ');
 
 // Ô tích quyền tải 1 bản đề: "Chỉ xem" (không tích gì) hoặc tích nhiều quyền cùng lúc; tích "Mua lẻ" thì nhập giá
-function AccessPicker({ title, flags, price, onChange, onPrice }: {
-  title: string; flags: AccessFlag[]; price: string; onChange: (f: AccessFlag[]) => void; onPrice: (p: string) => void;
+function AccessPicker({ title, flags, price, vipPrice, onChange, onPrice, onVipPrice }: {
+  title: string; flags: AccessFlag[]; price: string; vipPrice: string;
+  onChange: (f: AccessFlag[]) => void; onPrice: (p: string) => void; onVipPrice: (p: string) => void;
 }) {
   const toggle = (f: AccessFlag) => onChange(flags.includes(f) ? flags.filter((x) => x !== f) : [...flags, f]);
   return (
@@ -39,10 +41,18 @@ function AccessPicker({ title, flags, price, onChange, onPrice }: {
         </label>
       ))}
       {flags.includes('buy') && (
-        <label className="access-price">Giá bán lẻ
-          <input className="input" inputMode="numeric" value={price} onChange={(e) => onPrice(e.target.value.replace(/\D/g, ''))} placeholder="vd 20000" />
-          <span>{price ? vnd(Number(price)) : 'đồng'}</span>
-        </label>
+        <div className="access-prices">
+          <label className="access-price-col">
+            <span>Giá bán lẻ</span>
+            <input className="input" inputMode="numeric" value={price} onChange={(e) => onPrice(e.target.value.replace(/\D/g, ''))} placeholder="vd 20000" />
+            <small>{price ? vnd(Number(price)) : 'đồng'}</small>
+          </label>
+          <label className="access-price-col">
+            <span>Giá cho VIP (tùy chọn)</span>
+            <input className="input" inputMode="numeric" value={vipPrice} onChange={(e) => onVipPrice(e.target.value.replace(/\D/g, ''))} placeholder="để trống = không giảm" />
+            <small>{vipPrice ? vnd(Number(vipPrice)) : 'thấp hơn giá lẻ'}</small>
+          </label>
+        </div>
       )}
     </div>
   );
@@ -50,7 +60,8 @@ function AccessPicker({ title, flags, price, onChange, onPrice }: {
 
 const today = () => new Date().toISOString().slice(0, 10);
 const EMPTY = { title: '', grade: '', category: '', description: '', published_at: today(),
-  pdf_access: ['account'] as AccessFlag[], docx_access: ['vip', 'buy'] as AccessFlag[], pdf_price: '', docx_price: '' };
+  pdf_access: ['account'] as AccessFlag[], docx_access: ['vip', 'buy'] as AccessFlag[],
+  pdf_price: '', docx_price: '', pdf_vip_price: '', docx_vip_price: '' };
 const NO_CATEGORY = '__none'; // lọc "Chưa phân loại" ở thanh menu admin
 
 // Vẽ trang đầu của file PDF thành ảnh JPEG làm ảnh bìa (khi admin không chọn ảnh bìa riêng)
@@ -122,7 +133,8 @@ export default function ExamManagement() {
     setForm(e === 'new' ? { ...EMPTY, grade: filter.grade || grades[0] || '', category: filter.category && filter.category !== NO_CATEGORY ? filter.category : '' }
       : { title: e.title, grade: e.grade || '', category: e.category || '', description: e.description || '', published_at: e.published_at || today(),
         pdf_access: parseFlags(e.pdf_access), docx_access: parseFlags(e.docx_access),
-        pdf_price: e.pdf_price ? String(e.pdf_price) : '', docx_price: e.docx_price ? String(e.docx_price) : '' });
+        pdf_price: e.pdf_price ? String(e.pdf_price) : '', docx_price: e.docx_price ? String(e.docx_price) : '',
+        pdf_vip_price: e.pdf_vip_price ? String(e.pdf_vip_price) : '', docx_vip_price: e.docx_vip_price ? String(e.docx_vip_price) : '' });
     setPdf(null); setDocx(null); setThumb(null);
     setModal(e);
   };
@@ -136,6 +148,10 @@ export default function ExamManagement() {
       const body = new FormData();
       if ([...form.pdf_access, ...form.docx_access].includes('buy') && ((form.pdf_access.includes('buy') && !Number(form.pdf_price)) || (form.docx_access.includes('buy') && !Number(form.docx_price)))) {
         toast.error('Nhập giá cho file bán lẻ'); setSaving(false); return;
+      }
+      if ((form.pdf_access.includes('buy') && form.pdf_vip_price && Number(form.pdf_vip_price) >= Number(form.pdf_price))
+        || (form.docx_access.includes('buy') && form.docx_vip_price && Number(form.docx_vip_price) >= Number(form.docx_price))) {
+        toast.error('Giá VIP phải thấp hơn giá bán lẻ'); setSaving(false); return;
       }
       Object.entries(form).forEach(([k, v]) => body.append(k, Array.isArray(v) ? v.join(',') : v));
       if (pdf) body.append('pdf', pdf);
@@ -211,8 +227,8 @@ export default function ExamManagement() {
                   <span>{fmtDay(e.published_at || e.created_at)}</span>
                   {!e.pdf_file && <span className="badge badge-red">Chưa có PDF</span>}
                   {e.docx_file && <span className="badge badge-purple">Có bản Word</span>}
-                  {e.pdf_file && <span>PDF: {accessSummary(parseFlags(e.pdf_access), e.pdf_price)}</span>}
-                  {e.docx_file && <span>· Word: {accessSummary(parseFlags(e.docx_access), e.docx_price)}</span>}
+                  {e.pdf_file && <span>PDF: {accessSummary(parseFlags(e.pdf_access), e.pdf_price, e.pdf_vip_price)}</span>}
+                  {e.docx_file && <span>· Word: {accessSummary(parseFlags(e.docx_access), e.docx_price, e.docx_vip_price)}</span>}
                   {!e.active && <span className="badge badge-gray">Đang ẩn</span>}
                 </div>
               </div>
@@ -262,10 +278,10 @@ export default function ExamManagement() {
           </div>
           {/* Quyền tải từng bản: tích nhiều quyền cùng lúc (vd vừa miễn phí cho học sinh, vừa bán lẻ cho khách) */}
           <div className="access-grid">
-            <AccessPicker title="Ai được tải bản PDF" flags={form.pdf_access} price={form.pdf_price}
-              onChange={(f) => setForm({ ...form, pdf_access: f })} onPrice={(p) => setForm({ ...form, pdf_price: p })} />
-            <AccessPicker title="Ai được tải bản Word" flags={form.docx_access} price={form.docx_price}
-              onChange={(f) => setForm({ ...form, docx_access: f })} onPrice={(p) => setForm({ ...form, docx_price: p })} />
+            <AccessPicker title="Ai được tải bản PDF" flags={form.pdf_access} price={form.pdf_price} vipPrice={form.pdf_vip_price}
+              onChange={(f) => setForm({ ...form, pdf_access: f })} onPrice={(p) => setForm({ ...form, pdf_price: p })} onVipPrice={(p) => setForm({ ...form, pdf_vip_price: p })} />
+            <AccessPicker title="Ai được tải bản Word" flags={form.docx_access} price={form.docx_price} vipPrice={form.docx_vip_price}
+              onChange={(f) => setForm({ ...form, docx_access: f })} onPrice={(p) => setForm({ ...form, docx_price: p })} onVipPrice={(p) => setForm({ ...form, docx_vip_price: p })} />
           </div>
           <div style={{ fontSize: '0.78rem', color: '#86868B', marginTop: -4 }}>
             Bản PDF luôn xem được trên web; quyền ở trên chỉ áp dụng cho nút tải về. Bản Word chỉ tải được khi đúng quyền. Giáo viên và quản trị luôn tải được.

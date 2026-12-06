@@ -793,6 +793,33 @@ function initSchema() {
   ins.run('trial_quota_normal', '3');
   ins.run('trial_quota_vip', '20');
 
+  // ── Giá VIP cho file đề + bán khóa học qua QR + tự xếp lớp ──
+  const examCols2 = db.prepare('PRAGMA table_info(exam_papers)').all();
+  if (!examCols2.some(c => c.name === 'pdf_vip_price')) db.exec('ALTER TABLE exam_papers ADD COLUMN pdf_vip_price INTEGER');
+  if (!examCols2.some(c => c.name === 'docx_vip_price')) db.exec('ALTER TABLE exam_papers ADD COLUMN docx_vip_price INTEGER');
+
+  const courseCols2 = db.prepare('PRAGMA table_info(courses)').all();
+  if (!courseCols2.some(c => c.name === 'sale_enabled')) db.exec('ALTER TABLE courses ADD COLUMN sale_enabled INTEGER DEFAULT 0');
+  if (!courseCols2.some(c => c.name === 'sale_price')) db.exec('ALTER TABLE courses ADD COLUMN sale_price INTEGER');
+  if (!courseCols2.some(c => c.name === 'sale_discount_price')) db.exec('ALTER TABLE courses ADD COLUMN sale_discount_price INTEGER');
+  if (!courseCols2.some(c => c.name === 'sale_vip_price')) db.exec('ALTER TABLE courses ADD COLUMN sale_vip_price INTEGER');
+
+  const classCols2 = db.prepare('PRAGMA table_info(classes)').all();
+  if (!classCols2.some(c => c.name === 'open_enroll')) db.exec('ALTER TABLE classes ADD COLUMN open_enroll INTEGER DEFAULT 1');
+  if (!classCols2.some(c => c.name === 'capacity')) db.exec('ALTER TABLE classes ADD COLUMN capacity INTEGER');
+  if (!classCols2.some(c => c.name === 'schedule')) db.exec('ALTER TABLE classes ADD COLUMN schedule TEXT');
+
+  const orderCols = db.prepare('PRAGMA table_info(payment_orders)').all();
+  if (!orderCols.some(c => c.name === 'course_id')) db.exec('ALTER TABLE payment_orders ADD COLUMN course_id INTEGER');
+  if (!orderCols.some(c => c.name === 'class_id')) db.exec('ALTER TABLE payment_orders ADD COLUMN class_id INTEGER');
+  if (!orderCols.some(c => c.name === 'meta')) db.exec('ALTER TABLE payment_orders ADD COLUMN meta TEXT');
+
+  const regCols2 = db.prepare('PRAGMA table_info(course_registrations)').all();
+  if (!regCols2.some(c => c.name === 'user_id')) db.exec('ALTER TABLE course_registrations ADD COLUMN user_id INTEGER');
+  if (!regCols2.some(c => c.name === 'order_code')) db.exec('ALTER TABLE course_registrations ADD COLUMN order_code TEXT');
+  if (!regCols2.some(c => c.name === 'class_id')) db.exec('ALTER TABLE course_registrations ADD COLUMN class_id INTEGER');
+  if (!regCols2.some(c => c.name === 'class_title')) db.exec('ALTER TABLE course_registrations ADD COLUMN class_title TEXT');
+
   // Tài khoản quản trị đầu tiên (chỉ khi database chưa có admin nào):
   // - ADMIN_USERNAME / ADMIN_PASSWORD trong .env → tạo đúng tài khoản đó (mật khẩu không lưu dạng chữ thường).
   // - Không đặt: máy cá nhân / bản demo vẫn tạo admin / admin123 cho tiện; còn bản chạy thật (NODE_ENV=production,

@@ -1083,3 +1083,81 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
   .hw-chapter > .list, .hw-chapter > .hw-chapter-empty, .hw-course > .hw-side-class, .supp-item-body, .supp-ans { animation: none; }
   .hd-tabs .btn, .hw-course-head, .hw-chapter-toggle, .hw-side-item, .supp-item-head, .supp-opt { transition: none; }
 }
+
+/* ── Giá bán lẻ & Giá cho VIP trong AccessPicker (ExamManagement) ── */
+.access-prices { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; padding: 6px 8px 2px; }
+.access-price-col { display: flex; flex-direction: column; gap: 3px; font-size: 0.8rem; font-weight: 600; color: #1D1D1F; }
+.access-price-col .input { height: 36px; min-height: 36px; }
+.access-price-col small { font-weight: 500; color: #6E6E73; font-size: 0.74rem; }
+@media (max-width: 480px) { .access-prices { grid-template-columns: 1fr; } }
+
+/* ── Phần đầu menu tài khoản có thể bấm → /tai-khoan ── */
+.menu-account-head { display: flex; align-items: center; gap: 10px; padding: 8px 10px 10px; border-radius: 10px; text-decoration: none; color: inherit; transition: background 0.15s; }
+.menu-account-head:hover { background: #F2F2F4; }
+
+/* ── Mua khóa học qua QR (CourseBuyModal) ── */
+.cbm-wrap { display: flex; flex-direction: column; gap: 14px; }
+.cbm-steps { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; background: #F5F5F7; padding: 6px; border-radius: 12px; }
+.cbm-step { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 6px 4px; border-radius: 9px; font-size: 0.82rem; font-weight: 600; color: #86868B; min-width: 0; }
+.cbm-step-num { width: 22px; height: 22px; border-radius: 50%; background: #E5E5EA; color: #6E6E73; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; flex-shrink: 0; }
+.cbm-step-label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cbm-step.active { background: #fff; color: var(--tc-accent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
+.cbm-step.active .cbm-step-num { background: var(--tc-accent); color: #fff; }
+.cbm-step.done { color: #3A7D5C; }
+.cbm-step.done .cbm-step-num { background: #E5F1EA; color: #3A7D5C; }
+.cbm-warn { display: flex; align-items: flex-start; gap: 8px; padding: 10px 12px; border-radius: 10px; background: #FCF0E8; color: #8A4B2A; font-size: 0.86rem; line-height: 1.45; }
+.cbm-warn svg { flex-shrink: 0; margin-top: 2px; }
+.cbm-body { display: flex; flex-direction: column; gap: 12px; }
+.cbm-price-bar { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; background: #F7F9FA; border: 1px solid #E2ECEE; border-radius: 12px; padding: 10px 14px; }
+.cbm-classes { display: flex; flex-direction: column; gap: 10px; }
+.cbm-class { text-align: left; width: 100%; border: 1.5px solid #E5E5EA; background: #fff; border-radius: 14px; padding: 12px 14px; cursor: pointer; font: inherit; color: var(--tc-ink); transition: border-color 0.15s, background 0.15s, box-shadow 0.15s; }
+.cbm-class:hover:not(:disabled) { border-color: var(--tc-accent); }
+.cbm-class.picked { border-color: var(--tc-accent); background: #F2F8F9; box-shadow: 0 0 0 3px rgba(31, 92, 104, 0.12); }
+.cbm-class.full { opacity: 0.55; cursor: not-allowed; background: #FAFAFC; }
+.cbm-class-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.cbm-class-title { font-weight: 700; font-size: 0.96rem; }
+.cbm-class-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 0.82rem; color: #6E6E73; }
+.cbm-class-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.cbm-login-box { display: flex; flex-direction: column; gap: 10px; background: #F5F5F7; border-radius: 12px; padding: 12px; margin-top: 4px; }
+.cbm-form-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.cbm-err { color: #B04A2A; font-size: 0.78rem; margin-top: 2px; }
+.cbm-summary { background: #F7F7F9; border-radius: 14px; padding: 12px 14px; display: flex; flex-direction: column; gap: 8px; }
+.cbm-sum-row { display: flex; justify-content: space-between; gap: 12px; font-size: 0.88rem; }
+.cbm-sum-row span { color: #6E6E73; flex-shrink: 0; }
+.cbm-sum-row b { text-align: right; word-break: break-word; }
+.cbm-sum-sep { height: 1px; background: #E5E5EA; margin: 2px 0; }
+.cbm-sum-total { align-items: center; font-weight: 700; }
+.cbm-footer { display: flex; gap: 10px; margin-top: 4px; }
+.cbm-done { display: flex; flex-direction: column; align-items: center; text-align: center; padding: 0.75rem 0 0.25rem; }
+@media (max-width: 520px) {
+  .cbm-form-grid { grid-template-columns: 1fr; }
+  .cbm-step { font-size: 0.74rem; gap: 4px; padding: 6px 2px; }
+  .cbm-step-num { width: 18px; height: 18px; font-size: 0.68rem; }
+}
+
+/* ── Trang Quản lý tài khoản (/tai-khoan) ── */
+.acc-hero { background: #fff; border-radius: 20px; padding: 1.5rem 1.75rem; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+.acc-avatar { width: 64px; height: 64px; border-radius: 50%; object-fit: cover; flex-shrink: 0; }
+.acc-avatar-fallback { display: flex; align-items: center; justify-content: center; font-size: 1.55rem; font-weight: 700; }
+.acc-hero-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.acc-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; margin-top: 16px; align-items: start; }
+.acc-card { background: #fff; border-radius: 20px; padding: 1.35rem 1.5rem; min-width: 0; }
+.acc-full { grid-column: 1 / -1; }
+.acc-vip-on { background: linear-gradient(135deg, #FFF8EC, #FCEBDD); }
+.acc-card-title { margin: 0 0 12px; font-size: 1.05rem; font-weight: 700; display: flex; align-items: center; gap: 8px; color: #1D1D1F; }
+.acc-kv-list { display: flex; flex-direction: column; gap: 8px; margin-top: 14px; padding-top: 12px; border-top: 1px solid #ECECF0; }
+.acc-kv { display: flex; justify-content: space-between; gap: 12px; font-size: 0.88rem; }
+.acc-kv span { color: #86868B; flex-shrink: 0; }
+.acc-kv b { text-align: right; word-break: break-word; font-weight: 600; }
+.acc-pw-current { background: #F7F7F9; border-radius: 12px; padding: 10px 12px; }
+.acc-pw-box { font-family: monospace; font-size: 0.96rem; background: #fff; border: 1px solid #E5E5EA; border-radius: 8px; padding: 7px 10px; flex: 1; min-width: 0; word-break: break-all; }
+.acc-list { display: flex; flex-direction: column; gap: 2px; max-height: 320px; overflow-y: auto; }
+.acc-empty { color: #86868B; font-size: 0.9rem; }
+.acc-order-card { border: 1px solid #ECECF0; border-radius: 12px; padding: 10px 12px; background: #FAFAFC; }
+@media (max-width: 768px) {
+  .acc-hero { padding: 1.2rem; }
+  .acc-hero-actions { width: 100%; }
+  .acc-hero-actions > * { flex: 1; justify-content: center; }
+  .acc-grid { grid-template-columns: 1fr; }
+  .acc-card { padding: 1.15rem; border-radius: 16px; }
+}

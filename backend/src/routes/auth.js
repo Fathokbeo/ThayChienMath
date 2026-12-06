@@ -9,6 +9,7 @@ const {
 } = require('../services/security');
 const { findParentForLogin } = require('../services/parentAccounts');
 const { verifyGoogleCredential } = require('../services/googleAuth');
+const pay = require('../services/payments');
 
 // Hash giả để so sánh khi tên đăng nhập không tồn tại → thời gian phản hồi như nhau, không dò được tên có thật
 const DUMMY_HASH = bcrypt.hashSync('khong-phai-mat-khau-that', 10);
@@ -88,9 +89,11 @@ router.post('/login', (req, res) => {
 
   // Có chọn mục (portal): giữ cách cũ — dùng khi trả lời câu hỏi "Học sinh hay Phụ huynh?" và cho bản app cũ.
   // Mục Phụ huynh: gõ tên đăng nhập CỦA CON (hoặc tên tài khoản phụ huynh) → tài khoản phụ huynh của con
+  const trimmed = username.trim();
   const user = portal === 'parent'
-    ? findParentForLogin(db, username)
-    : db.prepare("SELECT * FROM users WHERE username=? AND active=1").get(username);
+    ? findParentForLogin(db, trimmed)
+    : db.prepare("SELECT * FROM users WHERE (username=? OR lower(username)=lower(?) OR lower(email)=lower(?)) AND active=1 ORDER BY (username=?) DESC LIMIT 1")
+      .get(trimmed, trimmed, trimmed, trimmed);
 
   if (!user) {
     bcrypt.compareSync(password, DUMMY_HASH);
@@ -104,7 +107,10 @@ router.post('/login', (req, res) => {
   clearLoginFailures(req, username);
   // Đúng mật khẩu nhưng chọn nhầm mục (vd tài khoản học sinh mà bấm mục Giáo viên) → chỉ đúng mục cần chọn
   if (PORTAL_ROLES[portal] && !PORTAL_ROLES[portal].includes(user.role)) {
-    return res.status(403).json({ field: 'portal', message: `Đây là tài khoản ${PORTAL_OF_ROLE[user.role]} — hãy chọn mục "${PORTAL_OF_ROLE[user.role]}" để đăng nhập.` });
+    const msg = portal === 'guest' && user.role === 'student'
+      ? 'Tài khoản đã là học sinh — chọn mục Học sinh'
+      : `Đây là tài khoản ${PORTAL_OF_ROLE[user.role]} — hãy chọn mục "${PORTAL_OF_ROLE[user.role]}" để đăng nhập.`;
+    return res.status(403).json({ field: 'portal', message: msg });
   }
 
   issueLogin(req, res, user);
@@ -122,8 +128,8 @@ router.post('/register', (req, res) => {
   const db = getDb();
   if (findByEmail(db, email)) return res.status(409).json({ field: 'email', message: 'Email này đã có tài khoản — hãy đăng nhập (hoặc dùng nút Đăng nhập bằng Google)' });
   if (tooManySignups(req.ip)) return res.status(429).json({ message: 'Bạn tạo quá nhiều tài khoản, vui lòng thử lại sau' });
-  const r = db.prepare("INSERT INTO users (username,password,full_name,email,role) VALUES (?,?,?,?,'guest')")
-    .run(email, bcrypt.hashSync(password, 10), full_name, email);
+  const r = db.prepare("INSERT INTO users (username,password,plain_password,full_name,email,role) VALUES (?,?,?,?,?,'guest')")
+    .run(email, bcrypt.hashSync(password, 10), password, full_name, email);
   issueLogin(req, res, db.prepare('SELECT * FROM users WHERE id=?').get(r.lastInsertRowid));
 });
 
@@ -262,14 +268,88 @@ router.post('/logout', (req, res) => {
 });
 
 router.get('/me', (req, res) => {
-  const token = req.headers.authorization?.split(' ')[1];
-  if (!token) return res.status(401).json({ message: 'Unauthorized' });
-  try {
-    const user = jwt.verify(token, getJwtSecret());
-    res.json(user);
-  } catch {
-    res.status(401).json({ message: 'Token không hợp lệ' });
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ message: 'Unauthorized' });
+  res.json(publicUser(u));
+});
+
+// Chặn đổi mật khẩu liên tục: tối đa 10 lần / 15 phút / tài khoản
+const pwChangeHits = new Map();
+function tooManyPwChanges(userId) {
+  const now = Date.now();
+  const hit = pwChangeHits.get(userId);
+  if (!hit || now > hit.resetAt) { pwChangeHits.set(userId, { count: 1, resetAt: now + 15 * 60 * 1000 }); return false; }
+  hit.count += 1;
+  if (pwChangeHits.size > 5000) for (const [k, v] of pwChangeHits) if (now > v.resetAt) pwChangeHits.delete(k);
+  return hit.count > 10;
+}
+
+// Quản lý tài khoản (mọi vai trò đang đăng nhập)
+router.get('/account', (req, res) => {
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ message: 'Unauthorized' });
+  const db = getDb();
+  const isAdmin = u.role === 'admin';
+  const plain = isAdmin ? null : (u.plain_password || null);
+  const files = db.prepare(`
+    SELECT eu.exam_id, e.title, eu.kind, eu.source, eu.created_at
+    FROM exam_unlocks eu JOIN exam_papers e ON e.id=eu.exam_id
+    WHERE eu.user_id=? ORDER BY eu.created_at DESC LIMIT 200
+  `).all(u.id);
+  const courses = db.prepare(`
+    SELECT cl.course_id, co.title course_title, cl.id class_id, cl.title class_title, cs.added_at enrolled_at
+    FROM class_students cs
+    JOIN classes cl ON cl.id=cs.class_id
+    LEFT JOIN courses co ON co.id=cl.course_id
+    WHERE cs.student_id=? AND cl.active=1
+    ORDER BY cs.added_at DESC
+  `).all(u.id);
+  const orders = db.prepare(`
+    SELECT code, kind, title, amount, status, created_at, paid_at
+    FROM payment_orders WHERE user_id=? ORDER BY id DESC LIMIT 100
+  `).all(u.id);
+  res.json({
+    user: {
+      id: u.id, username: u.username, full_name: u.full_name, email: u.email || null,
+      role: u.role, avatar_url: u.avatar_url || null, created_at: u.created_at, parent_phone: u.parent_phone || null,
+    },
+    google: { linked: !!u.google_sub, email: u.google_sub ? (u.google_email || null) : null },
+    password: { has_plain: !isAdmin && !!plain, plain },
+    vip: pay.vipStatus(db, u),
+    files,
+    courses,
+    orders,
+  });
+});
+
+router.put('/account/password', (req, res) => {
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ message: 'Unauthorized' });
+  if (tooManyPwChanges(u.id)) {
+    return res.status(429).json({ message: 'Bạn đổi mật khẩu quá nhiều lần, vui lòng thử lại sau ít phút' });
   }
+  const { new_password } = req.body || {};
+  if (typeof new_password !== 'string' || new_password.length < 6 || new_password.length > 100) {
+    return res.status(400).json({ message: 'Mật khẩu mới phải từ 6 đến 100 ký tự' });
+  }
+  const hash = bcrypt.hashSync(new_password, 10);
+  const plain = u.role === 'admin' ? null : new_password;
+  getDb().prepare('UPDATE users SET password=?, plain_password=? WHERE id=?').run(hash, plain, u.id);
+  res.json({ message: 'Đổi mật khẩu thành công' });
+});
+
+router.put('/account/profile', (req, res) => {
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ message: 'Unauthorized' });
+  const raw = req.body?.full_name;
+  const full_name = typeof raw === 'string' ? raw.replace(/\s+/g, ' ').trim() : '';
+  if (!full_name || full_name.length > 80) {
+    return res.status(400).json({ message: 'Họ tên phải từ 1 đến 80 ký tự' });
+  }
+  const db = getDb();
+  db.prepare('UPDATE users SET full_name=? WHERE id=?').run(full_name, u.id);
+  const fresh = db.prepare('SELECT * FROM users WHERE id=?').get(u.id);
+  res.json({ message: 'Đã cập nhật thông tin', user: publicUser(fresh) });
 });
 
 // Change own password
@@ -298,8 +378,8 @@ router.put('/change-password', (req, res) => {
   }
 
   const hash = bcrypt.hashSync(new_password, 10);
-  // Bản chữ thường chỉ giữ cho tài khoản do trung tâm cấp (để thầy cô / admin xem lại hộ); admin và khách thì không
-  const keepPlain = ['student', 'parent', 'teacher'].includes(dbUser.role);
+  // Bản chữ thường giữ cho mọi vai trò TRỪ admin
+  const keepPlain = dbUser.role !== 'admin';
   db.prepare('UPDATE users SET password=?,plain_password=? WHERE id=?').run(hash, keepPlain ? new_password : null, user.id);
   res.json({ message: 'Đổi mật khẩu thành công' });
 });

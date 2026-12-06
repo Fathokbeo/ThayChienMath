@@ -9,6 +9,7 @@ const { uploadAd, uploadCourseThumbnail } = require('../middleware/upload');
 const { hardDeleteCourse } = require('../services/cascade');
 const { filenamesOf, bestFilenames } = require('../services/bestAttempt');
 const { ensureParentAccount, removeOrphanParents, syncParentPhone } = require('../services/parentAccounts');
+const pay = require('../services/payments');
 
 router.use(authMiddleware, requireRole('admin'));
 
@@ -123,7 +124,7 @@ router.get('/stats', (req, res) => {
 router.get('/users', (req, res) => {
   const db = getDb();
   const { role } = req.query;
-  let query = 'SELECT id,username,full_name,parent_phone,role,created_at,active,plain_password,email,(google_sub IS NOT NULL) google FROM users';
+  let query = 'SELECT id,username,full_name,parent_phone,role,created_at,active,plain_password,email,(google_sub IS NOT NULL) google,vip_until,vip_word_quota FROM users';
   const params = [];
   if (role) { query += ' WHERE role=?'; params.push(role); }
   query += ' ORDER BY created_at DESC';
@@ -140,6 +141,7 @@ router.get('/users', (req, res) => {
     SELECT u.id, u.username, u.full_name FROM parent_students ps JOIN users u ON u.id=ps.student_id WHERE ps.parent_id=?
   `);
   rows.forEach(u => {
+    if (u.role === 'admin') u.plain_password = null;
     if (u.role === 'student') u.classes = classStmt.all(u.id);
     if (u.role === 'parent') u.children = childStmt.all(u.id);
   });
@@ -168,16 +170,46 @@ router.post('/users', (req, res) => {
 router.put('/users/:id', (req, res) => {
   const { full_name, parent_phone, password, active } = req.body;
   const db = getDb();
+  const target = db.prepare('SELECT id, role FROM users WHERE id=?').get(req.params.id);
+  if (!target) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
   const sets = []; const vals = [];
   if (full_name) { sets.push('full_name=?'); vals.push(full_name); }
   if (parent_phone !== undefined) { sets.push('parent_phone=?'); vals.push(parent_phone); }
-  if (password) { sets.push('password=?'); vals.push(bcrypt.hashSync(password, 10)); sets.push('plain_password=?'); vals.push(password); }
+  if (password) {
+    sets.push('password=?'); vals.push(bcrypt.hashSync(password, 10));
+    sets.push('plain_password=?'); vals.push(target.role === 'admin' ? null : password);
+  }
   if (active !== undefined) { sets.push('active=?'); vals.push(active ? 1 : 0); }
   if (sets.length === 0) return res.status(400).json({ message: 'Không có gì để cập nhật' });
   vals.push(req.params.id);
   db.prepare(`UPDATE users SET ${sets.join(',')} WHERE id=?`).run(...vals);
   if (parent_phone !== undefined) syncParentPhone(db, req.params.id, parent_phone);
   res.json({ message: 'Cập nhật thành công' });
+});
+
+router.put('/users/:id/vip', (req, res) => {
+  const db = getDb();
+  const u = db.prepare('SELECT id, vip_until, vip_word_quota FROM users WHERE id=?').get(req.params.id);
+  if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+  const { vip_until, vip_word_quota } = req.body || {};
+  let nextUntil = u.vip_until;
+  if (vip_until !== undefined) {
+    if (vip_until === null || vip_until === '') {
+      nextUntil = null;
+    } else if (typeof vip_until === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(vip_until) && !Number.isNaN(Date.parse(`${vip_until}T16:59:59.000Z`))) {
+      nextUntil = `${vip_until}T16:59:59.000Z`;
+    } else {
+      return res.status(400).json({ message: 'Ngày hết hạn VIP không hợp lệ (YYYY-MM-DD)' });
+    }
+  }
+  let nextQuota = u.vip_word_quota || 0;
+  if (vip_word_quota !== undefined) {
+    const q = typeof vip_word_quota === 'boolean' || vip_word_quota === '' || vip_word_quota === null ? NaN : Number(vip_word_quota);
+    if (!Number.isInteger(q) || q < 0) return res.status(400).json({ message: 'Lượt tải Word phải là số nguyên ≥ 0' });
+    nextQuota = q;
+  }
+  db.prepare('UPDATE users SET vip_until=?, vip_word_quota=? WHERE id=?').run(nextUntil, nextQuota, u.id);
+  res.json({ message: 'Đã cập nhật VIP', vip_until: nextUntil, vip_word_quota: nextQuota });
 });
 
 // Xóa thật (hard delete) — dọn sạch toàn bộ dữ liệu liên quan
@@ -295,16 +327,32 @@ function resolveTeacherId(db, teacherId) {
   return t ? t.id : undefined; // undefined = không hợp lệ
 }
 
+const optCoursePrice = (v, fallback) => (v === undefined ? fallback : (v === '' || v === null ? null : pay.toPrice(v)));
+function validateSalePrices(salePrice, discountPrice, vipPrice) {
+  if (discountPrice !== null && (!salePrice || discountPrice >= salePrice)) return 'Giá khuyến mãi phải thấp hơn giá gốc';
+  if (vipPrice !== null && (!salePrice || vipPrice >= salePrice)) return 'Giá VIP phải thấp hơn giá gốc';
+  return null;
+}
+
 router.post('/courses', (req, res) => {
-  const { title, description, teacher_id, price, open_registration, show_on_home } = req.body;
+  const { title, description, teacher_id, price, open_registration, show_on_home, sale_enabled, sale_price, sale_discount_price, sale_vip_price } = req.body;
   if (!title) return res.status(400).json({ message: 'Cần tiêu đề khóa học' });
   const db = getDb();
   // created_by = giáo viên được chỉ định (để khóa hiện trong "Khóa học của tôi" của GV đó), hoặc admin nếu bỏ trống.
   const tid = resolveTeacherId(db, teacher_id);
   if (tid === undefined) return res.status(400).json({ message: 'Giáo viên không hợp lệ' });
+  const sp = optCoursePrice(sale_price, null);
+  const sdp = optCoursePrice(sale_discount_price, null);
+  const svp = optCoursePrice(sale_vip_price, null);
+  const priceErr = validateSalePrices(sp, sdp, svp);
+  if (priceErr) return res.status(400).json({ message: priceErr });
   const result = db.prepare(
-    'INSERT INTO courses (title,description,created_by,price,open_registration,show_on_home) VALUES (?,?,?,?,?,?)'
-  ).run(title, description || null, tid || req.user.id, String(price || '').trim().slice(0, 80) || null, open_registration === false ? 0 : 1, show_on_home === false ? 0 : 1);
+    'INSERT INTO courses (title,description,created_by,price,open_registration,show_on_home,sale_enabled,sale_price,sale_discount_price,sale_vip_price) VALUES (?,?,?,?,?,?,?,?,?,?)'
+  ).run(
+    title, description || null, tid || req.user.id, String(price || '').trim().slice(0, 80) || null,
+    open_registration === false ? 0 : 1, show_on_home === false ? 0 : 1,
+    sale_enabled ? 1 : 0, sp, sdp, svp,
+  );
   res.status(201).json({ id: result.lastInsertRowid, title });
 });
 
@@ -316,8 +364,17 @@ router.post('/courses/:id/thumbnail', uploadCourseThumbnail.single('thumbnail'),
 });
 
 router.put('/courses/:id', (req, res) => {
-  const { title, description, active, teacher_id, price, open_registration, show_on_home } = req.body;
+  const { title, description, active, teacher_id, price, open_registration, show_on_home, sale_enabled, sale_price, sale_discount_price, sale_vip_price } = req.body;
   const db = getDb();
+  const cur = db.prepare('SELECT * FROM courses WHERE id=?').get(req.params.id);
+  if (!cur) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
+  const nextSp = optCoursePrice(sale_price, cur.sale_price);
+  const nextSdp = optCoursePrice(sale_discount_price, cur.sale_discount_price);
+  const nextSvp = optCoursePrice(sale_vip_price, cur.sale_vip_price);
+  if (sale_price !== undefined || sale_discount_price !== undefined || sale_vip_price !== undefined) {
+    const priceErr = validateSalePrices(nextSp, nextSdp, nextSvp);
+    if (priceErr) return res.status(400).json({ message: priceErr });
+  }
   const sets = []; const vals = [];
   if (title) { sets.push('title=?'); vals.push(title); }
   if (description !== undefined) { sets.push('description=?'); vals.push(description); }
@@ -325,6 +382,10 @@ router.put('/courses/:id', (req, res) => {
   if (open_registration !== undefined) { sets.push('open_registration=?'); vals.push(open_registration ? 1 : 0); }
   if (show_on_home !== undefined) { sets.push('show_on_home=?'); vals.push(show_on_home ? 1 : 0); }
   if (active !== undefined) { sets.push('active=?'); vals.push(active ? 1 : 0); }
+  if (sale_enabled !== undefined) { sets.push('sale_enabled=?'); vals.push(sale_enabled ? 1 : 0); }
+  if (sale_price !== undefined) { sets.push('sale_price=?'); vals.push(nextSp); }
+  if (sale_discount_price !== undefined) { sets.push('sale_discount_price=?'); vals.push(nextSdp); }
+  if (sale_vip_price !== undefined) { sets.push('sale_vip_price=?'); vals.push(nextSvp); }
   // Chỉ định lại giáo viên phụ trách khóa (created_by). Bỏ trống → admin quản lý.
   let newTeacherId;
   if (teacher_id !== undefined) {

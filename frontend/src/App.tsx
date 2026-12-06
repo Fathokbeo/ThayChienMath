@@ -14,7 +14,7 @@ import NewsList from './pages/public/NewsList';
 import NewsDetail from './pages/public/NewsDetail';
 import NewsEditor from './pages/admin/NewsEditor';
 import Register from './pages/Register';
-import GuestAccount from './pages/GuestAccount';
+import AccountPage from './pages/AccountPage';
 import PrivacyPolicy from './pages/public/PrivacyPolicy';
 import TrialGrading from './pages/public/TrialGrading';
 
@@ -49,13 +49,17 @@ import ParentNotifications from './pages/parent/ParentNotifications';
 
 function ProtectedRoute({ children, role }: { children: React.ReactElement; role?: string | string[] }) {
   const { user, loading } = useAuth();
+  const location = useLocation();
   if (loading) return (
     <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6E6E73', flexDirection: 'column', gap: 12 }}>
       <div style={{ width: 36, height: 36, border: '3px solid #EDEDF0', borderTopColor: '#1F5C68', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
       Đang tải...
     </div>
   );
-  if (!user) return <Navigate to="/login" replace />;
+  if (!user) {
+    const next = location.pathname + location.search;
+    return <Navigate to={next && next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login'} replace />;
+  }
   if (role) {
     const roles = Array.isArray(role) ? role : [role];
     if (!roles.includes(user.role)) return <Navigate to={`/${user.role}`} replace />;
@@ -89,7 +93,8 @@ function AppRoutes() {
       <Route path="/cham-thu/:tab" element={<TrialGrading />} />
       <Route path="/login" element={user ? <AfterLogin role={user.role} /> : <Login />} />
       <Route path="/dang-ky" element={user ? <AfterLogin role={user.role} /> : <Register />} />
-      <Route path="/guest" element={<ProtectedRoute role="guest"><GuestAccount /></ProtectedRoute>} />
+      <Route path="/tai-khoan" element={<ProtectedRoute><AccountPage /></ProtectedRoute>} />
+      <Route path="/guest" element={<Navigate to="/tai-khoan" replace />} />
 
       {/* Admin */}
       <Route path="/admin" element={<ProtectedRoute role="admin"><Layout /></ProtectedRoute>}>

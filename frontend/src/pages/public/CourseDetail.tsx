@@ -5,9 +5,12 @@ import PublicLayout from '../../components/PublicLayout';
 import api, { fileUrl } from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from '../../components/Toast';
-import { BookOpen, Users, GraduationCap, LogIn, Lock, ClipboardCheck } from 'lucide-react';
+import { BookOpen, Users, GraduationCap, LogIn, Lock, ClipboardCheck, ShoppingBag } from 'lucide-react';
 import CourseRegisterModal from '../../components/CourseRegisterModal';
+import CourseBuyModal from '../../components/CourseBuyModal';
 import useIsMobile from '../../lib/useIsMobile';
+import { vnd } from '../../lib/payments';
+import { IS_NATIVE } from '../../lib/native';
 
 export default function CourseDetail() {
   const { id } = useParams<{ id: string }>();
@@ -17,6 +20,7 @@ export default function CourseDetail() {
   const [notEnrolled, setNotEnrolled] = useState(false);
   const [loading, setLoading] = useState(true);
   const [registering, setRegistering] = useState(false);
+  const [buying, setBuying] = useState(false);
   const isMobile = useIsMobile();
 
   useEffect(() => {
@@ -73,16 +77,25 @@ export default function CourseDetail() {
             <div style={{ marginTop: 14, fontSize: '1.05rem' }}>
               Học phí: <strong style={{ fontSize: '1.2rem' }}>{course.price || 'Liên hệ'}</strong>
             </div>
-            {!!course.open_registration && (
-              <button type="button" className="btn btn-lg" onClick={() => setRegistering(true)}
-                style={{ marginTop: 16, background: '#fff', color: '#1F5C68', fontWeight: 700 }}>
-                <ClipboardCheck size={18} /> Đăng ký học & thi thử đầu vào
-              </button>
-            )}
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16, justifyContent: isMobile || !course.thumbnail ? 'center' : 'flex-start' }}>
+              {!IS_NATIVE && !!course.sale && (
+                <button type="button" className="btn btn-lg" onClick={() => setBuying(true)}
+                  style={{ background: '#F6D48F', color: '#4A2B0A', fontWeight: 700, minHeight: 44 }}>
+                  <ShoppingBag size={18} /> Mua khóa học{course.sale_price_effective ? ` · ${vnd(course.sale_price_effective)}` : ''}
+                </button>
+              )}
+              {!!course.open_registration && (
+                <button type="button" className="btn btn-lg" onClick={() => setRegistering(true)}
+                  style={{ background: '#fff', color: '#1F5C68', fontWeight: 700, minHeight: 44 }}>
+                  <ClipboardCheck size={18} /> Đăng ký học & thi thử đầu vào
+                </button>
+              )}
+            </div>
           </div>
         </div>
       </div>
       <CourseRegisterModal course={registering ? course : null} onClose={() => setRegistering(false)} />
+      <CourseBuyModal course={buying ? course : null} onClose={() => setBuying(false)} />
 
       <section style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 16px 2.5rem' }}>
         {notEnrolled && (

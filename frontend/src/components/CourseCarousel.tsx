@@ -1,12 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { BookOpen, Users, ClipboardCheck, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { BookOpen, Users, ClipboardCheck, ChevronLeft, ChevronRight, Sparkles, ShoppingBag } from 'lucide-react';
 import { fileUrl } from '../lib/api';
 import { gradeLabel } from '../lib/publicSite';
+import { vnd } from '../lib/payments';
+import { IS_NATIVE } from '../lib/native';
+import CourseBuyModal from './CourseBuyModal';
 
 export type PublicCourse = {
   id: number; title: string; description?: string | null; thumbnail?: string | null; price?: string | null;
   open_registration?: number; student_count?: number; match?: number; fit_grades?: string[];
+  sale?: boolean; sale_price_effective?: number | null;
 };
 
 // Khóa học dạng băng chuyền: kéo/vuốt ngang hoặc bấm mũi tên trái/phải, mỗi lần trượt 1 thẻ.
@@ -14,6 +18,7 @@ export type PublicCourse = {
 export default function CourseCarousel({ courses, onRegister, personalized }: { courses: PublicCourse[]; onRegister: (c: PublicCourse) => void; personalized?: boolean }) {
   const track = useRef<HTMLDivElement>(null);
   const [edge, setEdge] = useState({ start: true, end: false });
+  const [buying, setBuying] = useState<PublicCourse | null>(null);
 
   const update = () => {
     const el = track.current; if (!el) return;
@@ -62,18 +67,26 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
                   <Users size={14} /> {c.student_count} học sinh đang học
                 </div>
               )}
-              <div style={{ display: 'grid', gridTemplateColumns: c.open_registration ? '1fr 1fr' : '1fr', gap: 8, marginTop: 12 }}>
-                <Link to={`/courses/${c.id}`} className="btn btn-outline btn-sm" style={{ justifyContent: 'center' }}>Chi tiết</Link>
-                {!!c.open_registration && (
-                  <button type="button" className="btn btn-primary btn-sm" style={{ justifyContent: 'center' }} onClick={() => onRegister(c)}>
-                    <ClipboardCheck size={14} /> Đăng ký
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
+                {!IS_NATIVE && !!c.sale && (
+                  <button type="button" className="btn btn-primary btn-sm" style={{ width: '100%', justifyContent: 'center', minHeight: 40 }} onClick={() => setBuying(c)}>
+                    <ShoppingBag size={14} /> Mua khóa học{c.sale_price_effective ? ` · ${vnd(c.sale_price_effective)}` : ''}
                   </button>
                 )}
+                <div style={{ display: 'grid', gridTemplateColumns: c.open_registration ? '1fr 1fr' : '1fr', gap: 8 }}>
+                  <Link to={`/courses/${c.id}`} className="btn btn-outline btn-sm" style={{ justifyContent: 'center' }}>Chi tiết</Link>
+                  {!!c.open_registration && (
+                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: 'center', border: '1px solid #DCDCE1' }} onClick={() => onRegister(c)}>
+                      <ClipboardCheck size={14} /> Đăng ký
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           </div>
         ))}
       </div>
+      <CourseBuyModal course={buying} onClose={() => setBuying(null)} />
     </div>
   );
 }

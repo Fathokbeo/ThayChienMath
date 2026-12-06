@@ -59,7 +59,13 @@ export default function PaymentModal({ request, onClose, onPaid }: { request: Or
           <CheckCircle2 size={56} color="#3A7D5C" />
           <div className="pay-done-title">Đã nhận {vnd(order.amount)}</div>
           <div className="pay-done-sub">{order.title}</div>
-          <div className="pay-done-sub">{order.kind === 'vip' ? 'Tài khoản của bạn đã lên VIP.' : 'Bạn đã tải được file này — bấm nút tải ở trang đề.'}</div>
+          <div className="pay-done-sub">
+            {order.kind === 'vip'
+              ? 'Tài khoản của bạn đã lên VIP.'
+              : order.kind === 'course'
+                ? 'Bạn đã được xếp vào lớp học.'
+                : 'Bạn đã tải được file này — bấm nút tải ở trang đề.'}
+          </div>
         </div>
       ) : (
         <div className="pay-box">
