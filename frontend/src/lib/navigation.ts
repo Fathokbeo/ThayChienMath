@@ -8,12 +8,13 @@ import {
 // match: các đường dẫn khác cũng làm mục này sáng lên (mục gộp nhiều trang, chuyển qua lại bằng tab con)
 export type NavItem = { to: string; icon: LucideIcon; label: string; short: string; match?: string[] };
 
-// Quản trị gộp còn 5 mục: lớp học xem trong từng khóa học; đề, tin tức, quảng cáo, thông tin trang gộp vào "Trang web"
+// Quản trị gộp còn 5 mục: lớp học xem trong từng khóa học; đề, tin tức, quảng cáo, thông tin trang gộp vào "Trang web";
+// đăng ký học + thanh toán & VIP gộp vào "Đăng ký & Thanh toán"
 const ADMIN: NavItem[] = [
   { to: '/admin', icon: LayoutDashboard, label: 'Tổng quan', short: 'Tổng quan' },
-  { to: '/admin/registrations', icon: ClipboardCheck, label: 'Đăng ký học', short: 'Đăng ký' },
+  { to: '/admin/registrations', icon: ClipboardCheck, label: 'Đăng ký & Thanh toán', short: 'Đăng ký', match: ['/admin/registrations', '/admin/payments'] },
   { to: '/admin/courses', icon: BookOpen, label: 'Khóa học', short: 'Khóa học' },
-  { to: '/admin/exams', icon: LayoutTemplate, label: 'Trang web', short: 'Trang web', match: ['/admin/exams', '/admin/content', '/admin/news', '/admin/ads', '/admin/info', '/admin/payments'] },
+  { to: '/admin/exams', icon: LayoutTemplate, label: 'Trang web', short: 'Trang web', match: ['/admin/exams', '/admin/content', '/admin/news', '/admin/ads', '/admin/info'] },
   { to: '/admin/users', icon: Users, label: 'Tài khoản', short: 'Tài khoản' },
 ];
 
@@ -25,6 +26,9 @@ export const ADMIN_GROUPS: NavTab[][] = [
     { to: '/admin/content', icon: Newspaper, label: 'Tin tức', match: ['/admin/content', '/admin/news'] },
     { to: '/admin/ads', icon: Image, label: 'Ảnh quảng cáo', short: 'Quảng cáo' },
     { to: '/admin/info', icon: LayoutTemplate, label: 'Thông tin trang', short: 'Thông tin' },
+  ],
+  [
+    { to: '/admin/registrations', icon: ClipboardCheck, label: 'Đăng ký học', short: 'Đăng ký' },
     { to: '/admin/payments', icon: CreditCard, label: 'Thanh toán & VIP', short: 'Thanh toán' },
   ],
 ];

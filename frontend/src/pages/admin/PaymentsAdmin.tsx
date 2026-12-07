@@ -49,7 +49,7 @@ function testQr(bin: string, account: string) {
   return s + crc16(s);
 }
 
-// Trang Thanh toán & VIP (mục Trang web): tài khoản nhận tiền, gói VIP, tự xác nhận qua webhook, danh sách đơn
+// Trang Thanh toán & VIP (mục Đăng ký & Thanh toán): tài khoản nhận tiền, gói VIP, tự xác nhận qua webhook, danh sách đơn
 export default function PaymentsAdmin() {
   const [cfg, setCfg] = useState<Config | null>(null);
   const [orders, setOrders] = useState<Order[]>([]);
