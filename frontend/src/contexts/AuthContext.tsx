@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect } from 'react';
+import { createContext, useContext, useState, useEffect, startTransition } from 'react';
 import type { ReactNode } from 'react';
 import api, { IS_REMOTE_API, setFileTicket } from '../lib/api';
 
@@ -83,9 +83,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     api.post('/auth/logout').catch(() => {}); // xóa cookie phiên ở máy chủ
     localStorage.removeItem('token');
     localStorage.removeItem('user');
-    setFileTicket(null);
-    setToken(null);
-    setUser(null);
+    // Cùng "transition" với navigate() của react-router 7: đăng xuất rồi navigate('/') trong cùng một lần bấm
+    // sẽ render một lượt, trang cần đăng nhập không kịp tự chuyển sang /login?next=<trang đó>
+    startTransition(() => {
+      setFileTicket(null);
+      setToken(null);
+      setUser(null);
+    });
   };
 
   return (

@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type ReactNode } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../contexts/AuthContext';
 import { syncGuestInterest } from '../lib/interest';
 import api from '../lib/api';
@@ -49,6 +49,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
   const brand = useBrandName();
   const { user, logout } = useAuth();
   const { pathname } = useLocation();
+  const navigate = useNavigate();
   const [scrolled, setScrolled] = useState(false);
   const [settings, setSettings] = useState<any>({});
   const [homeOpen, setHomeOpen] = useState(false);
@@ -102,7 +103,12 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
 
   useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
-  const handleLogout = () => { logout(); setAccountOpen(false); };
+  // Đăng xuất ở trang cần đăng nhập (Quản lý tài khoản) → về trang chủ, không để trang đó tự chuyển sang
+  // /login?next=/tai-khoan (lần đăng nhập sau sẽ bị đưa lại vào trang tài khoản thay vì trang chủ)
+  const handleLogout = () => {
+    logout(); setAccountOpen(false);
+    if (pathname.startsWith('/tai-khoan')) navigate('/', { replace: true });
+  };
   const dashLink = user ? `/${user.role}` : '/login';
   const [avBg, avFg] = roleColors(user?.role);
   const avatar = (size: number) => (
