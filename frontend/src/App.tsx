@@ -35,7 +35,7 @@ import ClassDetail from './pages/teacher/ClassDetail';
 import HomeworkDetail from './pages/teacher/HomeworkDetail';
 import StudentManagement from './pages/teacher/StudentManagement';
 import { NavTracker } from './lib/backNav';
-import { safeNext } from './lib/navigation';
+import { safeNext, homeAfterLogin } from './lib/navigation';
 import TeacherHomework from './pages/teacher/TeacherHomework';
 
 import StudentDashboard from './pages/student/StudentDashboard';
@@ -70,7 +70,7 @@ function ProtectedRoute({ children, role }: { children: React.ReactElement; role
 // Đã đăng nhập mà còn ở trang đăng nhập/đăng ký → về đúng trang ?next= (vd /cham-thu) nếu có, không thì trang theo vai trò
 function AfterLogin({ role }: { role: string }) {
   const next = safeNext(new URLSearchParams(useLocation().search).get('next'));
-  return <Navigate to={next || `/${role}`} replace />;
+  return <Navigate to={next || homeAfterLogin(role)} replace />;
 }
 
 function AppRoutes() {

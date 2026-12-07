@@ -8,7 +8,7 @@ import { toast } from '../components/Toast';
 import api, { fileUrl } from '../lib/api';
 import { useBrandName } from '../lib/brand';
 import GoogleSignInButton from '../components/GoogleSignInButton';
-import { safeNext } from '../lib/navigation';
+import { safeNext, homeAfterLogin } from '../lib/navigation';
 
 // Bản demo: server trả danh sách tài khoản thử (database thật trả null → không hiện gì)
 type DemoAccounts = {
@@ -55,7 +55,7 @@ export default function Login() {
   const { login, loginWithGoogle } = useAuth();
   const navigate = useNavigate();
   const next = safeNext(params.get('next'));
-  const goAfterLogin = (role: string) => navigate(next || `/${role}`);
+  const goAfterLogin = (role: string) => navigate(next || homeAfterLogin(role));
 
   useEffect(() => {
     api.get('/public/demo-accounts').then((r) => setDemo(r.data)).catch(() => { /* không có thì thôi */ });

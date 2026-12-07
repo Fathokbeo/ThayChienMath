@@ -6,7 +6,7 @@ import { useAuth } from '../contexts/AuthContext';
 import { toast } from '../components/Toast';
 import GoogleSignInButton from '../components/GoogleSignInButton';
 import { useBrandName } from '../lib/brand';
-import { safeNext } from '../lib/navigation';
+import { safeNext, homeAfterLogin } from '../lib/navigation';
 
 // Khách tự tạo tài khoản: bằng Google (1 chạm) hoặc họ tên + email + mật khẩu. Bố cục giống trang đăng nhập.
 export default function Register() {
@@ -24,7 +24,7 @@ export default function Register() {
     setForm((f) => ({ ...f, [k]: e.target.value }));
     if (errors[k]) setErrors((x) => ({ ...x, [k]: '' }));
   };
-  const done = (role: string) => { toast.success('Đã tạo tài khoản'); navigate(next || `/${role}`); };
+  const done = (role: string) => { toast.success('Đã tạo tài khoản'); navigate(next || homeAfterLogin(role)); };
 
   const submit = async (e: FormEvent) => {
     e.preventDefault();

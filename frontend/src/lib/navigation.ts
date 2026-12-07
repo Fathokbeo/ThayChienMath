@@ -99,3 +99,5 @@ export function roleColors(role?: string): [string, string] {
 
 // ?next=/de-thi/5 → đăng nhập xong quay lại đúng trang đó (chỉ nhận đường dẫn trong web, không nhận link ngoài)
 export const safeNext = (v: string | null) => (v && v.startsWith('/') && !v.startsWith('//') ? v : null);
+// Trang mở ra ngay sau khi đăng nhập/đăng ký: khách về trang chủ, các vai trò khác về trang của vai trò
+export const homeAfterLogin = (role: string) => (role === 'guest' ? '/' : `/${role}`);
