@@ -119,6 +119,16 @@ const stamp = Date.now();
   ok('đổi sang trực tiếp → thôi bán', r.data.course_type === 'offline' && !r.data.sale);
   ok('PUT loại sai → 400', (await req('PUT', `/admin/courses/${onId}`, { token: admin, json: { course_type: 'zzz' } })).status === 400);
 
+  // Xóa khóa online → người tự mua không bị xóa tài khoản, trở lại tài khoản khách
+  await req('PUT', `/admin/courses/${onId}`, { token: admin, json: { course_type: 'online' } });
+  r = await req('DELETE', `/admin/courses/${onId}`, { token: admin });
+  ok('xóa khóa online', r.status === 200);
+  r = await req('GET', '/auth/account', { token: K.token });
+  ok('người mua vẫn còn tài khoản, thành khách', r.status === 200 && r.data.user?.role === 'guest', JSON.stringify(r.data.user || r.data).slice(0, 120));
+  ok('vẫn còn lịch sử thanh toán', r.data.orders?.some((o) => o.code === code && o.status === 'paid'));
+  r = await req('POST', '/auth/login', { json: { username: `onl${stamp}@test.vn`, password: 'matkhau123' } });
+  ok('vẫn đăng nhập được', r.status === 200 && r.data.user?.role === 'guest');
+
   // dọn
   await req('PUT', '/admin/site/payments/config', { token: admin, json: { payments_enabled: !!prevCfg.enabled, bank_bin: prevCfg.bank_bin, bank_name: prevCfg.bank_name, bank_account: prevCfg.bank_account, bank_account_name: prevCfg.bank_account_name, vip_plans: prevCfg.vip_plans } });
   for (const id of [offId, onId, emptyId]) await req('DELETE', `/admin/courses/${id}`, { token: admin });

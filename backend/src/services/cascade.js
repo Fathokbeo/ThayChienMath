@@ -80,7 +80,14 @@ function hardDeleteClass(db, classId, { purgeStudents = true } = {}) {
     for (const sid of studentIds) {
       // Còn học lớp khác → giữ lại; chỉ thuộc lớp vừa xóa → xóa hẳn
       const stillEnrolled = db.prepare('SELECT 1 FROM class_students WHERE student_id=? LIMIT 1').get(sid);
-      if (!stillEnrolled) hardDeleteStudent(db, sid);
+      if (stillEnrolled) continue;
+      // Người tự mua khóa online (từ tài khoản khách) là tài khoản của chính họ: không xóa, trả về tài khoản khách
+      // (giữ đăng nhập, lịch sử thanh toán, file đã mua, VIP)
+      if (db.prepare("SELECT 1 FROM users WHERE id=? AND role='student' AND no_parent_account=1").get(sid)) {
+        db.prepare("UPDATE users SET role='guest' WHERE id=?").run(sid);
+        continue;
+      }
+      hardDeleteStudent(db, sid);
     }
   }
 }
