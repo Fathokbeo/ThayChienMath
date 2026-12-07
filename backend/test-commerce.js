@@ -61,7 +61,7 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   ok('VIP mua file đúng giá VIP', r.status === 201 && r.data.amount === 15000, JSON.stringify(r.data).slice(0, 160));
 
   // ── C. Bán khóa học ──
-  r = await req('POST', '/admin/courses', { token: admin, json: { title: `Khóa bán thử ${stamp}`, description: 'Luyện thi', price: '1.000.000đ' } });
+  r = await req('POST', '/admin/courses', { token: admin, json: { title: `Khóa bán thử ${stamp}`, description: 'Luyện thi', price: '1.000.000đ', course_type: 'online' } });
   const courseId = r.data.id;
   ok('tạo khóa học', !!courseId);
   ok('giá KM ≥ giá gốc → 400', (await req('PUT', `/admin/courses/${courseId}`, { token: admin, json: { sale_enabled: true, sale_price: 1000000, sale_discount_price: 1200000 } })).status === 400);
@@ -83,18 +83,14 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   r = await req('GET', '/public/courses');
   ok('danh sách khóa có sale + giá', r.data.some((c) => c.id === courseId && c.sale === true && c.sale_price_effective === 800000));
 
-  const form = { kind: 'course', course_id: courseId, class_id: c1, student_name: 'Nguyễn Văn Bé', parent_name: 'Nguyễn Văn Bố', parent_phone: '0912 345 678', email: `phuhuynh${stamp}@test.vn`, school: 'THCS Test', grade: '9A1' };
-  ok('thiếu SĐT phụ huynh → 400', (await req('POST', '/payments/orders', { token: B.token, json: { ...form, parent_phone: '' } })).status === 400);
-  ok('SĐT sai → 400', (await req('POST', '/payments/orders', { token: B.token, json: { ...form, parent_phone: '12345' } })).status === 400);
-  ok('thiếu họ tên phụ huynh → 400', (await req('POST', '/payments/orders', { token: B.token, json: { ...form, parent_name: '' } })).status === 400);
-  ok('lớp không mở bán → 400/409', [400, 409].includes((await req('POST', '/payments/orders', { token: B.token, json: { ...form, class_id: c2 } })).status));
-  ok('admin không mua khóa → 403', (await req('POST', '/payments/orders', { token: admin, json: form })).status === 403);
-  r = await req('POST', '/payments/orders', { token: B.token, json: form });
+  const buyBody = { kind: 'course', course_id: courseId };
+  ok('admin không mua khóa → 403', (await req('POST', '/payments/orders', { token: admin, json: buyBody })).status === 403);
+  r = await req('POST', '/payments/orders', { token: B.token, json: buyBody });
   ok('tạo đơn mua khóa', r.status === 201 && r.data.amount === 800000 && r.data.kind === 'course' && r.data.class_id === c1 && !!r.data.qr, JSON.stringify(r.data).slice(0, 200));
   const code = r.data.code;
-  r = await req('POST', '/payments/orders', { token: B.token, json: form });
+  r = await req('POST', '/payments/orders', { token: B.token, json: buyBody });
   ok('bấm lại → dùng lại đơn cũ', r.data.code === code);
-  r = await req('POST', '/payments/orders', { token: A.token, json: { ...form, email: `a${stamp}@test.vn` } });
+  r = await req('POST', '/payments/orders', { token: A.token, json: buyBody });
   ok('VIP mua khóa giá 700.000', r.status === 201 && r.data.amount === 700000);
 
   const orders = (await req('GET', '/admin/site/payments', { token: admin })).data.orders;
@@ -104,7 +100,7 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   ok('admin xác nhận đã trả', r.status === 200);
 
   r = await req('GET', '/auth/account', { token: B.token });
-  ok('B thành học sinh, tên = tên học sinh', r.data.user?.role === 'student' && r.data.user.full_name === 'Nguyễn Văn Bé', JSON.stringify(r.data.user));
+  ok('B thành học sinh, giữ họ tên', r.data.user?.role === 'student' && r.data.user.full_name === 'Khach b', JSON.stringify(r.data.user));
   ok('B có lớp đã mua', r.data.courses?.some((x) => x.class_id === c1 && x.course_id === courseId));
   ok('lịch sử thanh toán có đơn khóa', r.data.orders?.some((o) => o.code === code && o.status === 'paid'));
   r = await req('GET', '/admin/site/registrations', { token: admin });
@@ -112,9 +108,6 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   ok('đơn đăng ký học ghi "enrolled"', regs.some((g) => g.order_code === code && g.status === 'enrolled' && g.class_id === c1));
   r = await req('POST', '/auth/login', { json: { username: `comb${stamp}@test.vn`, password: 'matkhau123' } });
   ok('B đăng nhập lại được bằng email', r.status === 200 && r.data.user?.role === 'student', JSON.stringify(r.data).slice(0, 120));
-  r = await req('GET', `/public/courses/${courseId}/sale`);
-  ok('lớp đã đủ chỗ', r.data.classes[0].remaining === 0 && r.data.classes[0].full === true);
-  ok('khách khác mua lớp đầy → 409', (await req('POST', '/payments/orders', { token: C.token, json: { ...form, email: `c${stamp}@test.vn` } })).status === 409);
 
   // ── D. Quản lý tài khoản ──
   r = await req('GET', '/auth/account', { token: C.token });

@@ -56,6 +56,17 @@ export default function CourseDetail() {
   if (!course) return null;
 
   const classes: any[] = course.classes || [];
+  const isOnline = course.course_type === 'online';
+  const isBlockedRole = !!user && user.role !== 'guest' && user.role !== 'student';
+
+  const handleBuyClick = () => {
+    if (isBlockedRole) return;
+    if (!user) {
+      navigate(`/login?next=/courses/${course.id}`);
+      return;
+    }
+    setBuying(true);
+  };
 
   return (
     <PublicLayout>
@@ -72,23 +83,49 @@ export default function CourseDetail() {
             <BookOpen size={40} />
           )}
           <div style={{ minWidth: 0 }}>
+            <div style={{ marginBottom: 8 }}>
+              <span style={{
+                display: 'inline-flex', alignItems: 'center', padding: '3px 10px', borderRadius: 99,
+                fontSize: '0.76rem', fontWeight: 700,
+                background: isOnline ? 'rgba(156, 199, 210, 0.24)' : 'rgba(246, 212, 143, 0.22)',
+                color: isOnline ? '#C8ECF5' : '#FBE2AA',
+                border: isOnline ? '1px solid rgba(156, 199, 210, 0.45)' : '1px solid rgba(246, 212, 143, 0.45)',
+              }}>
+                {isOnline ? 'Khóa học online' : 'Khóa học trực tiếp'}
+              </span>
+            </div>
             <h1 style={{ margin: 0, fontSize: 'clamp(1.6rem, 4vw, 2rem)', fontWeight: 800 }}>{course.title}</h1>
             {course.description && <p style={{ margin: '8px 0 0', color: 'rgba(255,255,255,0.85)' }}>{course.description}</p>}
             <div style={{ marginTop: 14, fontSize: '1.05rem' }}>
               Học phí: <strong style={{ fontSize: '1.2rem' }}>{course.price || 'Liên hệ'}</strong>
             </div>
-            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 16, justifyContent: isMobile || !course.thumbnail ? 'center' : 'flex-start' }}>
-              {!IS_NATIVE && !!course.sale && (
-                <button type="button" className="btn btn-lg" onClick={() => setBuying(true)}
-                  style={{ background: '#F6D48F', color: '#4A2B0A', fontWeight: 700, minHeight: 44 }}>
-                  <ShoppingBag size={18} /> Mua khóa học{course.sale_price_effective ? ` · ${vnd(course.sale_price_effective)}` : ''}
-                </button>
-              )}
-              {!!course.open_registration && (
-                <button type="button" className="btn btn-lg" onClick={() => setRegistering(true)}
-                  style={{ background: '#fff', color: '#1F5C68', fontWeight: 700, minHeight: 44 }}>
-                  <ClipboardCheck size={18} /> Đăng ký học & thi thử đầu vào
-                </button>
+            <div style={{ display: 'flex', flexDirection: 'column', alignItems: isMobile || !course.thumbnail ? 'center' : 'flex-start', gap: 8, marginTop: 16 }}>
+              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: isMobile || !course.thumbnail ? 'center' : 'flex-start' }}>
+                {isOnline && !IS_NATIVE && !!course.sale && (
+                  <button
+                    type="button"
+                    className="btn btn-lg"
+                    disabled={isBlockedRole}
+                    onClick={handleBuyClick}
+                    style={{
+                      background: '#F6D48F', color: '#4A2B0A', fontWeight: 700, minHeight: 44,
+                      ...(isBlockedRole ? { opacity: 0.55, cursor: 'not-allowed' } : {}),
+                    }}
+                  >
+                    <ShoppingBag size={18} /> Mua khóa học{course.sale_price_effective ? ` · ${vnd(course.sale_price_effective)}` : ''}
+                  </button>
+                )}
+                {!isOnline && !!course.open_registration && (
+                  <button type="button" className="btn btn-lg" onClick={() => setRegistering(true)}
+                    style={{ background: '#fff', color: '#1F5C68', fontWeight: 700, minHeight: 44 }}>
+                    <ClipboardCheck size={18} /> Đăng ký học & thi thử đầu vào
+                  </button>
+                )}
+              </div>
+              {isOnline && !IS_NATIVE && !!course.sale && isBlockedRole && (
+                <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.82)' }}>
+                  Dùng tài khoản học sinh hoặc khách để mua
+                </div>
               )}
             </div>
           </div>
@@ -100,7 +137,9 @@ export default function CourseDetail() {
       <section style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 16px 2.5rem' }}>
         {notEnrolled && (
           <div style={{ background: '#FBEEE6', border: '1px solid #F5D7C3', borderRadius: 12, padding: '1rem 1.25rem', marginBottom: '1.5rem', color: '#B8673E', fontSize: '0.9rem' }}>
-            Bạn chưa có trong lớp học nào của khóa này. Vui lòng liên hệ trung tâm để được đăng ký.
+            {isOnline && course.sale
+              ? 'Bạn chưa sở hữu khóa học này. Bấm "Mua khóa học" ở trên để vào học ngay.'
+              : 'Bạn chưa có trong lớp học nào của khóa này. Vui lòng liên hệ trung tâm để được đăng ký.'}
           </div>
         )}
         {!user && (

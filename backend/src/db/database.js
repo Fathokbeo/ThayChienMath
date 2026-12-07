@@ -334,6 +334,8 @@ function initSchema() {
   // Email của tài khoản Google đã liên kết (để hiện "Đã liên kết với ...") — có thể khác email đăng ký
   if (!userCols2.some(c => c.name === 'google_email')) db.exec('ALTER TABLE users ADD COLUMN google_email TEXT');
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL');
+  // Học sinh tự mua khóa online (từ tài khoản khách) không cần tài khoản phụ huynh → bước tạo bù khi khởi động bỏ qua
+  if (!userCols2.some(c => c.name === 'no_parent_account')) db.exec('ALTER TABLE users ADD COLUMN no_parent_account INTEGER DEFAULT 0');
 
   // Ảnh quảng cáo: hiện ở đâu — 'home' (khung đầu trang chủ) hoặc 'login' (ảnh trung tâm, cột trái trang đăng nhập)
   if (!db.prepare('PRAGMA table_info(advertisements)').all().some(c => c.name === 'placement')) {
@@ -803,6 +805,11 @@ function initSchema() {
   if (!courseCols2.some(c => c.name === 'sale_price')) db.exec('ALTER TABLE courses ADD COLUMN sale_price INTEGER');
   if (!courseCols2.some(c => c.name === 'sale_discount_price')) db.exec('ALTER TABLE courses ADD COLUMN sale_discount_price INTEGER');
   if (!courseCols2.some(c => c.name === 'sale_vip_price')) db.exec('ALTER TABLE courses ADD COLUMN sale_vip_price INTEGER');
+  // Loại khóa học: 'offline' (trực tiếp, đăng ký qua trung tâm) | 'online' (mua QR học ngay)
+  if (!courseCols2.some(c => c.name === 'course_type')) {
+    db.exec("ALTER TABLE courses ADD COLUMN course_type TEXT NOT NULL DEFAULT 'offline'");
+    db.exec("UPDATE courses SET course_type='online' WHERE sale_enabled=1");
+  }
 
   const classCols2 = db.prepare('PRAGMA table_info(classes)').all();
   if (!classCols2.some(c => c.name === 'open_enroll')) db.exec('ALTER TABLE classes ADD COLUMN open_enroll INTEGER DEFAULT 1');

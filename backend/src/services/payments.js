@@ -95,7 +95,7 @@ function userRow(db, user) {
 
 function courseSaleInfo(course, viewerIsVip = false) {
   const salePrice = toPrice(course?.sale_price);
-  const sale = !!(course && course.active && course.sale_enabled && salePrice);
+  const sale = !!(course && course.active && course.course_type === 'online' && course.sale_enabled && salePrice);
   const rawDiscount = toPrice(course?.sale_discount_price);
   const discountPrice = salePrice && rawDiscount && rawDiscount < salePrice ? rawDiscount : null;
   const rawVip = toPrice(course?.sale_vip_price);
@@ -177,36 +177,20 @@ function createOrder(db, user, body) {
     if (!u || !['guest', 'student'].includes(u.role)) {
       throw new PaymentError(403, 'Hãy dùng tài khoản học sinh hoặc tài khoản khách để mua khóa học');
     }
-    const student_name = String(body.student_name ?? '').replace(/\s+/g, ' ').trim();
-    const parent_name = String(body.parent_name ?? '').replace(/\s+/g, ' ').trim();
-    const cleanPhone = String(body.parent_phone ?? '').replace(/[\s.\-()]/g, '').trim();
-    const email = String(body.email ?? '').trim().toLowerCase();
-    const school = String(body.school ?? '').replace(/\s+/g, ' ').trim().slice(0, 120);
-    const grade = String(body.grade ?? '').replace(/\s+/g, ' ').trim().slice(0, 60);
-    const note = String(body.note ?? '').trim().slice(0, 500);
-    if (!student_name || student_name.length > 80) throw new PaymentError(400, 'Vui lòng nhập họ tên học sinh');
-    if (!parent_name || parent_name.length > 80) throw new PaymentError(400, 'Vui lòng nhập họ tên phụ huynh');
-    if (!/^0\d{8,10}$/.test(cleanPhone)) throw new PaymentError(400, 'Số điện thoại phụ huynh không hợp lệ');
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(email) || email.length > 120) throw new PaymentError(400, 'Email không hợp lệ');
-
     const course = db.prepare('SELECT * FROM courses WHERE id=? AND active=1').get(body.course_id);
     const saleInfo = courseSaleInfo(course, isVip(u));
     if (!course || !saleInfo.sale || !saleInfo.price) throw new PaymentError(400, 'Khóa học này hiện không mở bán trực tuyến');
-    const cls = db.prepare('SELECT * FROM classes WHERE id=? AND course_id=? AND active=1').get(body.class_id, course.id);
-    if (!cls || !cls.open_enroll) throw new PaymentError(400, 'Lớp học này hiện không mở đăng ký trực tuyến');
+    // Tự chọn lớp đang hoạt động đầu tiên của khóa (không yêu cầu chọn lớp, bỏ qua open_enroll/capacity)
+    const cls = db.prepare('SELECT * FROM classes WHERE course_id=? AND active=1 ORDER BY id ASC LIMIT 1').get(course.id);
+    if (!cls) throw new PaymentError(400, 'Khóa học chưa có lớp học, vui lòng liên hệ trung tâm');
     if (db.prepare('SELECT 1 FROM class_students WHERE class_id=? AND student_id=?').get(cls.id, u.id)) {
-      throw new PaymentError(400, 'Bạn đã ở trong lớp này');
+      throw new PaymentError(400, 'Bạn đã có khóa học này');
     }
-    if (cls.capacity != null) {
-      const count = db.prepare('SELECT COUNT(*) n FROM class_students WHERE class_id=?').get(cls.id).n;
-      if (count >= cls.capacity) throw new PaymentError(409, 'Lớp này đã đủ chỗ');
-    }
-    const meta = JSON.stringify({ student_name, parent_name, parent_phone: cleanPhone, email, school, grade, note });
     item = {
       kind: 'course', plan_id: null, exam_id: null, file_kind: null,
-      course_id: course.id, class_id: cls.id, meta,
+      course_id: course.id, class_id: cls.id, meta: '{}',
       amount: saleInfo.price,
-      title: `Khóa học: ${course.title} · ${cls.title}`.slice(0, 200),
+      title: `Khóa học online: ${course.title}`.slice(0, 200),
     };
   } else throw new PaymentError(400, 'Loại đơn không hợp lệ');
 
@@ -266,8 +250,9 @@ function markPaid(db, orderId, { amount, via, txn }) {
       const u = db.prepare('SELECT * FROM users WHERE id=?').get(o.user_id);
       if (u) {
         if (u.role === 'guest') {
-          db.prepare("UPDATE users SET role='student', full_name=?, parent_phone=?, email=COALESCE(NULLIF(email,''), ?) WHERE id=?")
-            .run(meta.student_name || u.full_name, meta.parent_phone || u.parent_phone || null, meta.email || null, u.id);
+          // Khóa online (đơn không kèm SĐT phụ huynh): đánh dấu không cần tài khoản phụ huynh
+          db.prepare("UPDATE users SET role='student', full_name=?, parent_phone=?, email=COALESCE(NULLIF(email,''), ?), no_parent_account=? WHERE id=?")
+            .run(meta.student_name || u.full_name, meta.parent_phone || u.parent_phone || null, meta.email || null, meta.parent_phone ? 0 : 1, u.id);
         } else if (u.role === 'student' && meta.parent_phone) {
           db.prepare("UPDATE users SET parent_phone=COALESCE(NULLIF(parent_phone,''), ?) WHERE id=?")
             .run(meta.parent_phone, u.id);
@@ -283,6 +268,7 @@ function markPaid(db, orderId, { amount, via, txn }) {
       const noteParts = [];
       if (meta.parent_name) noteParts.push(`Họ tên phụ huynh: ${meta.parent_name}`);
       if (meta.email) noteParts.push(`email: ${meta.email}`);
+      if (!meta.parent_name && !meta.parent_phone) noteParts.push('Khóa online');
       noteParts.push(`đã thanh toán ${Number(paidAmt).toLocaleString('vi-VN')}đ mã ${o.code}`);
       if (meta.note) noteParts.push(meta.note);
       if (!cls) noteParts.push('Lớp đã bị xóa — cần xếp tay');
@@ -301,8 +287,10 @@ function markPaid(db, orderId, { amount, via, txn }) {
         cls ? cls.id : (o.class_id || null),
         cls ? cls.title : null,
       );
-      // Lỗi tạo tài khoản phụ huynh không được làm hỏng việc ghi nhận tiền (khởi động lại server sẽ tạo bù)
-      try { ensureParentAccount(db, o.user_id, { createdBy: null }); } catch (e) { console.error('[payments] ensureParentAccount:', e.message); }
+      // Chỉ tạo tài khoản phụ huynh với đơn cũ có SĐT phụ huynh; khóa online không tạo tài khoản phụ huynh
+      if (meta.parent_phone) {
+        try { ensureParentAccount(db, o.user_id, { createdBy: null }); } catch (e) { console.error('[payments] ensureParentAccount:', e.message); }
+      }
     }
     return true;
   })();

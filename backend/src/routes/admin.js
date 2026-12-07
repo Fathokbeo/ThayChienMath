@@ -335,8 +335,10 @@ function validateSalePrices(salePrice, discountPrice, vipPrice) {
 }
 
 router.post('/courses', (req, res) => {
-  const { title, description, teacher_id, price, open_registration, show_on_home, sale_enabled, sale_price, sale_discount_price, sale_vip_price } = req.body;
+  const { title, description, teacher_id, price, open_registration, show_on_home, course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price } = req.body;
   if (!title) return res.status(400).json({ message: 'Cần tiêu đề khóa học' });
+  const ctype = course_type === undefined ? 'offline' : course_type;
+  if (!['offline', 'online'].includes(ctype)) return res.status(400).json({ message: 'Loại khóa học không hợp lệ' });
   const db = getDb();
   // created_by = giáo viên được chỉ định (để khóa hiện trong "Khóa học của tôi" của GV đó), hoặc admin nếu bỏ trống.
   const tid = resolveTeacherId(db, teacher_id);
@@ -347,10 +349,10 @@ router.post('/courses', (req, res) => {
   const priceErr = validateSalePrices(sp, sdp, svp);
   if (priceErr) return res.status(400).json({ message: priceErr });
   const result = db.prepare(
-    'INSERT INTO courses (title,description,created_by,price,open_registration,show_on_home,sale_enabled,sale_price,sale_discount_price,sale_vip_price) VALUES (?,?,?,?,?,?,?,?,?,?)'
+    'INSERT INTO courses (title,description,created_by,price,open_registration,show_on_home,course_type,sale_enabled,sale_price,sale_discount_price,sale_vip_price) VALUES (?,?,?,?,?,?,?,?,?,?,?)'
   ).run(
     title, description || null, tid || req.user.id, String(price || '').trim().slice(0, 80) || null,
-    open_registration === false ? 0 : 1, show_on_home === false ? 0 : 1,
+    open_registration === false ? 0 : 1, show_on_home === false ? 0 : 1, ctype,
     sale_enabled ? 1 : 0, sp, sdp, svp,
   );
   res.status(201).json({ id: result.lastInsertRowid, title });
@@ -364,10 +366,13 @@ router.post('/courses/:id/thumbnail', uploadCourseThumbnail.single('thumbnail'),
 });
 
 router.put('/courses/:id', (req, res) => {
-  const { title, description, active, teacher_id, price, open_registration, show_on_home, sale_enabled, sale_price, sale_discount_price, sale_vip_price } = req.body;
+  const { title, description, active, teacher_id, price, open_registration, show_on_home, course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price } = req.body;
   const db = getDb();
   const cur = db.prepare('SELECT * FROM courses WHERE id=?').get(req.params.id);
   if (!cur) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
+  if (course_type !== undefined && !['offline', 'online'].includes(course_type)) {
+    return res.status(400).json({ message: 'Loại khóa học không hợp lệ' });
+  }
   const nextSp = optCoursePrice(sale_price, cur.sale_price);
   const nextSdp = optCoursePrice(sale_discount_price, cur.sale_discount_price);
   const nextSvp = optCoursePrice(sale_vip_price, cur.sale_vip_price);
@@ -381,6 +386,7 @@ router.put('/courses/:id', (req, res) => {
   if (price !== undefined) { sets.push('price=?'); vals.push(String(price || '').trim().slice(0, 80) || null); }
   if (open_registration !== undefined) { sets.push('open_registration=?'); vals.push(open_registration ? 1 : 0); }
   if (show_on_home !== undefined) { sets.push('show_on_home=?'); vals.push(show_on_home ? 1 : 0); }
+  if (course_type !== undefined) { sets.push('course_type=?'); vals.push(course_type); }
   if (active !== undefined) { sets.push('active=?'); vals.push(active ? 1 : 0); }
   if (sale_enabled !== undefined) { sets.push('sale_enabled=?'); vals.push(sale_enabled ? 1 : 0); }
   if (sale_price !== undefined) { sets.push('sale_price=?'); vals.push(nextSp); }

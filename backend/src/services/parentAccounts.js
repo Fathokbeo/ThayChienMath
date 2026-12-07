@@ -53,7 +53,7 @@ function ensureParentAccount(db, studentId, { studentPassword, createdBy } = {})
 // Tạo bù tài khoản phụ huynh cho mọi học sinh chưa có (chạy khi khởi động server).
 function ensureAllParentAccounts(db) {
   const missing = db.prepare(`
-    SELECT id FROM users WHERE role='student'
+    SELECT id FROM users WHERE role='student' AND COALESCE(no_parent_account,0)=0
     AND id NOT IN (SELECT ps.student_id FROM parent_students ps JOIN users p ON p.id=ps.parent_id)
   `).all();
   if (missing.length === 0) return 0;

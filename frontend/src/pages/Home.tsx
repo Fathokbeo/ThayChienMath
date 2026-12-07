@@ -141,11 +141,28 @@ export default function Home() {
         )}
       </Section>
 
-      {/* 3. Khóa học — học phí + nút đăng ký (khách không cần tài khoản) */}
+      {/* 3. Khóa học — tách 2 hàng: Khóa học trực tiếp & Khóa học online (hàng rỗng thì ẩn) */}
       <Section id="khoa-hoc" title={titles.courses} subtitle={titles.coursesSub} icon={BookOpen} color="#3A7D5C" alt>
-        {courses.length === 0 ? <Empty text="Chưa có khóa học nào" loading={!ready} /> : (
-          <CourseCarousel courses={courses} onRegister={setRegistering} personalized={personalized} />
-        )}
+        {courses.length === 0 ? <Empty text="Chưa có khóa học nào" loading={!ready} /> : (() => {
+          const offlineCourses = courses.filter((c) => (c.course_type || 'offline') === 'offline');
+          const onlineCourses = courses.filter((c) => c.course_type === 'online');
+          const groups = [
+            { key: 'offline', label: 'Khóa học trực tiếp', list: offlineCourses },
+            { key: 'online', label: 'Khóa học online', list: onlineCourses },
+          ].filter((g) => g.list.length > 0);
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: isMobile ? 24 : 32 }}>
+              {groups.map((g) => (
+                <div key={g.key}>
+                  <h3 style={{ margin: '0 0 12px', fontSize: isMobile ? '1.08rem' : '1.22rem', fontWeight: 700, color: '#1D1D1F' }}>
+                    {g.label}
+                  </h3>
+                  <CourseCarousel courses={g.list} onRegister={setRegistering} personalized={personalized} />
+                </div>
+              ))}
+            </div>
+          );
+        })()}
       </Section>
 
       {/* Features */}

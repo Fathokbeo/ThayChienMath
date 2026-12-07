@@ -24,17 +24,24 @@ router.get('/ads', (req, res) => {
 // Danh sách khóa học công khai — chỉ các khóa admin chọn hiện ở trang chủ (show_on_home), kèm sĩ số
 // ?grade=9&category=Đề HSG → sắp khóa phù hợp nhất lên đầu (theo nhãn AI đã lưu, không gọi AI); không có → mới nhất trước
 // interest / viewed: bảng tổng hợp mức quan tâm của khách (trang chủ) → xếp khóa hợp nhất lên đầu mục Khóa học
-function publicCourses(db, grade, category, interest, viewed) {
+function publicCourses(db, grade, category, interest, viewed, type) {
+  const validType = type === 'offline' || type === 'online' ? type : null;
   const rows = db.prepare(`
-    SELECT c.id, c.title, c.description, c.thumbnail, c.price, c.open_registration, c.ai_tags,
+    SELECT c.id, c.title, c.description, c.thumbnail, c.price, c.open_registration, c.course_type, c.ai_tags,
       c.active, c.sale_enabled, c.sale_price, c.sale_discount_price, c.sale_vip_price,
     (SELECT COUNT(DISTINCT cs.student_id) FROM class_students cs JOIN classes cl ON cs.class_id=cl.id
      WHERE cl.course_id=c.id AND cl.active=1) student_count
-    FROM courses c WHERE c.active=1 AND COALESCE(c.show_on_home,1)=1 ORDER BY c.created_at DESC
-  `).all();
+    FROM courses c WHERE c.active=1 AND COALESCE(c.show_on_home,1)=1${validType ? ' AND c.course_type=?' : ''} ORDER BY c.created_at DESC
+  `).all(...(validType ? [validType] : []));
   return (interest || viewed ? rankCoursesByInterest(rows, interest || [], category, viewed) : rankCourses(rows, grade, category)).map(({ ai_tags, active, sale_enabled, sale_price, sale_discount_price, sale_vip_price, ...c }) => {
-    const info = pay.courseSaleInfo({ active, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
-    return { ...c, fit_grades: parseTags(ai_tags)?.grades || [], sale: info.sale, sale_price_effective: info.sale_price_effective };
+    const info = pay.courseSaleInfo({ active, course_type: c.course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
+    return {
+      ...c,
+      open_registration: c.course_type === 'online' ? 0 : c.open_registration,
+      fit_grades: parseTags(ai_tags)?.grades || [],
+      sale: info.sale,
+      sale_price_effective: info.sale_price_effective,
+    };
   });
 }
 const q = (v) => (v ? String(v).slice(0, 60) : '');
@@ -62,7 +69,7 @@ const parseViewed = (v) => {
 };
 
 router.get('/courses', (req, res) => {
-  res.json(publicCourses(getDb(), q(req.query.grade), q(req.query.category), parseInterest(req.query.interest), parseViewed(req.query.courses)));
+  res.json(publicCourses(getDb(), q(req.query.grade), q(req.query.category), parseInterest(req.query.interest), parseViewed(req.query.courses), q(req.query.type)));
 });
 
 // Tài khoản khách: lưu mức quan tâm lên máy chủ để gợi ý khóa học theo người dùng, kể cả khi đổi máy.
@@ -106,7 +113,7 @@ router.get('/courses/recommend', (req, res) => {
 // Thông tin bán khóa học qua QR + danh sách lớp mở bán (kèm sĩ số, chỗ còn lại)
 router.get('/courses/:id/sale', (req, res) => {
   const db = getDb();
-  const course = db.prepare('SELECT id,active,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
+  const course = db.prepare('SELECT id,active,course_type,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
   if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
   const viewer = userFromRequest(req);
   const viewerIsVip = viewer ? pay.vipStatus(db, viewer).vip : false;
@@ -135,10 +142,10 @@ router.get('/courses/:id/sale', (req, res) => {
 // Chi tiết công khai 1 khóa học: thông tin giáo viên, sĩ số, tên các chương (không kèm bài giảng/bài tập bên trong)
 router.get('/courses/:id', (req, res) => {
   const db = getDb();
-  const row = db.prepare('SELECT id,title,description,thumbnail,price,open_registration,active,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
+  const row = db.prepare('SELECT id,title,description,thumbnail,price,open_registration,course_type,active,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
   if (!row) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
   const { active, sale_enabled, sale_price, sale_discount_price, sale_vip_price, ...course } = row;
-  const info = pay.courseSaleInfo({ active, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
+  const info = pay.courseSaleInfo({ active, course_type: course.course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
 
   const classes = db.prepare(`
     SELECT cl.id, cl.title, u.full_name teacher_name,
@@ -150,7 +157,13 @@ router.get('/courses/:id', (req, res) => {
   const chapterStmt = db.prepare('SELECT id,title FROM chapters WHERE class_id=? ORDER BY chapter_order, id');
   const withChapters = classes.map((c) => ({ ...c, chapters: chapterStmt.all(c.id) }));
 
-  res.json({ ...course, sale: info.sale, sale_price_effective: info.sale_price_effective, classes: withChapters });
+  res.json({
+    ...course,
+    open_registration: course.course_type === 'online' ? 0 : course.open_registration,
+    sale: info.sale,
+    sale_price_effective: info.sale_price_effective,
+    classes: withChapters,
+  });
 });
 
 // ── Nội dung trang công khai ───────────────────────────────────────────
@@ -206,12 +219,15 @@ router.get('/registration-form', (req, res) => {
 router.post('/registrations', (req, res) => {
   const db = getDb();
   const b = req.body || {};
+  const course = db.prepare('SELECT id,title,open_registration,course_type FROM courses WHERE id=? AND active=1').get(b.course_id);
+  if (course && course.course_type === 'online') {
+    return res.status(400).json({ message: 'Khóa học online không cần đăng ký — bấm Mua khóa học để học ngay' });
+  }
+  if (!course || !course.open_registration) return res.status(400).json({ message: 'Khóa học này hiện chưa nhận đăng ký' });
+
   const checked = validateSubmission(getFormFields(db), b);
   if (checked.error) return res.status(400).json({ message: checked.error });
   const v = checked.values;
-
-  const course = db.prepare('SELECT id,title,open_registration FROM courses WHERE id=? AND active=1').get(b.course_id);
-  if (!course || !course.open_registration) return res.status(400).json({ message: 'Khóa học này hiện chưa nhận đăng ký' });
 
   // Có ca thi đang mở thì bắt buộc chọn 1 ca còn chỗ; chưa có ca nào thì cho gửi không kèm ca (trung tâm gọi lại hẹn)
   const slots = openSlots(db);

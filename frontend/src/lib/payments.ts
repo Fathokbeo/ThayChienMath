@@ -17,14 +17,6 @@ export type PaymentOrder = {
 export type CourseOrderRequest = {
   kind: 'course';
   course_id: number;
-  class_id: number;
-  student_name: string;
-  parent_name: string;
-  parent_phone: string;
-  email: string;
-  school?: string;
-  grade?: string;
-  note?: string;
 };
 export type OrderRequest =
   | { kind: 'vip'; plan_id: string }
