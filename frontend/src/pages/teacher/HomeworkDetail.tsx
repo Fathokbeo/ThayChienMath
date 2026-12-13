@@ -17,7 +17,25 @@ import { saveWorkbook } from '../../lib/native';
 import { downloadFromApi } from '../../lib/download';
 import { parsePartsConfig, hasObjectiveParts } from '../../lib/homeworkParts';
 import { summarizeEssayFeedback, homeworkHasEssay } from '../../lib/feedbackSummary';
-import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera, PenLine, FileDown, Loader2, FileStack } from 'lucide-react';
+import { Users, CheckCircle, XCircle, Clock, Bot, Star, Eye, Download, Repeat, Camera, PenLine, FileDown, Loader2, FileStack, ShieldAlert, ShieldCheck } from 'lucide-react';
+
+// Nhãn tiếng Việt cho loại nghi vấn gian lận
+function integrityKindLabel(kind: string | null | undefined): string {
+  if (kind === 'ai_generated') return 'Nghi ảnh AI';
+  if (kind === 'screenshot') return 'Nghi chụp màn hình';
+  return 'Cần xem xét';
+}
+
+// Danh sách chi tiết từng trang bị đánh dấu từ integrity_details (JSON mảng)
+function parseIntegrityDetails(raw: any): any[] {
+  if (!raw) return [];
+  try {
+    const arr = typeof raw === 'string' ? JSON.parse(raw) : raw;
+    return Array.isArray(arr) ? arr.filter((d: any) => d && d.kind && d.kind !== 'none') : [];
+  } catch {
+    return [];
+  }
+}
 
 // Danh sách URL file của một bài nộp (hỗ trợ cũ: 1 file, mới: nhiều file dạng JSON)
 function submissionFileUrls(s: any): string[] {
@@ -44,9 +62,12 @@ export default function HomeworkDetail() {
   const [loading, setLoading] = useState(false);
   const [regrading, setRegrading] = useState<number | null>(null);
   const [viewFiles, setViewFiles] = useState<string[] | null>(null);
-  // Thanh chọn: tất cả / đã nộp / chưa nộp (lọc danh sách), "Nhận xét" (khối nhận xét cả lớp)
+  // Thanh chọn: tất cả / đã nộp / chưa nộp / cần xem xét (lọc danh sách), "Nhận xét" (khối nhận xét cả lớp)
   // hoặc "Thống kê" (phổ điểm, tỉ lệ đạt theo câu, lỗi sai phổ biến)
-  const [filter, setFilter] = useState<'all' | 'submitted' | 'missing' | 'review' | 'stats' | 'supplement'>('all');
+  const [filter, setFilter] = useState<'all' | 'submitted' | 'missing' | 'flagged' | 'review' | 'stats' | 'supplement'>('all');
+  // Modal xem chi tiết cảnh báo nghi gian lận (ảnh AI / chụp màn hình lời giải)
+  const [integritySub, setIntegritySub] = useState<any>(null);
+  const [integrityBusy, setIntegrityBusy] = useState(false);
   // Nộp hộ: giáo viên thu bài trên lớp, chụp ảnh/chọn file rồi nộp thay học sinh (null = bắt đầu từ em chưa nộp đầu tiên)
   const [proxy, setProxy] = useState<{ open: boolean; start: number | null }>({ open: false, start: null });
   // Nộp cả lớp bằng 1 file PDF: AI tự đọc tên và chia bài cho từng học sinh
@@ -65,9 +86,12 @@ export default function HomeworkDetail() {
 
   useEffect(() => { fetchHw(); }, [id]);
 
-  // Tự làm mới khi còn bài đang được AI chấm nền, để cập nhật điểm
+  // Tự làm mới khi còn bài đang được AI chấm nền hoặc đang kiểm tra tính trung thực
   useEffect(() => {
-    const pending = hw?.submissions?.some((s: any) => s.grading_status === 'pending' || s.grading_status === 'grading');
+    const pending =
+      hw?.submissions?.some(
+        (s: any) => s.grading_status === 'pending' || s.grading_status === 'grading' || s.integrity_status === 'checking'
+      ) || hw?.roster?.some((s: any) => s.integrity_status === 'checking');
     if (!pending) return;
     const t = setInterval(fetchHw, 8000);
     return () => clearInterval(t);
@@ -109,6 +133,20 @@ export default function HomeworkDetail() {
       toast.error(err.response?.data?.message || 'Lỗi chấm bài');
     } finally {
       setRegrading(null);
+    }
+  };
+
+  const markIntegrityReviewed = async (subId: number, reviewed: boolean) => {
+    setIntegrityBusy(true);
+    try {
+      await api.put(`/submissions/${subId}/integrity`, { reviewed });
+      toast.success(reviewed ? 'Đã đánh dấu đã xem xét' : 'Đã bỏ đánh dấu đã xem');
+      setIntegritySub(null);
+      fetchHw();
+    } catch (err: any) {
+      toast.error(err.response?.data?.message || 'Lỗi cập nhật trạng thái xem xét');
+    } finally {
+      setIntegrityBusy(false);
     }
   };
 
@@ -171,9 +209,14 @@ export default function HomeworkDetail() {
   const isOverdue = hw.due_date ? new Date() > new Date(hw.due_date) : false;
   const submittedCount = roster.filter((s: any) => s.submission_id).length;
   const missingCount = roster.length - submittedCount;
+  const flaggedCount = roster.filter((s: any) => s.integrity_status === 'flagged' && !s.integrity_reviewed_at).length;
   const graded = hw.submissions?.filter((s: any) => s.score !== null).length || 0;
   const visibleRoster = roster.filter((s: any) =>
-    filter === 'all' ? true : filter === 'submitted' ? !!s.submission_id : !s.submission_id);
+    filter === 'all' ? true
+      : filter === 'submitted' ? !!s.submission_id
+      : filter === 'missing' ? !s.submission_id
+      : filter === 'flagged' ? (s.integrity_status === 'flagged' && !s.integrity_reviewed_at)
+      : true);
   // Bài có thể AI chấm: có file đáp án tự luận hoặc có phần objective (có key)
   const aiGradable = !!hw.answer_file || hasObjectiveParts(parsePartsConfig(hw.parts_config));
 
@@ -259,11 +302,13 @@ export default function HomeworkDetail() {
               { key: 'all', label: `Tất cả (${roster.length})` },
               { key: 'submitted', label: `Đã nộp (${submittedCount})` },
               { key: 'missing', label: `Chưa nộp (${missingCount})` },
+              { key: 'flagged', label: `Cần xem xét (${flaggedCount})` },
               { key: 'review', label: 'Nhận xét' },
               { key: 'stats', label: 'Thống kê' },
               { key: 'supplement', label: 'Bổ trợ' },
             ] as const).map(({ key, label }) => (
               <button key={key} role="tab" aria-selected={filter === key} className={`btn btn-sm${filter === key ? ' active' : ''}`}
+                style={key === 'flagged' && flaggedCount > 0 && filter !== 'flagged' ? { color: '#B04A2A' } : undefined}
                 onClick={(e) => { setFilter(key); e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); }}>
                 {label}
               </button>
@@ -324,6 +369,47 @@ export default function HomeworkDetail() {
                       ? <>
                           <span className="badge badge-green"><CheckCircle size={10} style={{ marginRight: 4 }} />Đã nộp</span>
                           {s.submitted_by && <div style={{ fontSize: '0.72rem', color: '#6E5A94', marginTop: 4 }}>GV nộp hộ</div>}
+                          {s.integrity_status === 'flagged' && (
+                            <div style={{ marginTop: 4 }}>
+                              {!s.integrity_reviewed_at ? (
+                                <button
+                                  type="button"
+                                  className="badge"
+                                  onClick={() => setIntegritySub(s)}
+                                  title={s.integrity_reason || 'Bấm để xem chi tiết'}
+                                  style={{
+                                    background: '#FBEAE4',
+                                    color: '#B04A2A',
+                                    border: '1px solid rgba(176, 74, 42, 0.25)',
+                                    gap: 4,
+                                    cursor: 'pointer',
+                                    fontFamily: 'inherit',
+                                  }}
+                                >
+                                  <ShieldAlert size={11} />
+                                  {integrityKindLabel(s.integrity_kind)}
+                                  {typeof s.integrity_confidence === 'number' ? ` · ${Math.round(s.integrity_confidence * 100)}%` : ''}
+                                </button>
+                              ) : (
+                                <button
+                                  type="button"
+                                  className="badge badge-gray"
+                                  onClick={() => setIntegritySub(s)}
+                                  title={s.integrity_reason || 'Đã xem xét'}
+                                  style={{
+                                    border: 'none',
+                                    gap: 4,
+                                    cursor: 'pointer',
+                                    fontFamily: 'inherit',
+                                    fontSize: '0.72rem',
+                                  }}
+                                >
+                                  <ShieldCheck size={11} />
+                                  Đã xem xét
+                                </button>
+                              )}
+                            </div>
+                          )}
                         </>
                       : isOverdue
                         ? <span className="badge badge-red"><XCircle size={10} style={{ marginRight: 4 }} />Chưa nộp bài</span>
@@ -465,6 +551,127 @@ export default function HomeworkDetail() {
 
       <ClassPdfSubmitModal open={classPdfOpen} homeworkId={hw.id}
         onClose={() => setClassPdfOpen(false)} onDone={fetchHw} />
+
+      {/* Integrity Review Modal */}
+      <Modal
+        open={!!integritySub}
+        onClose={() => setIntegritySub(null)}
+        title={`Kiểm tra bài nộp: ${integritySub?.full_name || ''}`}
+        footer={integritySub && (
+          <>
+            {submissionFileUrls(integritySub).length > 0 && (
+              <button
+                className="btn btn-secondary"
+                onClick={() => setViewFiles(submissionFileUrls(integritySub))}
+              >
+                <Eye size={14} /> Xem bài nộp
+              </button>
+            )}
+            {!integritySub.integrity_reviewed_at ? (
+              <button
+                className="btn btn-primary"
+                onClick={() => markIntegrityReviewed(integritySub.submission_id, true)}
+                disabled={integrityBusy}
+              >
+                <ShieldCheck size={14} /> Đã xem / Không vấn đề
+              </button>
+            ) : (
+              <button
+                className="btn btn-ghost"
+                onClick={() => markIntegrityReviewed(integritySub.submission_id, false)}
+                disabled={integrityBusy}
+              >
+                Bỏ đánh dấu đã xem
+              </button>
+            )}
+          </>
+        )}
+      >
+        {integritySub && (() => {
+          const flaggedPages = parseIntegrityDetails(integritySub.integrity_details);
+          return (
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, alignItems: 'center' }}>
+                <span
+                  className="badge"
+                  style={{ background: '#FBEAE4', color: '#B04A2A', gap: 4, fontSize: '0.82rem', padding: '4px 10px' }}
+                >
+                  <ShieldAlert size={13} />
+                  {integrityKindLabel(integritySub.integrity_kind)}
+                </span>
+                {typeof integritySub.integrity_confidence === 'number' && (
+                  <span style={{ fontSize: '0.86rem', color: '#6E6E73' }}>
+                    Mức tin cậy: <strong style={{ color: '#1D1D1F' }}>{Math.round(integritySub.integrity_confidence * 100)}%</strong>
+                  </span>
+                )}
+                {integritySub.integrity_reviewed_at && (
+                  <span className="badge badge-gray" style={{ gap: 4 }}>
+                    <ShieldCheck size={11} />
+                    Đã xem xét
+                  </span>
+                )}
+              </div>
+
+              {integritySub.integrity_reason && (
+                <div style={{ fontSize: '0.9rem', lineHeight: 1.5, color: '#1D1D1F' }}>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#6E6E73', marginBottom: 4 }}>Lý do</div>
+                  <div>{integritySub.integrity_reason}</div>
+                </div>
+              )}
+
+              {flaggedPages.length > 0 && (
+                <div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: '#6E6E73', marginBottom: 6 }}>
+                    Chi tiết theo trang
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                    {flaggedPages.map((d: any, idx: number) => {
+                      const srcLabel = d.source === 'metadata' ? 'siêu dữ liệu ảnh' : d.source === 'ai' ? 'AI' : d.source;
+                      return (
+                        <div
+                          key={`${d.page ?? idx}-${d.file ?? ''}`}
+                          style={{
+                            padding: '8px 10px',
+                            borderRadius: 10,
+                            background: '#FAFAFC',
+                            border: '1px solid #ECECF0',
+                            fontSize: '0.85rem',
+                            lineHeight: 1.45,
+                          }}
+                        >
+                          <strong>Trang {d.page ?? idx + 1}</strong>
+                          {' — '}
+                          {integrityKindLabel(d.kind)}
+                          {typeof d.confidence === 'number' ? ` · ${Math.round(d.confidence * 100)}%` : ''}
+                          {d.reason ? ` — ${d.reason}` : ''}
+                          {srcLabel && (
+                            <span style={{ color: '#6E6E73', marginLeft: 6, fontSize: '0.78rem' }}>
+                              (nguồn: {srcLabel})
+                            </span>
+                          )}
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              <div
+                style={{
+                  fontSize: '0.8rem',
+                  color: '#6E6E73',
+                  background: '#F5F5F7',
+                  borderRadius: 10,
+                  padding: '8px 10px',
+                  lineHeight: 1.45,
+                }}
+              >
+                Hệ thống chỉ đánh dấu để thầy cô xem xét, không tự trừ điểm hay từ chối bài.
+              </div>
+            </div>
+          );
+        })()}
+      </Modal>
 
       {/* File Viewer Modal */}
       {viewFiles && <FileViewer files={viewFiles} onClose={() => setViewFiles(null)} />}

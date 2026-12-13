@@ -15,6 +15,7 @@ const { redactSecrets } = require('../services/security');
 const { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf } = require('../services/submissionPdf');
 const supplement = require('../services/supplement');
 const { archiveBeforeResubmit, settleBest, parseBest, bestFilenames, filenamesOf, jsonNames, rmFiles } = require('../services/bestAttempt');
+const { scheduleIntegrityCheck, stripIntegrity } = require('../services/integrityCheck');
 
 // Chỉ giáo viên / admin / học sinh. Phụ huynh xem bài tập của con qua /api/parent (đã lọc đúng con,
 // ẩn nhận xét tới giờ mở đáp án) — không cho gọi thẳng các API này (vd GET /homework/:id trả cả lớp).
@@ -353,7 +354,7 @@ router.get('/homework/:id', (req, res) => {
       hsa_config: stripHsaAnswers(hw.hsa_config),   // HSA: ẩn đáp án, chỉ giữ kiểu câu (TN/TLN) + ghi chú
       answer_file: canSeeAnswer ? hw.answer_file : null,
       solution_video_url: canSeeAnswer ? hw.solution_video_url : null,
-      submission: safeSubmission,
+      submission: stripIntegrity(safeSubmission),
       can_submit: (!hw.due_date || now <= hw.due_date) && (attemptsLeft === null || attemptsLeft > 0),
       can_see_answer: canSeeAnswer,
       attempts_left: attemptsLeft,
@@ -372,7 +373,8 @@ router.get('/homework/:id', (req, res) => {
   const roster = db.prepare(`
     SELECT u.id student_id, u.username, u.full_name, cs.sort_order,
            s.id submission_id, s.file_path, s.files, s.structured_answers, s.submitted_at,
-           s.score, s.feedback, s.graded_at, s.graded_by_ai, s.grading_details, s.grading_status, s.submit_count, s.best_score, s.submitted_by, s.marked_files
+           s.score, s.feedback, s.graded_at, s.graded_by_ai, s.grading_details, s.grading_status, s.submit_count, s.best_score, s.submitted_by, s.marked_files,
+           s.integrity_status, s.integrity_kind, s.integrity_confidence, s.integrity_reason, s.integrity_details, s.integrity_reviewed_at
     FROM class_students cs JOIN users u ON cs.student_id=u.id
     LEFT JOIN submissions s ON s.homework_id=? AND s.student_id=u.id
     WHERE cs.class_id=? AND u.active=1
@@ -450,7 +452,7 @@ function storeSubmission(db, hw, studentId, uploaded, structuredJson, { submitte
 
   let submissionId;
   if (existing) {
-    db.prepare('UPDATE submissions SET file_path=?,files=?,structured_answers=?,submitted_at=?,score=NULL,feedback=NULL,grading_details=NULL,graded_at=NULL,graded_by_ai=0,marked_files=NULL,marks=NULL,page_layout=NULL,grading_status=?,grading_attempts=0,submit_count=?,best_attempt=?,best_score=?,submitted_by=? WHERE id=?')
+    db.prepare('UPDATE submissions SET file_path=?,files=?,structured_answers=?,submitted_at=?,score=NULL,feedback=NULL,grading_details=NULL,graded_at=NULL,graded_by_ai=0,marked_files=NULL,marks=NULL,page_layout=NULL,grading_status=?,grading_attempts=0,submit_count=?,best_attempt=?,best_score=?,submitted_by=?,integrity_status=NULL,integrity_kind=NULL,integrity_confidence=NULL,integrity_reason=NULL,integrity_details=NULL,integrity_checked_at=NULL,integrity_reviewed_at=NULL,integrity_reviewed_by=NULL WHERE id=?')
       .run(filenames[0] || null, filesJson, structuredJson, now, initialStatus, newSubmitCount, best.bestJson, best.bestScore, submittedBy, existing.id);
     submissionId = existing.id;
   } else {
@@ -463,6 +465,12 @@ function storeSubmission(db, hw, studentId, uploaded, structuredJson, { submitte
   if (aiGrade) enqueue(submissionId);
   // Xoay ảnh ngang + sắp thứ tự trang (dùng khi chấm trên ảnh và khi gộp PDF) — tính sẵn, chạy nền
   if (filenames.length) schedulePageLayout(submissionId);
+  // Kiểm tra ảnh nghi gian lận (chỉ khi học sinh tự nộp có file) — chạy nền, không làm chậm request
+  if (submittedBy == null && filenames.length) {
+    const origNames = {};
+    uploaded.forEach((f) => { origNames[f.filename] = originalName(f) || f.originalname || ''; });
+    scheduleIntegrityCheck(submissionId, origNames);
+  }
 
   const submission = db.prepare('SELECT * FROM submissions WHERE id=?').get(submissionId);
   let message = aiGrade
@@ -506,7 +514,7 @@ router.post(
 
     const out = storeSubmission(db, hw, req.user.id, uploaded, structuredJson);
     if (out.status) return res.status(out.status).json({ message: out.message });
-    res.json(out);
+    res.json({ ...out, submission: stripIntegrity(out.submission) });
   }
 );
 
@@ -563,6 +571,18 @@ router.put('/submissions/:id/grade', requireRole('teacher', 'admin'), (req, res)
   if (!ownedSubmission(req, res)) return;
   if (!validScore(score)) return res.status(400).json({ message: 'Điểm không hợp lệ' });
   res.json({ message: applyManualGrade(getDb(), req.params.id, score, feedback) });
+});
+
+// Giáo viên đánh dấu đã xem xét / bỏ đánh dấu cảnh báo nghi gian lận
+router.put('/submissions/:id/integrity', requireRole('teacher', 'admin'), (req, res) => {
+  const sub = ownedSubmission(req, res);
+  if (!sub) return;
+  const reviewed = !!req.body?.reviewed;
+  const reviewedAt = reviewed ? new Date().toISOString() : null;
+  const reviewedBy = reviewed ? req.user.id : null;
+  getDb().prepare('UPDATE submissions SET integrity_reviewed_at=?, integrity_reviewed_by=? WHERE id=?')
+    .run(reviewedAt, reviewedBy, sub.id);
+  res.json({ message: reviewed ? 'Đã đánh dấu đã xem xét' : 'Đã bỏ đánh dấu đã xem xét', integrity_reviewed_at: reviewedAt });
 });
 
 // ── Chấm trên bài làm (bút đỏ, chữ, dấu "đ", điểm...) ─────────────────

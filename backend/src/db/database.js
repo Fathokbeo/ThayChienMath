@@ -492,6 +492,20 @@ function initSchema() {
   // Bố cục trang bài nộp khi gộp PDF: { order: [chỉ số file], rot: [độ xoay theo chiều kim đồng hồ] }
   const subCols2 = db.prepare('PRAGMA table_info(submissions)').all();
   if (!subCols2.some(c => c.name === 'page_layout')) db.exec('ALTER TABLE submissions ADD COLUMN page_layout TEXT');
+  // Nhận diện bài nộp nghi gian lận (ảnh AI tạo / chụp màn hình lời giải) — chỉ hiển thị cho giáo viên
+  const integrityCols = [
+    ['integrity_status', 'TEXT'],
+    ['integrity_kind', 'TEXT'],
+    ['integrity_confidence', 'REAL'],
+    ['integrity_reason', 'TEXT'],
+    ['integrity_details', 'TEXT'],
+    ['integrity_checked_at', 'TEXT'],
+    ['integrity_reviewed_at', 'TEXT'],
+    ['integrity_reviewed_by', 'INTEGER'],
+  ];
+  for (const [col, type] of integrityCols) {
+    if (!subCols2.some(c => c.name === col)) db.exec(`ALTER TABLE submissions ADD COLUMN ${col} ${type}`);
+  }
 
   // Migration: trước đây mỗi lớp giữ 1 BẢN SAO riêng của trợ giảng (class_assistants chứa luôn họ tên,
   // ảnh, SĐT, lịch làm việc) nên sửa ở lớp này không ảnh hưởng lớp khác. Nay tách thành bảng assistants

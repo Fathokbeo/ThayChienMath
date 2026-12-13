@@ -93,6 +93,7 @@ if (seedDemo) require('./db/demoSeed').seedDemoIfEmpty(db);
 
 // Bật hàng đợi chấm bài AI nền (phục hồi bài còn dở + thử lại khi lỗi)
 require('./services/gradingQueue').startGradingWorker();
+require('./services/integrityCheck').resumeIntegrityChecks();
 // "Chấm bài" dùng thử: việc chấm / soạn BT còn dở từ lần chạy trước → báo lỗi để người dùng bấm lại
 require('./services/trialGrading').recoverInterrupted();
 

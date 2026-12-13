@@ -30,12 +30,13 @@ const MODEL_GROUPS = {
   check:  { label: 'Chấm đối chiếu', hint: 'Lượt chấm độc lập thứ 2 + xem học sinh có làm từng ý không', default: 'claude-haiku-5-5' },
   review: { label: 'Phân xử khi lệch', hint: 'Chỉ chạy khi 2 lượt cho điểm khác nhau, chỉ chấm lại các ý lệch', default: 'claude-opus-5-5' },
   rubric: { label: 'Đọc barem & đáp án', hint: '1 lần cho mỗi đề: lập khung ý chấm, đọc đáp án trắc nghiệm', default: 'claude-opus-5-5' },
-  light:  { label: 'Việc nhỏ', hint: 'Tóm tắt chủ đề đề bài, gắn nhãn khóa học', default: 'claude-haiku-5-5' },
+  light:  { label: 'Việc nhỏ', hint: 'Tóm tắt chủ đề đề bài, gắn nhãn khóa học, kiểm tra ảnh bài nộp nghi gian lận', default: 'claude-haiku-5-5' },
 };
 // Việc → [nhóm model, mức suy nghĩ]
 const ROLES = {
   grade: ['grade', 'high'], check: ['check', 'medium'], attempted: ['check', 'medium'], review: ['review', 'high'],
   rubric: ['rubric', 'high'], extract: ['rubric', 'medium'], overview: ['light', 'low'], tagging: ['light', 'low'],
+  integrity: ['light', 'low'], // kiểm tra ảnh bài nộp nghi gian lận (services/integrityCheck.js)
   annotate: ['grade', 'medium'], // AI sửa bút đỏ lên ảnh bài làm sau khi chấm (services/aiMarks.js)
 };
 const MODEL_IDS = new Set(MODEL_OPTIONS.map((m) => m.id));
