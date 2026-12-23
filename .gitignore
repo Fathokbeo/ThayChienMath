@@ -44,3 +44,7 @@ video/
 graphify-out/
 .claude/settings.json
 .claude/settings.local.json
+
+# Thư mục tạm khi cài thư viện backend (deploy/backend-deps.js)
+backend/.deps-new/
+backend/.deps-old/
