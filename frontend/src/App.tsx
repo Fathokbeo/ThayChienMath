@@ -37,6 +37,8 @@ import StudentManagement from './pages/teacher/StudentManagement';
 import { NavTracker } from './lib/backNav';
 import { safeNext, homeAfterLogin } from './lib/navigation';
 import TeacherHomework from './pages/teacher/TeacherHomework';
+import QuickGrading from './pages/teacher/QuickGrading';
+import QuickGradingDetail from './pages/teacher/QuickGradingDetail';
 
 import StudentDashboard from './pages/student/StudentDashboard';
 import StudentClasses from './pages/student/StudentClasses';
@@ -89,7 +91,8 @@ function AppRoutes() {
       <Route path="/tin-tuc" element={<NewsList />} />
       <Route path="/tin-tuc/:id" element={<NewsDetail />} />
       <Route path="/chinh-sach-bao-mat" element={<PrivacyPolicy />} />
-      <Route path="/cham-thu" element={<Navigate to="/cham-thu/de-cham" replace />} />
+      <Route path="/cham-thu" element={<Navigate to="/cham-thu/cham-nhanh" replace />} />
+      <Route path="/cham-thu/cham-nhanh/:batchId" element={<TrialGrading />} />
       <Route path="/cham-thu/:tab" element={<TrialGrading />} />
       <Route path="/login" element={user ? <AfterLogin role={user.role} /> : <Login />} />
       <Route path="/dang-ky" element={user ? <AfterLogin role={user.role} /> : <Register />} />
@@ -118,6 +121,8 @@ function AppRoutes() {
         <Route path="courses" element={<TeacherCourses />} />
         <Route path="courses/:courseId" element={<TeacherCourseDetail />} />
         <Route path="classes/:id" element={<ClassDetail />} />
+        <Route path="homework/cham-nhanh" element={<QuickGrading />} />
+        <Route path="homework/cham-nhanh/:id" element={<QuickGradingDetail />} />
         <Route path="homework/:id" element={<HomeworkDetail />} />
         <Route path="homework" element={<TeacherHomework />} />
         <Route path="students" element={<StudentManagement />} />

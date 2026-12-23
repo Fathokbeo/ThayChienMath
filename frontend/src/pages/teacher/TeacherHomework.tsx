@@ -7,6 +7,7 @@ import HomeworkFormModal from '../../components/HomeworkFormModal';
 import { parsePartsConfig, PART_LABELS, PART_ORDER } from '../../lib/homeworkParts';
 import { buildContentSections, type ChapterGroup } from '../../lib/classContent';
 import useIsMobile from '../../lib/useIsMobile';
+import GradingTabs from '../../components/quick/GradingTabs';
 
 type Cls = { id: number; title: string; course_id: number | null; course_title: string | null; student_count: number };
 type Chapter = { id: number; class_id: number; title: string; subject: string | null; section_title: string | null; chapter_order: number };
@@ -105,6 +106,7 @@ export default function TeacherHomework() {
     return (
       <div className="fade-in">
         <PageHeader eyebrow="Chấm bài" title="Chấm bài theo lớp" />
+        <GradingTabs active="class" />
         <EmptyState icon={<ClipboardList size={32} />} title="Chưa có lớp nào" text="Vào Khóa học để tạo lớp, sau đó giao bài tập ngay tại đây hoặc trong từng chương của lớp." />
       </div>
     );
@@ -249,6 +251,7 @@ export default function TeacherHomework() {
     <div className="fade-in">
       <PageHeader eyebrow="Chấm bài" title="Chấm bài theo lớp"
         subtitle={`${data.homework.length} bài tập · ${data.classes.length} lớp${totalToGrade ? ` · ${totalToGrade} bài nộp chờ chấm` : ''}`} />
+      <GradingTabs active="class" />
 
       <div className={isMobile ? '' : 'hw-layout'}>
         {classPicker}

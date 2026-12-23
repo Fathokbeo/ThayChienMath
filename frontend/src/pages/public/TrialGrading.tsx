@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, Navigate, useLocation, useParams } from 'react-router-dom';
-import { ClipboardCheck, FileText, PenLine, MessageSquareText, Sparkles, ShieldCheck, Crown, LogIn } from 'lucide-react';
+import { ClipboardCheck, FileText, PenLine, MessageSquareText, Sparkles, ShieldCheck, Crown, LogIn, Zap } from 'lucide-react';
 import PublicLayout from '../../components/PublicLayout';
 import GoogleSignInButton from '../../components/GoogleSignInButton';
 import { GoogleLinkPanel } from '../../components/GoogleLink';
@@ -13,9 +13,13 @@ import TrialAssignments from '../../components/trial/TrialAssignments';
 import TrialGradingTab from '../../components/trial/TrialGradingTab';
 import TrialFeedbackTab from '../../components/trial/TrialFeedbackTab';
 import TrialSupplementTab from '../../components/trial/TrialSupplementTab';
+import QuickGradingBody from '../../components/quick/QuickGradingBody';
+import QuickGradingDetailBody from '../../components/quick/QuickGradingDetailBody';
+import QuickVipModal from '../../components/quick/QuickVipModal';
 import { errMsg, type TrialAssignment, type TrialStatus, type TrialStudent } from '../../components/trial/shared';
 
 const TABS = [
+  { slug: 'cham-nhanh', label: 'Chấm nhanh', Icon: Zap },
   { slug: 'de-cham', label: 'Đề chấm', Icon: FileText },
   { slug: 'but-do', label: 'Chấm bút đỏ', Icon: PenLine },
   { slug: 'nhan-xet', label: 'Nhận xét', Icon: MessageSquareText },
@@ -26,9 +30,9 @@ type TabSlug = (typeof TABS)[number]['slug'];
 
 const VALID_TABS = new Set<string>(TABS.map((t) => t.slug));
 
-// Trang công khai "Chấm bài AI — Dùng thử" (/cham-thu/:tab)
+// Trang công khai "Chấm bài AI — Dùng thử" (/cham-thu/:tab và /cham-thu/cham-nhanh/:batchId)
 export default function TrialGrading() {
-  const { tab } = useParams<{ tab: string }>();
+  const { tab, batchId } = useParams<{ tab?: string; batchId?: string }>();
   const location = useLocation();
   const isMobile = useIsMobile();
   const { user, loading: authLoading, loginWithGoogle } = useAuth();
@@ -36,6 +40,8 @@ export default function TrialGrading() {
   const [status, setStatus] = useState<TrialStatus | null>(null);
   const [statusError, setStatusError] = useState(false);
   const [googleBusy, setGoogleBusy] = useState(false);
+  const [vipOpen, setVipOpen] = useState(false);
+  const [vipTick, setVipTick] = useState(0);
 
   const [assignments, setAssignments] = useState<TrialAssignment[] | null>(null);
   const [students, setStudents] = useState<TrialStudent[]>([]);
@@ -79,11 +85,20 @@ export default function TrialGrading() {
     return () => { cancelled = true; };
   }, [canUse]);
 
-  if (!tab || !VALID_TABS.has(tab)) {
-    return <Navigate to="/cham-thu/de-cham" replace />;
+  const resolvedTab = batchId ? 'cham-nhanh' : tab;
+  if (!resolvedTab || !VALID_TABS.has(resolvedTab)) {
+    return <Navigate to="/cham-thu/cham-nhanh" replace />;
   }
 
-  const activeTab = tab as TabSlug;
+  const activeTab = resolvedTab as TabSlug;
+  const isStaff = user?.role === 'teacher' || user?.role === 'admin';
+  const quickQuota = activeStatus && !isStaff && activeStatus.quota != null
+    ? { quota: activeStatus.quota, used: activeStatus.used, remaining: activeStatus.remaining, vip: activeStatus.vip }
+    : null;
+  const handleVipPaid = () => {
+    loadStatus();
+    setVipTick((t) => t + 1);
+  };
   const nextUrl = encodeURIComponent(`${location.pathname}${location.search}`);
 
   const handleGoogleSignIn = async (credential: string) => {
@@ -184,6 +199,25 @@ export default function TrialGrading() {
             </p>
             <GoogleLinkPanel />
           </div>
+        ) : activeTab === 'cham-nhanh' ? (
+          batchId ? (
+            <QuickGradingDetailBody
+              batchId={Number(batchId)}
+              base="/cham-thu/cham-nhanh"
+              isTrial={!isStaff}
+              onQuotaChange={loadStatus}
+              onOpenVip={() => setVipOpen(true)}
+              vipRefreshTick={vipTick}
+            />
+          ) : (
+            <QuickGradingBody
+              base="/cham-thu/cham-nhanh"
+              isTrial={!isStaff}
+              quota={quickQuota}
+              onQuotaChange={loadStatus}
+              onOpenVip={() => setVipOpen(true)}
+            />
+          )
         ) : activeTab === 'de-cham' ? (
           <TrialAssignments assignments={assignments} reload={loadAssignments} />
         ) : activeTab === 'but-do' ? (
@@ -210,6 +244,13 @@ export default function TrialGrading() {
           />
         )}
       </section>
+      {user && canUse && (
+        <QuickVipModal
+          open={vipOpen}
+          onClose={() => setVipOpen(false)}
+          onPaid={handleVipPaid}
+        />
+      )}
     </PublicLayout>
   );
 }
