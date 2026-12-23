@@ -194,11 +194,12 @@ async function jpegPage(input, rot = 0) {
   return { data: out.data, w: out.info.width, h: out.info.height };
 }
 
-async function pdfFilePages(file) {
+// maxPages: chỉ dựng tối đa ngần này trang đầu (chặn PDF hàng nghìn trang làm nghẽn máy chủ)
+async function pdfFilePages(file, maxPages = 0) {
   const { PDFParse } = require('pdf-parse');
   const parser = new PDFParse({ data: fs.readFileSync(file) });
   try {
-    const r = await parser.getScreenshot({ desiredWidth: OUT_W, imageDataUrl: false, imageBuffer: true });
+    const r = await parser.getScreenshot({ desiredWidth: OUT_W, imageDataUrl: false, imageBuffer: true, ...(maxPages > 0 ? { first: maxPages } : {}) });
     const out = [];
     for (const p of r.pages) out.push(await jpegPage(Buffer.from(p.data)));
     return out;

@@ -1,4 +1,5 @@
-// "Chấm nhanh" cho giáo viên (không cần lớp): chia ảnh/PDF thành từng học sinh bằng AI + hàng đợi chấm nền.
+// "Chấm nhanh" (không cần lớp): chia ảnh/PDF thành từng học sinh bằng AI + hàng đợi chấm nền.
+// Giáo viên / admin không giới hạn; khách, học sinh, phụ huynh (mục Chấm thử): 1 học sinh = 1 lượt chấm thử.
 // Không mở DB lúc require (test-quick.js require trực tiếp để kiểm thử groupQuickPages).
 const fs = require('fs');
 const path = require('path');
@@ -9,12 +10,14 @@ const { text, generate, parseError } = require('./claudeClient');
 const { gradeSubmission } = require('./aiGrading');
 const { aiMarkSubmission } = require('./aiMarks');
 const { pdfFilePages } = require('./submissionPdf');
-const { TRIAL_DIR, rmTrialFiles, jsonNames } = require('./trialGrading');
+const { TRIAL_DIR, rmTrialFiles, jsonNames, consume, refund } = require('./trialGrading');
 const { redactSecrets } = require('./security');
 
 const SPLIT_BATCH_SIZE = 12;
-const MAX_SPLIT_PAGES = 500;
+const MAX_SPLIT_PAGES = 500; // giáo viên / admin
+const MAX_SPLIT_PAGES_TRIAL = 100; // tài khoản dùng thử
 const MAX_GRADE_CONCURRENT = 3;
+const isStaff = (role) => role === 'teacher' || role === 'admin';
 const isPdfName = (n) => /\.pdf$/i.test(String(n || ''));
 const round2 = (x) => Math.round(x * 100) / 100;
 
@@ -156,7 +159,7 @@ function groupQuickPages(perPage, n) {
 }
 
 // ── Chia bài nền ─────────────────────────────────────────────────────────────────────
-async function expandQuickPages(db, batchId, rawPages) {
+async function expandQuickPages(db, batchId, rawPages, maxPages) {
   const expanded = [];
   const pdfsToDelete = [];
   let changed = false;
@@ -171,7 +174,9 @@ async function expandQuickPages(db, batchId, rawPages) {
     if (isPdfName(item.file)) {
       changed = true;
       try {
-        const pdfPages = await pdfFilePages(fullPath);
+        const room = Math.max(1, maxPages - expanded.length + 1); // dư 1 trang để biết là quá giới hạn
+        const pdfPages = await pdfFilePages(fullPath, room);
+        if (expanded.length + pdfPages.length > maxPages) throw Object.assign(new Error(''), { tooMany: true });
         if (!pdfPages.length) {
           console.warn(`[quick-split] #${batchId} bỏ qua PDF trống: ${item.name}`);
           pdfsToDelete.push(item.file);
@@ -184,6 +189,11 @@ async function expandQuickPages(db, batchId, rawPages) {
         }
         pdfsToDelete.push(item.file);
       } catch (e) {
+        if (e?.tooMany) {
+          rmTrialFiles(expanded.filter((x) => !rawPages.includes(x)).map((x) => x.file)); // trang vừa bung dở
+          throw new Error(`Quá nhiều trang (tối đa ${maxPages} trang mỗi lần) — hãy chia thành nhiều đợt nhỏ hơn`);
+        }
+        pdfsToDelete.push(item.file);
         console.warn(`[quick-split] #${batchId} bỏ qua PDF hỏng ${item.name}: ${String(e?.message || e).slice(0, 150)}`);
       }
     } else {
@@ -205,8 +215,8 @@ async function expandQuickPages(db, batchId, rawPages) {
   if (!expanded.length) {
     throw new Error('Không đọc được trang bài làm nào (file hỏng hoặc trống)');
   }
-  if (expanded.length > MAX_SPLIT_PAGES) {
-    throw new Error(`Quá nhiều trang (${expanded.length} trang, tối đa ${MAX_SPLIT_PAGES} trang/lần chia) — hãy chia thành nhiều đợt nhỏ hơn`);
+  if (expanded.length > maxPages) {
+    throw new Error(`Quá nhiều trang (${expanded.length} trang, tối đa ${maxPages} trang mỗi lần) — hãy chia thành nhiều đợt nhỏ hơn`);
   }
   return expanded;
 }
@@ -214,12 +224,12 @@ async function expandQuickPages(db, batchId, rawPages) {
 async function startSplit(batchId) {
   const db = getDb();
   try {
-    const batch = db.prepare('SELECT id, user_id, quick_pages FROM trial_assignments WHERE id=? AND quick=1').get(batchId);
+    const batch = db.prepare('SELECT a.id, a.user_id, a.quick_pages, u.role FROM trial_assignments a JOIN users u ON u.id=a.user_id WHERE a.id=? AND a.quick=1').get(batchId);
     if (!batch) return;
     const rawPages = parseQuickPages(batch.quick_pages);
     if (!rawPages.length) throw new Error('Không có file bài làm nào để chia');
 
-    const pages = await expandQuickPages(db, batchId, rawPages);
+    const pages = await expandQuickPages(db, batchId, rawPages, isStaff(batch.role) ? MAX_SPLIT_PAGES : MAX_SPLIT_PAGES_TRIAL);
     db.prepare('UPDATE trial_assignments SET split_total=?, split_done=0 WHERE id=?').run(pages.length, batchId);
 
     // Các tên đã có trong đợt (để AI viết tên thống nhất qua nhiều lô / lần tải thêm)
@@ -367,8 +377,8 @@ Chỉ trả về JSON THUẦN (không markdown, không giải thích):
     const toGrade = db.prepare(
       'SELECT id FROM trial_submissions WHERE assignment_id=? AND grading_status IS NULL AND score IS NULL ORDER BY id',
     ).all(batchId).map((r) => r.id);
-    if (toGrade.length) enqueueGrading(toGrade);
-    console.log(`[quick-split] ✅ Đợt #${batchId}: ${pages.length} trang → ${groups.length} học sinh, xếp chấm ${toGrade.length} bài`);
+    const graded = enqueueGrading(toGrade);
+    console.log(`[quick-split] ✅ Đợt #${batchId}: ${pages.length} trang → ${groups.length} học sinh, xếp chấm ${graded.queued} bài${graded.locked ? `, ${graded.locked} bài chờ thêm lượt` : ''}`);
   } catch (err) {
     const msg = err?.code === 'AI_OFF'
       ? err.message
@@ -381,31 +391,46 @@ Chỉ trả về JSON THUẦN (không markdown, không giải thích):
 }
 
 // ── Hàng đợi chấm bài trong bộ nhớ (tối đa 3 song song toàn server + mồi cache theo đợt) ──
-const gradeQueue = []; // [{ subId, batchId }]
+const gradeQueue = []; // [{ subId, batchId, chargedTo }] — chargedTo: tài khoản đã bị trừ 1 lượt cho bài này (null = không tính lượt)
 const inQueueOrRunning = new Set(); // subId
 const batchWarmed = new Set(); // batchId đã chấm xong ≥1 bài trong lượt này
 const batchPriming = new Set(); // batchId đang chạy bài mồi đầu tiên
 let gradeRunning = 0;
 
+// Trả { queued, locked }: locked = bài chưa chấm được vì hết lượt (grading_status 'quota').
+// Trừ lượt ngay khi xếp hàng, theo thứ tự bài; AI lỗi → hoàn lại (refundJob).
 function enqueueGrading(ids) {
   const unique = [...new Set((Array.isArray(ids) ? ids : []).map(Number).filter((x) => Number.isInteger(x) && x > 0))];
-  if (!unique.length) return 0;
+  if (!unique.length) return { queued: 0, locked: 0 };
+  unique.sort((a, b) => a - b);
   const db = getDb();
-  const stmtGet = db.prepare('SELECT id, assignment_id FROM trial_submissions WHERE id=?');
+  const stmtGet = db.prepare('SELECT s.id, s.assignment_id, s.user_id, s.score, u.role FROM trial_submissions s JOIN users u ON u.id=s.user_id WHERE s.id=?');
   const stmtSet = db.prepare("UPDATE trial_submissions SET grading_status='queued', grading_error=NULL WHERE id=?");
-  let added = 0;
+  let queued = 0;
+  let locked = 0;
   for (const subId of unique) {
     const row = stmtGet.get(subId);
-    if (!row) continue;
-    stmtSet.run(subId);
-    if (!inQueueOrRunning.has(subId)) {
-      inQueueOrRunning.add(subId);
-      gradeQueue.push({ subId, batchId: row.assignment_id });
+    if (!row || inQueueOrRunning.has(subId)) continue;
+    const staff = isStaff(row.role);
+    if (!staff && !consume(row.user_id)) {
+      if (row.score == null) db.prepare("UPDATE trial_submissions SET grading_status='quota', grading_error=NULL WHERE id=?").run(subId);
+      locked++;
+      continue;
     }
-    added++;
+    stmtSet.run(subId);
+    inQueueOrRunning.add(subId);
+    gradeQueue.push({ subId, batchId: row.assignment_id, chargedTo: staff ? null : row.user_id });
+    queued++;
   }
   pumpGradeQueue();
-  return added;
+  return { queued, locked };
+}
+
+// Hoàn đúng 1 lần cho mỗi bài đã trừ lượt
+function refundJob(job) {
+  if (job.chargedTo == null) return;
+  try { refund(job.chargedTo); } catch (e) { console.error('[quick-grade]', e.message); }
+  job.chargedTo = null;
 }
 
 function hasPendingForBatch(batchId) {
@@ -424,12 +449,14 @@ function pumpGradeQueue() {
 
     gradeOne(job.subId, job.batchId)
       .then((ok) => {
+        if (!ok) refundJob(job);
         if (isPrimer) {
           batchPriming.delete(job.batchId);
           if (ok) batchWarmed.add(job.batchId);
         }
       })
       .catch(() => {
+        refundJob(job);
         if (isPrimer) batchPriming.delete(job.batchId);
       })
       .finally(() => {
@@ -493,6 +520,7 @@ async function gradeOne(subId, batchId) {
         for (let i = gradeQueue.length - 1; i >= 0; i--) {
           if (gradeQueue[i].batchId === batchId) {
             inQueueOrRunning.delete(gradeQueue[i].subId);
+            refundJob(gradeQueue[i]);
             gradeQueue.splice(i, 1);
           }
         }
@@ -510,6 +538,7 @@ async function gradeOne(subId, batchId) {
 }
 
 module.exports = {
+  isStaff,
   groupQuickPages,
   startSplit,
   enqueueGrading,

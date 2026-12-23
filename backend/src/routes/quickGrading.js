@@ -1,22 +1,23 @@
-// "Chấm nhanh" cho giáo viên (không cần lớp): tạo đợt → tải ảnh/PDF → AI chia học sinh + chấm + bút đỏ.
-// Mọi bản ghi phải của chính người gọi (user_id=req.user.id) và quick=1; không trừ trial_usage, không cần Google.
+// "Chấm nhanh" (không cần lớp): tạo đợt → tải ảnh/PDF → AI chia học sinh + chấm + bút đỏ.
+// Mọi bản ghi phải của chính người gọi (user_id=req.user.id) và quick=1.
+//  - Giáo viên / admin (mục Chấm bài): không giới hạn, không cần Google.
+//  - Tài khoản khác (mục Chấm thử): phải liên kết Google, 1 học sinh = 1 lượt chấm thử; hết lượt → bài status 'quota'.
 const express = require('express');
 const fs = require('fs');
 const path = require('path');
 const { v4: uuidv4 } = require('uuid');
 const { getDb } = require('../db/database');
-const { authMiddleware, requireRole } = require('../middleware/auth');
+const { authMiddleware } = require('../middleware/auth');
 const { uploadQuick } = require('../middleware/upload');
 const { wordToPdfFields } = require('../services/wordToPdf');
 const { claudeReady } = require('../services/aiGrading');
 const { jpegPage, pdfFilePages, buildPdf } = require('../services/submissionPdf');
 const { compareVietnameseName } = require('../services/vietnameseName');
-const { TRIAL_DIR, rmTrialFiles, jsonNames } = require('../services/trialGrading');
+const { TRIAL_DIR, rmTrialFiles, jsonNames, statusOf, hasQuota } = require('../services/trialGrading');
 const quick = require('../services/quickGrading');
 
 const router = express.Router();
-const MAX_BATCHES = 200;
-const MAX_PENDING_FILES = 400;
+const LIMITS = { staff: { batches: 200, files: 400, pdfMb: 100 }, trial: { batches: 20, files: 100, pdfMb: 30 } };
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024;
 const round2 = (x) => Math.round(x * 100) / 100;
 const fail = (res, status, message, code) => res.status(status).json(code ? { message, code } : { message });
@@ -48,7 +49,22 @@ function runMulter(mw) {
   });
 }
 
-router.use(authMiddleware, requireRole('teacher', 'admin'));
+router.use(authMiddleware, (req, res, next) => {
+  req.isStaff = quick.isStaff(req.user.role);
+  req.limits = req.isStaff ? LIMITS.staff : LIMITS.trial;
+  if (req.isStaff) return next();
+  const u = getDb().prepare('SELECT google_sub FROM users WHERE id=?').get(req.user.id);
+  if (!u?.google_sub) return fail(res, 403, 'Hãy liên kết tài khoản Google để dùng thử tính năng Chấm bài', 'GOOGLE_REQUIRED');
+  next();
+});
+const outOfQuota = (req) => !req.isStaff && !hasQuota(req.user.id);
+const failQuota = (res) => fail(res, 403, 'Bạn đã dùng hết lượt chấm thử', 'QUOTA_EXCEEDED');
+
+// Dung lượng: ảnh ≤ 20MB, PDF theo loại tài khoản. Trả về câu báo lỗi hoặc null
+function sizeError(req, files) {
+  const big = files.find((f) => f.size > (f.mimetype === 'application/pdf' ? req.limits.pdfMb * 1024 * 1024 : MAX_IMAGE_BYTES));
+  return big ? `Mỗi ảnh tối đa 20MB, mỗi file PDF tối đa ${req.limits.pdfMb}MB` : null;
+}
 
 // ── Định dạng dữ liệu trả về ─────────────────────────────────────────
 const BATCH_SELECT = `SELECT a.*,
@@ -56,6 +72,7 @@ const BATCH_SELECT = `SELECT a.*,
   (SELECT COUNT(*) FROM trial_submissions s WHERE s.assignment_id=a.id AND s.score IS NOT NULL) graded_count,
   (SELECT COUNT(*) FROM trial_submissions s WHERE s.assignment_id=a.id AND s.grading_status IN ('queued','grading')) active_count,
   (SELECT COUNT(*) FROM trial_submissions s WHERE s.assignment_id=a.id AND s.grading_status='failed') failed_count,
+  (SELECT COUNT(*) FROM trial_submissions s WHERE s.assignment_id=a.id AND s.grading_status='quota') locked_count,
   (SELECT AVG(s.score) FROM trial_submissions s WHERE s.assignment_id=a.id AND s.score IS NOT NULL) avg_score
   FROM trial_assignments a`;
 
@@ -84,6 +101,7 @@ function batchOut(a) {
     graded_count: a.graded_count || 0,
     active_count: a.active_count || 0,
     failed_count: a.failed_count || 0,
+    locked_count: a.locked_count || 0,
     avg_score: a.avg_score == null ? null : round2(a.avg_score),
   };
 }
@@ -119,7 +137,12 @@ function batchDetail(batchId) {
     if (ux !== uy) return ux ? 1 : -1;
     return compareVietnameseName(x.student_name, y.student_name);
   });
-  return { ...batchOut(a), submissions, ai_ready: claudeReady() };
+  let quota = null;
+  if (!quick.isStaff(db.prepare('SELECT role FROM users WHERE id=?').get(a.user_id)?.role)) {
+    const st = statusOf(a.user_id);
+    quota = { quota: st.quota, used: st.used, remaining: st.remaining, vip: st.vip };
+  }
+  return { ...batchOut(a), submissions, ai_ready: claudeReady(), quota };
 }
 
 function ownBatch(req, res) {
@@ -179,10 +202,8 @@ router.post(
     const bad = (status, msg) => { cleanup(); return fail(res, status, msg); };
 
     try {
-      const tooBigImg = [...pdfFiles, ...ansFiles].find(
-        (f) => f.mimetype !== 'application/pdf' && f.size > MAX_IMAGE_BYTES,
-      );
-      if (tooBigImg) return bad(413, 'Mỗi ảnh tối đa 20MB');
+      const tooBig = sizeError(req, [...pdfFiles, ...ansFiles]);
+      if (tooBig) return bad(413, tooBig);
 
       const rawTitle = String(req.body.title || '').trim();
       if (rawTitle.length > 120) return bad(400, 'Tên đợt tối đa 120 ký tự');
@@ -198,8 +219,8 @@ router.post(
       if (!ansFiles.length) return bad(400, 'Chưa chọn file đáp án');
 
       const db = getDb();
-      if (db.prepare('SELECT COUNT(*) c FROM trial_assignments WHERE user_id=? AND quick=1').get(req.user.id).c >= MAX_BATCHES) {
-        return bad(400, `Mỗi tài khoản tối đa ${MAX_BATCHES} đợt chấm nhanh — hãy xóa bớt đợt cũ`);
+      if (db.prepare('SELECT COUNT(*) c FROM trial_assignments WHERE user_id=? AND quick=1').get(req.user.id).c >= req.limits.batches) {
+        return bad(400, `Mỗi tài khoản tối đa ${req.limits.batches} đợt chấm nhanh — hãy xóa bớt đợt cũ`);
       }
 
       const mergedPdf = await mergeDocFiles(pdfFiles, 'Đề bài', createdFiles);
@@ -347,11 +368,8 @@ router.post(
     const cleanup = () => rmTrialFiles(uploaded.map((f) => f.filename));
     if (!uploaded.length) return fail(res, 400, 'Chưa chọn file bài làm');
 
-    const tooBigImg = uploaded.find((f) => f.mimetype !== 'application/pdf' && f.size > MAX_IMAGE_BYTES);
-    if (tooBigImg) {
-      cleanup();
-      return fail(res, 413, 'Mỗi ảnh tối đa 20MB');
-    }
+    const tooBig = sizeError(req, uploaded);
+    if (tooBig) { cleanup(); return fail(res, 413, tooBig); }
 
     const db = getDb();
     try {
@@ -361,8 +379,8 @@ router.post(
         if (!row) throw Object.assign(new Error('Không tìm thấy đợt chấm nhanh'), { status: 404 });
         if (row.split_status === 'splitting') throw Object.assign(new Error('Đang chia bài, đợi chia xong rồi hãy tải thêm'), { status: 409 });
         const cur = quick.parseQuickPages(row.quick_pages);
-        if (cur.length + uploaded.length > MAX_PENDING_FILES) {
-          throw Object.assign(new Error(`Mỗi đợt tối đa ${MAX_PENDING_FILES} file đang chờ chia`), { status: 400 });
+        if (cur.length + uploaded.length > req.limits.files) {
+          throw Object.assign(new Error(`Mỗi đợt tối đa ${req.limits.files} file đang chờ chia`), { status: 400 });
         }
         const next = [
           ...cur,
@@ -403,6 +421,7 @@ router.post('/:id/start', (req, res) => {
   if (a.split_status === 'splitting') return fail(res, 409, 'Đợt này đang chia bài');
   const pages = quick.parseQuickPages(a.quick_pages);
   if (!pages.length) return fail(res, 400, 'Chưa có file bài làm nào đang chờ chia');
+  if (outOfQuota(req)) return failQuota(res);
   if (!claudeReady()) return fail(res, 503, 'AI chấm bài đang tạm tắt, vui lòng thử lại sau', 'AI_OFF');
 
   const r = getDb().prepare(`
@@ -419,6 +438,7 @@ router.post('/:id/start', (req, res) => {
 router.post('/:id/grade', (req, res) => {
   const a = ownBatch(req, res);
   if (!a) return;
+  if (outOfQuota(req)) return failQuota(res);
   if (!claudeReady()) return fail(res, 503, 'AI chấm bài đang tạm tắt, vui lòng thử lại sau', 'AI_OFF');
 
   const db = getDb();
@@ -436,13 +456,12 @@ router.post('/:id/grade', (req, res) => {
   } else {
     targetIds = db.prepare(`
       SELECT id FROM trial_submissions
-      WHERE assignment_id=? AND (grading_status IS NULL OR grading_status='failed') AND score IS NULL
+      WHERE assignment_id=? AND (grading_status IS NULL OR grading_status IN ('failed','quota')) AND score IS NULL
       ORDER BY id
     `).all(a.id).map((r) => r.id);
   }
 
-  const queued = quick.enqueueGrading(targetIds);
-  res.json({ queued });
+  res.json(quick.enqueueGrading(targetIds)); // { queued, locked }
 });
 
 // ── Chi tiết / đổi tên / xóa đợt ─────────────────────────────────────
