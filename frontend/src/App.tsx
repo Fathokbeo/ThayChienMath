@@ -37,6 +37,8 @@ import StudentManagement from './pages/teacher/StudentManagement';
 import { NavTracker } from './lib/backNav';
 import { safeNext, homeAfterLogin } from './lib/navigation';
 import TeacherHomework from './pages/teacher/TeacherHomework';
+import QuickGrading from './pages/teacher/QuickGrading';
+import QuickGradingDetail from './pages/teacher/QuickGradingDetail';
 
 import StudentDashboard from './pages/student/StudentDashboard';
 import StudentClasses from './pages/student/StudentClasses';
@@ -118,6 +120,8 @@ function AppRoutes() {
         <Route path="courses" element={<TeacherCourses />} />
         <Route path="courses/:courseId" element={<TeacherCourseDetail />} />
         <Route path="classes/:id" element={<ClassDetail />} />
+        <Route path="homework/cham-nhanh" element={<QuickGrading />} />
+        <Route path="homework/cham-nhanh/:id" element={<QuickGradingDetail />} />
         <Route path="homework/:id" element={<HomeworkDetail />} />
         <Route path="homework" element={<TeacherHomework />} />
         <Route path="students" element={<StudentManagement />} />
