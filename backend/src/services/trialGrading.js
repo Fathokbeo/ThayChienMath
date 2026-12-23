@@ -85,6 +85,8 @@ function recoverInterrupted() {
   const msg = 'Bị gián đoạn, hãy chấm lại';
   const a = db.prepare("UPDATE trial_submissions SET grading_status='failed',grading_error=? WHERE grading_status='grading'").run(msg);
   // Chấm nhanh: đang chia bài dở → báo lỗi (ảnh vẫn còn trong quick_pages, bấm "Chia bài lại" là chạy tiếp)
+  // Bài mới xếp hàng, AI chưa chạy: trả lại lượt đã trừ (giáo viên / admin không tính lượt)
+  db.prepare("SELECT s.user_id FROM trial_submissions s JOIN users u ON u.id=s.user_id WHERE s.grading_status='queued' AND u.role NOT IN ('teacher','admin')").all().forEach((x) => refund(x.user_id));
   db.prepare("UPDATE trial_submissions SET grading_status='failed',grading_error=? WHERE grading_status='queued'").run(msg);
   db.prepare("UPDATE trial_assignments SET split_status='failed',split_error=? WHERE split_status='splitting'").run('Bị gián đoạn, hãy bấm chia bài lại');
   const b = db.prepare("UPDATE trial_assignments SET supplement_status='failed',supplement_error=? WHERE supplement_status='generating'").run('Bị gián đoạn, hãy soạn lại');
