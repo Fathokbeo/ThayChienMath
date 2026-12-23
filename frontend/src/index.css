@@ -444,8 +444,9 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .pay-copy code { flex: 1; min-width: 0; padding: 8px 10px; }
 .pay-test { display: flex; gap: 12px; align-items: center; background: #F7F7F9; border-radius: 12px; padding: 10px; font-size: 0.82rem; color: #515154; line-height: 1.5; }
 .pay-test img { width: 112px; height: 112px; border-radius: 8px; background: #fff; flex-shrink: 0; }
-.vip-plan-edit { display: grid; grid-template-columns: 1fr 1fr 1fr auto; gap: 6px 8px; align-items: end; background: #FFFCF8; border: 1px solid #F0E6DA; border-radius: 12px; padding: 10px; }
-.vip-plan-edit > .input { grid-column: 1 / -1; }
+.vip-plan-edit { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; align-items: end; background: #FFFCF8; border: 1px solid #F0E6DA; border-radius: 12px; padding: 10px; }
+.vip-plan-edit > .input { grid-column: 1 / -1; width: calc(100% - 42px); }
+.vip-plan-edit > .btn { position: absolute; top: 14px; right: 10px; }
 .vip-plan-edit label { display: flex; flex-direction: column; gap: 3px; font-size: 0.74rem; color: #86868B; }
 .vip-plan-edit label .input { height: 36px; }
 .pay-kind { width: 34px; height: 34px; border-radius: 10px; display: flex; align-items: center; justify-content: center; flex-shrink: 0; background: #E6F0F2; color: #1F5C68; }
@@ -467,6 +468,7 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .vip-btn { background: linear-gradient(135deg, #F6D48F, #E9A57E); color: #5A3410; font-weight: 700; }
 .vip-btn:hover:not(:disabled) { filter: brightness(1.04); }
 .vip-current { display: flex; align-items: center; gap: 8px; background: #FCF0E8; color: #8A4B2A; border-radius: 12px; padding: 10px 12px; font-size: 0.86rem; margin-bottom: 12px; }
+.vip-current svg { flex-shrink: 0; }
 .vip-plans { display: grid; gap: 10px; }
 .vip-plan { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; text-align: left; padding: 14px 16px; border-radius: 16px; border: 1.5px solid #ECE2D6; background: #FFFCF8; cursor: pointer; font: inherit; color: #1D1D1F; transition: border-color 0.15s ease, box-shadow 0.15s ease; }
 .vip-plan:hover { border-color: #E9A57E; box-shadow: 0 6px 18px rgba(233, 165, 126, 0.25); }

@@ -164,18 +164,19 @@ export default function PaymentsAdmin() {
         {/* 2. Gói VIP */}
         <section className="card pay-admin-card">
           <h3><Crown size={17} /> Gói VIP</h3>
-          <p className="pay-admin-sub">VIP tải được các file admin tích "Tài khoản VIP". File Word trừ 1 lượt cho mỗi file mới; PDF không giới hạn.</p>
+          <p className="pay-admin-sub">VIP tải được các file admin tích "Tài khoản VIP". File Word trừ 1 lượt cho mỗi file mới; PDF không giới hạn. Mỗi lần mua hoặc gia hạn được cộng thêm số "Lượt chấm bài" của gói.</p>
           {cfg.vip_plans.map((p, i) => (
             <div key={p.id} className="vip-plan-edit">
               <input className="input" value={p.name} onChange={(e) => setPlan(i, { name: e.target.value })} placeholder="Tên gói, vd VIP 1 tháng" />
               <label>Giá<input className="input" inputMode="numeric" value={p.price || ''} onChange={(e) => setPlan(i, { price: Number(e.target.value.replace(/\D/g, '')) })} /></label>
               <label>Số ngày<input className="input" inputMode="numeric" value={p.days || ''} onChange={(e) => setPlan(i, { days: Number(e.target.value.replace(/\D/g, '')) })} /></label>
               <label>Lượt tải Word<input className="input" inputMode="numeric" value={p.word_quota ?? ''} onChange={(e) => setPlan(i, { word_quota: Number(e.target.value.replace(/\D/g, '')) })} /></label>
+              <label>Lượt chấm bài<input className="input" inputMode="numeric" value={p.grade_quota ?? ''} onChange={(e) => setPlan(i, { grade_quota: Number(e.target.value.replace(/\D/g, '')) })} /></label>
               <button className="btn btn-ghost btn-sm btn-icon" title="Xóa gói" onClick={() => setCfg({ ...cfg, vip_plans: cfg.vip_plans.filter((_, k) => k !== i) })}><Trash2 size={15} /></button>
             </div>
           ))}
           <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button className="btn btn-ghost" onClick={() => setCfg({ ...cfg, vip_plans: [...cfg.vip_plans, { id: Math.random().toString(36).slice(2, 8), name: `VIP ${cfg.vip_plans.length ? cfg.vip_plans.length + 1 : 1} tháng`, price: 99000, days: 30, word_quota: 20 }] })}>
+            <button className="btn btn-ghost" onClick={() => setCfg({ ...cfg, vip_plans: [...cfg.vip_plans, { id: Math.random().toString(36).slice(2, 8), name: `VIP ${cfg.vip_plans.length ? cfg.vip_plans.length + 1 : 1} tháng`, price: 99000, days: 30, word_quota: 20, grade_quota: 20 }] })}>
               <Plus size={15} /> Thêm gói
             </button>
             <button className="btn btn-primary" disabled={saving} onClick={() => save()}>Lưu gói VIP</button>

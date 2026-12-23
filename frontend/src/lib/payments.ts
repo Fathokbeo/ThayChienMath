@@ -6,8 +6,8 @@ export type FileAccess = {
   base_price?: number | null; vip_price?: number | null;
   need_login?: boolean; vip_out_of_quota?: boolean; quota_left?: number;
 };
-export type VipPlan = { id: string; name: string; price: number; days: number; word_quota: number };
-export type VipStatus = { vip: boolean; vip_until: string | null; word_quota: number };
+export type VipPlan = { id: string; name: string; price: number; days: number; word_quota: number; grade_quota: number };
+export type VipStatus = { vip: boolean; vip_until: string | null; word_quota: number; grade_left?: number | null };
 export type PaymentOrder = {
   code: string; kind: 'vip' | 'file' | 'course'; title: string; amount: number; status: 'pending' | 'paid' | 'cancelled';
   exam_id?: number | null; file_kind?: 'pdf' | 'docx' | null; course_id?: number | null; class_id?: number | null;

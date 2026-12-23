@@ -57,7 +57,7 @@ export default function TrialGradingAdminCard() {
         <span style={{ width: 36, height: 36, borderRadius: 10, background: '#E6F0F3', color: '#1F5C68', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><ClipboardCheck size={19} /></span>
         <div style={{ flex: '1 1 220px', minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>Chấm bài AI — dùng thử</div>
-          <div style={muted}>1 lượt = AI chấm 1 bài hoặc soạn BT cá nhân hóa cho 1 đề. Khách phải liên kết Google mới dùng được; admin không giới hạn.</div>
+          <div style={muted}>1 lượt = AI chấm 1 bài hoặc soạn BT cá nhân hóa cho 1 đề. Khách phải liên kết Google mới dùng được; admin không giới hạn. Mỗi lần mua gói VIP được cộng thêm lượt, số lượt đặt ở Đăng ký & Thanh toán → Gói VIP.</div>
         </div>
       </div>
 
@@ -67,7 +67,7 @@ export default function TrialGradingAdminCard() {
           <input className="input" type="number" min={0} max={10000} step={1} value={normal} onChange={(e) => setNormal(e.target.value)} style={{ width: 120, minHeight: 36 }} />
         </label>
         <label style={{ display: 'flex', flexDirection: 'column', gap: 4, fontSize: '0.85rem', fontWeight: 600 }}>
-          Tài khoản VIP
+          VIP (tối thiểu)
           <input className="input" type="number" min={0} max={10000} step={1} value={vip} onChange={(e) => setVip(e.target.value)} style={{ width: 120, minHeight: 36 }} />
         </label>
         <button type="submit" className="btn btn-primary btn-sm" disabled={saving}><Save size={14} /> {saving ? 'Đang lưu…' : 'Lưu'}</button>

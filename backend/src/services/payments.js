@@ -5,6 +5,7 @@
 // gọi webhook /api/payments/webhook → khớp mã đơn + đủ tiền → đánh dấu đã trả, mở quyền ngay. Admin cũng xác nhận tay được.
 const crypto = require('crypto');
 const { ensureParentAccount } = require('./parentAccounts');
+const trial = require('./trialGrading');
 
 const ACCESS = ['account', 'student', 'vip', 'buy'];
 const STAFF = ['admin', 'teacher'];
@@ -20,6 +21,9 @@ const parseAccess = (v) => [...new Set(String(v || '').split(',').map((s) => s.t
 const accessString = (v) => parseAccess(Array.isArray(v) ? v.join(',') : v).join(',');
 const toPrice = (v) => { const n = parseInt(String(v ?? '').replace(/[^\d]/g, ''), 10); return Number.isFinite(n) && n > 0 ? n : null; };
 
+// Số lượt AI chấm bài cộng khi mua 1 gói VIP; gói cũ chưa đặt số này → lấy hạn mức VIP chung
+const gradeTurns = (db, v) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(10000, Math.max(0, n)) : trial.quotaVip(db); };
+
 // ── Cài đặt ─────────────────────────────────────────────────────────────
 function vipPlans(db) {
   try {
@@ -27,6 +31,7 @@ function vipPlans(db) {
     return (Array.isArray(list) ? list : []).map((p, i) => ({
       id: String(p.id || `g${i + 1}`), name: String(p.name || `Gói ${i + 1}`).slice(0, 60),
       price: toPrice(p.price) || 0, days: Math.max(1, parseInt(p.days, 10) || 30), word_quota: Math.max(0, parseInt(p.word_quota, 10) || 0),
+      grade_quota: gradeTurns(db, p.grade_quota),
     })).filter((p) => p.price > 0);
   } catch { return []; }
 }
@@ -54,6 +59,7 @@ function saveConfig(db, body) {
       setSetting(db, 'vip_plans', JSON.stringify(body.vip_plans.slice(0, 6).map((p, i) => ({
         id: String(p.id || crypto.randomBytes(3).toString('hex')).slice(0, 20), name: String(p.name || `Gói ${i + 1}`).slice(0, 60),
         price: toPrice(p.price) || 0, days: Math.max(1, parseInt(p.days, 10) || 30), word_quota: Math.max(0, parseInt(p.word_quota, 10) || 0),
+        grade_quota: gradeTurns(db, p.grade_quota),
       }))));
     }
   })();
@@ -163,7 +169,7 @@ function createOrder(db, user, body) {
   if (body.kind === 'vip') {
     const plan = cfg.vip_plans.find((p) => p.id === String(body.plan_id));
     if (!plan) throw new PaymentError(400, 'Gói VIP không hợp lệ');
-    item = { kind: 'vip', plan_id: plan.id, exam_id: null, file_kind: null, course_id: null, class_id: null, meta: null, amount: plan.price, title: `${plan.name} · ${plan.days} ngày` + (plan.word_quota ? ` · ${plan.word_quota} lượt tải Word` : '') };
+    item = { kind: 'vip', plan_id: plan.id, exam_id: null, file_kind: null, course_id: null, class_id: null, meta: null, amount: plan.price, title: `${plan.name} · ${plan.days} ngày` + (plan.word_quota ? ` · ${plan.word_quota} lượt tải Word` : '') + (plan.grade_quota ? ` · ${plan.grade_quota} lượt chấm bài` : '') };
   } else if (body.kind === 'file') {
     const fileKind = body.file_kind === 'pdf' ? 'pdf' : 'docx';
     const exam = db.prepare('SELECT * FROM exam_papers WHERE id=? AND active=1').get(body.exam_id);
@@ -238,7 +244,8 @@ function markPaid(db, orderId, { amount, via, txn }) {
       db.prepare("INSERT OR REPLACE INTO exam_unlocks (user_id, exam_id, kind, source) VALUES (?,?,?,'buy')").run(o.user_id, o.exam_id, o.file_kind);
     }
     if (o.kind === 'vip' && o.user_id) {
-      const plan = vipPlans(db).find((p) => p.id === o.plan_id) || { days: 30, word_quota: 0 };
+      const plan = vipPlans(db).find((p) => p.id === o.plan_id) || { days: 30, word_quota: 0, grade_quota: gradeTurns(db) };
+      trial.grantTurns(db, o.user_id, plan.grade_quota);
       const u = db.prepare('SELECT vip_until FROM users WHERE id=?').get(o.user_id);
       const from = u?.vip_until && new Date(u.vip_until) > new Date() ? new Date(u.vip_until) : new Date();
       from.setDate(from.getDate() + plan.days);
@@ -343,7 +350,7 @@ function logWebhook(db, authorized, body, results) {
 // Trạng thái VIP gửi cho người dùng (trang tài khoản, trang đề)
 function vipStatus(db, user) {
   const u = userRow(db, user);
-  return { vip: isVip(u), vip_until: u?.vip_until || null, word_quota: u?.vip_word_quota || 0 };
+  return { vip: isVip(u), vip_until: u?.vip_until || null, word_quota: u?.vip_word_quota || 0, grade_left: u ? trial.statusOf(u.id).remaining : 0 };
 }
 
 module.exports = {

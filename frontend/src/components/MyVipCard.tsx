@@ -45,7 +45,7 @@ export default function MyVipCard({ isMobile }: { isMobile: boolean }) {
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 800, fontSize: '1.05rem' }}>{me.vip ? 'Tài khoản VIP' : 'Tài khoản thường'}</div>
           <div style={{ fontSize: '0.86rem', color: '#6E6E73' }}>
-            {me.vip ? `Hạn dùng đến ${fmtDate(me.vip_until)} · còn ${me.word_quota} lượt tải file Word`
+            {me.vip ? `Hạn dùng đến ${fmtDate(me.vip_until)} · còn ${me.word_quota} lượt tải file Word${me.grade_left != null ? `, ${me.grade_left} lượt chấm bài` : ''}`
               : IS_NATIVE ? 'Các file đã mở khóa cho tài khoản của bạn.' : 'Nâng cấp VIP để tải các đề dành cho VIP, gồm cả bản Word sửa được.'}
           </div>
         </div>

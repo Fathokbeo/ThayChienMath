@@ -295,7 +295,7 @@ export default function AccountPage() {
                   </div>
                   <div style={{ fontSize: '0.86rem', color: '#6E6E73', marginTop: 2 }}>
                     {data.vip.vip
-                      ? `Hạn dùng đến ${fmtDate(data.vip.vip_until)} · còn ${data.vip.word_quota} lượt tải Word`
+                      ? `Hạn dùng đến ${fmtDate(data.vip.vip_until)} · còn ${data.vip.word_quota} lượt tải Word${data.vip.grade_left != null ? `, ${data.vip.grade_left} lượt chấm bài` : ''}`
                       : IS_NATIVE
                         ? 'Các quyền đã mở khóa sẽ hiển thị tại đây.'
                         : 'Nâng cấp VIP để tải đề dành cho VIP và nhận giá ưu đãi khi mua file / khóa học.'}

@@ -92,11 +92,6 @@ export default function TrialGrading() {
 
   const activeTab = resolvedTab as TabSlug;
   const isStaff = user?.role === 'teacher' || user?.role === 'admin';
-  // Lượt của VIP là tổng cố định, mua thêm không cộng lượt chấm → đang VIP mà hết lượt thì không mời mua nữa
-  const openVip = () => {
-    if (activeStatus?.vip) toast.info('Bạn đã dùng hết lượt chấm của gói VIP. Liên hệ trung tâm để có thêm lượt.');
-    else setVipOpen(true);
-  };
   const handleVipPaid = () => {
     loadStatus();
     setVipTick((t) => t + 1);
@@ -209,7 +204,7 @@ export default function TrialGrading() {
               base="/cham-thu/cham-nhanh"
               isTrial={!isStaff}
               onQuotaChange={loadStatus}
-              onOpenVip={openVip}
+              onOpenVip={() => setVipOpen(true)}
               vipRefreshTick={vipTick}
             />
           ) : (
@@ -217,7 +212,7 @@ export default function TrialGrading() {
               base="/cham-thu/cham-nhanh"
               isTrial={!isStaff}
               onQuotaChange={loadStatus}
-              onOpenVip={openVip}
+              onOpenVip={() => setVipOpen(true)}
             />
           )
         ) : activeTab === 'de-cham' ? (
@@ -249,7 +244,6 @@ export default function TrialGrading() {
       {user && canUse && (
         <QuickVipModal
           open={vipOpen}
-          gradeQuota={activeStatus?.vip_quota}
           onClose={() => setVipOpen(false)}
           onPaid={handleVipPaid}
         />

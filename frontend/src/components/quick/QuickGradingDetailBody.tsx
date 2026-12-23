@@ -564,7 +564,7 @@ export default function QuickGradingDetailBody({
               <div className="quick-locked-title">
                 {batch.active_count > 0 ? 'Đang chấm' : 'Đã chấm'} {normalSubs.length} học sinh theo số lượt còn lại. Còn {lockedSubs.length} học sinh chưa chấm
               </div>
-              {(IS_NATIVE || quotaInfo?.vip) && (
+              {IS_NATIVE && (
                 <div className="quick-locked-note">Liên hệ trung tâm để có thêm lượt.</div>
               )}
             </div>
@@ -579,9 +579,9 @@ export default function QuickGradingDetailBody({
           </div>
 
           <div className="quick-locked-actions">
-            {!IS_NATIVE && onOpenVip && !quotaInfo?.vip && (remainingQuota ?? 0) < lockedSubs.length && (
+            {!IS_NATIVE && onOpenVip && (remainingQuota ?? 0) < lockedSubs.length && (
               <button type="button" className="btn vip-btn" onClick={onOpenVip}>
-                <Crown size={15} /> Nâng cấp VIP để chấm tiếp
+                <Crown size={15} /> {quotaInfo?.vip ? 'Mua thêm lượt chấm' : 'Nâng cấp VIP để chấm tiếp'}
               </button>
             )}
             {(remainingQuota == null || remainingQuota > 0) && (

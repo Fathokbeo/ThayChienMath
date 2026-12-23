@@ -806,6 +806,8 @@ function initSchema() {
       created_at TEXT
     );
   `);
+  // Lượt chấm cộng thêm nhờ mua gói VIP (mỗi lần mua cộng 1 lần, không mất khi VIP hết hạn)
+  if (!db.prepare('PRAGMA table_info(trial_usage)').all().some(c => c.name === 'bonus')) db.exec('ALTER TABLE trial_usage ADD COLUMN bonus INTEGER NOT NULL DEFAULT 0');
   ins.run('trial_quota_normal', '3');
   ins.run('trial_quota_vip', '20');
 

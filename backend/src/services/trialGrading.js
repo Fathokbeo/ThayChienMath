@@ -14,13 +14,25 @@ function setting(db, key, def) {
 const quotaNormal = (db) => setting(db, 'trial_quota_normal', 3);
 const quotaVip = (db) => setting(db, 'trial_quota_vip', 20);
 
-// Hạn mức của 1 tài khoản (admin: null = không giới hạn)
+// Hạn mức của 1 tài khoản (admin: null = không giới hạn) = lượt miễn phí + lượt cộng khi mua VIP;
+// đang là VIP (kể cả admin bật tay) thì tối thiểu bằng hạn mức VIP.
 function quotaOf(db, u) {
   if (!u) return 0;
   if (u.role === 'admin') return null;
-  return isVip(u) ? quotaVip(db) : quotaNormal(db);
+  const own = quotaNormal(db) + (db.prepare('SELECT bonus FROM trial_usage WHERE user_id=?').get(u.id)?.bonus || 0);
+  return isVip(u) ? Math.max(quotaVip(db), own) : own;
 }
 const usedOf = (db, userId) => db.prepare('SELECT used FROM trial_usage WHERE user_id=?').get(userId)?.used || 0;
+
+// Mua gói VIP: cộng thêm `turns` lượt vào số lượt CÒN LẠI. Gọi TRƯỚC khi gia hạn vip_until, trong cùng transaction ghi đơn đã trả.
+// Tính từ max(hạn mức, đã dùng): người từng dùng quá hạn mức (VIP cũ đã hết hạn) mua lại vẫn nhận đủ lượt.
+function grantTurns(db, userId, turns) {
+  const u = db.prepare('SELECT id,role,vip_until FROM users WHERE id=?').get(userId);
+  const quota = quotaOf(db, u);
+  if (!u || quota === null || !(turns > 0)) return;
+  const bonus = Math.max(quota, usedOf(db, userId)) + turns - quotaNormal(db);
+  db.prepare('INSERT INTO trial_usage (user_id,used,bonus) VALUES (?,0,?) ON CONFLICT(user_id) DO UPDATE SET bonus=excluded.bonus').run(userId, bonus);
+}
 
 function statusOf(userId) {
   const db = getDb();
@@ -35,7 +47,6 @@ function statusOf(userId) {
     quota,
     used,
     remaining: quota === null ? null : Math.max(0, quota - used),
-    vip_quota: quotaVip(db), // tổng lượt khi là VIP — ghi vào các gói trong hộp nâng cấp
     ai_ready: claudeReady(),
   };
 }
@@ -94,4 +105,4 @@ function recoverInterrupted() {
   if (a.changes || b.changes) console.log(`[trial] Đánh dấu gián đoạn: ${a.changes} bài chấm, ${b.changes} lượt soạn BT`);
 }
 
-module.exports = { TRIAL_DIR, isVip, quotaNormal, quotaVip, quotaOf, statusOf, hasQuota, consume, refund, rmTrialFiles, jsonNames, recoverInterrupted };
+module.exports = { TRIAL_DIR, isVip, quotaNormal, quotaVip, quotaOf, statusOf, grantTurns, hasQuota, consume, refund, rmTrialFiles, jsonNames, recoverInterrupted };

@@ -4,7 +4,7 @@ import type { SuppItem } from '../SupplementPanel';
 
 // Kiểu dữ liệu & tiện ích dùng chung cho trang "Chấm bài AI — Dùng thử" (/cham-thu) — theo .delegate/trial-contract.md
 
-export type TrialStatus = { linked: boolean; vip: boolean; is_admin: boolean; quota: number | null; used: number; remaining: number | null; ai_ready: boolean; vip_quota?: number };
+export type TrialStatus = { linked: boolean; vip: boolean; is_admin: boolean; quota: number | null; used: number; remaining: number | null; ai_ready: boolean };
 
 export type TrialAssignment = {
   id: number; title: string; max_score: number; note: string | null;
