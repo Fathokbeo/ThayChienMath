@@ -173,10 +173,10 @@ export default function AdminCourseDetail() {
                     Chi tiết <ChevronRight size={13} />
                   </button>
                 </Link>
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(cls)}>
+                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(cls)} title="Sửa lớp" aria-label="Sửa lớp">
                   <Edit size={14} />
                 </button>
-                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteClass(cls)}>
+                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteClass(cls)} title="Xóa lớp" aria-label="Xóa lớp">
                   <Trash2 size={14} />
                 </button>
               </div>

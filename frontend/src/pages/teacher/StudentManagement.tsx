@@ -80,7 +80,7 @@ export default function StudentManagement() {
 
   return (
     <div className="fade-in">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
+      <div className="page-head">
         <h1 className="page-title" style={{ margin: 0 }}>Quản lý học sinh</h1>
         <button className="btn btn-primary" onClick={() => setModal(true)}><Plus size={16} /> Thêm học sinh</button>
       </div>
@@ -90,15 +90,15 @@ export default function StudentManagement() {
         <input className="input" style={{ paddingLeft: 32 }} placeholder="Tìm học sinh..." value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
 
-      <div className="table-wrap">
+      <div className="table-wrap table-cards">
         <table>
           <thead><tr><th>#</th><th>Họ tên</th><th>Tên đăng nhập</th><th>Lớp học</th><th>Số điện thoại</th><th>Thao tác</th></tr></thead>
           <tbody>
             {filtered.map((s, i) => (
               <tr key={s.id}>
-                <td style={{ color: '#86868B' }}>{i + 1}</td>
-                <td><strong>{s.full_name}</strong></td>
-                <td style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{s.username}</td>
+                <td className="tc-hide" style={{ color: '#86868B' }}>{i + 1}</td>
+                <td className="tc-l"><strong>{s.full_name}</strong></td>
+                <td className="tc-r" style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{s.username}</td>
                 <td>
                   {s.classes && s.classes.length > 0 ? (
                     <div style={{ display: 'flex', flexWrap: 'wrap', gap: 4 }}>
@@ -112,8 +112,8 @@ export default function StudentManagement() {
                     <span className="badge badge-gray" style={{ fontSize: '0.72rem' }}>Chưa có lớp</span>
                   )}
                 </td>
-                <td style={{ color: '#6E6E73' }}>{s.parent_phone || '—'}</td>
-                <td>
+                <td className="tc-l" data-label="SĐT" style={{ color: '#6E6E73' }}>{s.parent_phone || '—'}</td>
+                <td className="tc-r">
                   {s.classes && s.classes.length > 0 ? (
                     <button className="btn btn-ghost btn-sm" onClick={() => openClassModal(s)} title="Đổi lớp">
                       <ArrowRightLeft size={13} /> Đổi lớp
@@ -126,7 +126,7 @@ export default function StudentManagement() {
                 </td>
               </tr>
             ))}
-            {filtered.length === 0 && <tr><td colSpan={6} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không có học sinh</td></tr>}
+            {filtered.length === 0 && <tr className="tc-note"><td colSpan={6} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không có học sinh</td></tr>}
           </tbody>
         </table>
       </div>

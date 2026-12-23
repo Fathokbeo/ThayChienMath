@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen, ClipboardCheck, ChevronLeft, ChevronRight, Sparkles, ShoppingBag } from 'lucide-react';
+import { BookOpen, ClipboardCheck, ChevronLeft, ChevronRight, Sparkles, ShoppingBag, Phone } from 'lucide-react';
 import { fileUrl } from '../lib/api';
 import { gradeLabel } from '../lib/publicSite';
-import { vnd } from '../lib/payments';
+import { vnd, coursePrice } from '../lib/payments';
 import { IS_NATIVE } from '../lib/native';
 import { useAuth } from '../contexts/AuthContext';
 import CourseBuyModal from './CourseBuyModal';
@@ -47,6 +47,7 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
           const isOnline = c.course_type === 'online';
           const canRegister = !isOnline && !!c.open_registration;
           const canBuy = !IS_NATIVE && isOnline && !!c.sale;
+          const askToBuy = isOnline && !c.sale && !IS_NATIVE; // khóa online chưa bật bán qua QR → vẫn có lối liên hệ để mua
           return (
           <div key={c.id} className="course-slide">
             <Link to={`/courses/${c.id}`} style={{ display: 'block', position: 'relative' }}>
@@ -70,7 +71,7 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
               {c.description && <p className="clamp-3" style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#6E6E73', lineHeight: 1.5 }}>{c.description}</p>}
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 4 }}>
                 <span style={{ fontSize: '0.8rem', color: '#86868B' }}>Học phí</span>
-                <span style={{ fontWeight: 800, fontSize: '1.08rem', color: c.price ? '#B8673E' : '#86868B' }}>{c.price || 'Liên hệ'}</span>
+                <span style={{ fontWeight: 800, fontSize: '1.08rem', color: c.price ? '#B8673E' : '#86868B' }}>{coursePrice(c.price) || 'Liên hệ'}</span>
               </div>
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
                 {canBuy && (
@@ -92,12 +93,17 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
                     <ShoppingBag size={14} /> Mua khóa học{c.sale_price_effective ? ` · ${vnd(c.sale_price_effective)}` : ''}
                   </button>
                 )}
-                <div style={{ display: 'grid', gridTemplateColumns: canRegister ? '1fr 1fr' : '1fr', gap: 8 }}>
+                <div style={{ display: 'grid', gridTemplateColumns: canRegister || askToBuy ? '1fr 1fr' : '1fr', gap: 8 }}>
                   <Link to={`/courses/${c.id}`} className="btn btn-outline btn-sm" style={{ justifyContent: 'center' }}>Chi tiết</Link>
                   {canRegister && (
                     <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: 'center', border: '1px solid #DCDCE1' }} onClick={() => onRegister(c)}>
                       <ClipboardCheck size={14} /> Đăng ký
                     </button>
+                  )}
+                  {askToBuy && (
+                    <a href="#contact" className="btn btn-ghost btn-sm" style={{ justifyContent: 'center', border: '1px solid #DCDCE1' }}>
+                      <Phone size={14} /> Liên hệ
+                    </a>
                   )}
                 </div>
               </div>

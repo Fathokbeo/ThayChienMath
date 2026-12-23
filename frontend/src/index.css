@@ -158,6 +158,10 @@ textarea.input { resize: vertical; min-height: 88px; line-height: 1.5; }
 .form-group { margin-bottom: 1.05rem; }
 input[type="checkbox"], input[type="radio"] { accent-color: var(--tc-accent); }
 
+/* Tailwind đặt mọi svg là display:block → biểu tượng đứng trong câu chữ bị đẩy lên trên chữ. Trả về nằm cùng dòng
+   (trong khung flex không ảnh hưởng gì; :where để class như .pub-icon vẫn ẩn/hiện được) */
+:where(svg.lucide) { display: inline-block; }
+
 /* ── Nhãn ────────────────────────────────────────────────── */
 .badge { display: inline-flex; align-items: center; white-space: nowrap; flex-shrink: 0; padding: 2px 9px; border-radius: 99px; font-size: 0.76rem; font-weight: 600; line-height: 1.4; }
 .badge-red { background: var(--tc-rust-tint); color: var(--tc-rust); }
@@ -174,6 +178,57 @@ th { padding: 0.85rem 1rem; text-align: left; font-weight: 600; color: var(--tc-
 td { padding: 0.85rem 1rem; border-bottom: 1px solid var(--tc-line); font-size: 0.9rem; }
 tbody tr:last-child td { border-bottom: none; }
 tbody tr:hover { background: var(--tc-surface-2); }
+
+/* Bảng → thẻ trên điện thoại / máy tính bảng dọc: <div class="table-wrap table-cards">, mỗi <tr> thành 1 thẻ 2 cột.
+   Class cho <td>: tc-l (nửa trái) · tc-r (nửa phải, căn phải) · mặc định cả hàng · tc-hide (ẩn trên thẻ);
+   data-label = nhãn nhỏ đứng trước giá trị. Muốn giữ ô "Chọn tất cả" ở tiêu đề: thêm class tc-pick. */
+@media (max-width: 900px) {
+  .desk-only { display: none; }
+  .table-cards { background: none; border-radius: 0; overflow: visible; }
+  .table-cards table { display: block; background: none; }
+  .table-cards thead { display: none; }
+  .table-cards tbody { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 320px), 1fr)); gap: 10px; }
+  .table-cards tr { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px 10px; align-items: center; align-content: start; background: var(--tc-surface); border-radius: 14px; padding: 12px 14px; }
+  .table-cards td { display: block; grid-column: 1 / -1; padding: 0; border: 0; min-width: 0; overflow-wrap: anywhere; }
+  .table-cards td.tc-l { grid-column: 1; }
+  .table-cards td.tc-r { grid-column: 2; justify-self: end; text-align: right; }
+  .table-cards td.tc-hide { display: none; }
+  .table-cards td[data-label]::before { content: attr(data-label) ' '; font-family: var(--tc-font); font-size: 0.78rem; color: #86868B; margin-right: 4px; }
+  .table-cards tr.tc-note { grid-column: 1 / -1; }
+  .table-cards .btn { white-space: nowrap; }
+  .table-cards .tc-full .btn { flex: 1 1 auto; justify-content: center; }
+  .table-cards.tc-pick thead { display: block; padding: 0 14px 10px; }
+  .table-cards.tc-pick thead tr { display: flex; align-items: center; gap: 8px; background: none; padding: 0; }
+  .table-cards.tc-pick th { display: none; }
+  .table-cards.tc-pick th.tc-all { display: flex; align-items: center; gap: 8px; width: auto !important; padding: 0; border: 0; }
+  .table-cards.tc-pick th.tc-all::after { content: 'Chọn tất cả'; }
+  .table-cards.tc-pick tbody tr { grid-template-columns: auto minmax(0, 1fr) auto; }
+  .table-cards.tc-pick td.tc-check { grid-column: 1; }
+  .table-cards.tc-pick td.tc-l { grid-column: 2; }
+  .table-cards.tc-pick td.tc-r { grid-column: 3; }
+  .table-cards.tc-pick td.tc-body { grid-column: 2 / -1; }
+}
+
+/* Thanh tab trong trang lớp: điện thoại chia đều 1 hàng (biểu tượng trên, chữ dưới), không rớt tab cuối xuống dòng */
+.class-tabs { display: flex; gap: 4px; background: #F2F2F4; padding: 4px; border-radius: 10px; width: fit-content; max-width: 100%; }
+.class-tabs .btn { background: transparent; color: #6E6E73; gap: 6px; }
+.class-tabs .btn.active { background: #fff; color: #1F5C68; box-shadow: 0 2px 6px rgba(0,0,0,0.08); }
+.class-actions { display: flex; justify-content: flex-end; gap: 8px; margin-bottom: 12px; }
+@media (max-width: 768px) {
+  .class-tabs { width: 100%; }
+  .class-tabs .btn { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 3px; padding: 7px 4px; font-size: 0.78rem; line-height: 1.25; text-align: center; border-radius: 8px; }
+  .class-actions { display: grid; grid-template-columns: 1fr 1fr; }
+  .class-actions .btn { padding-left: 8px; padding-right: 8px; }
+  .class-actions .btn-primary { grid-column: 1 / -1; order: -1; }
+}
+
+/* Bảng xếp hạng trên điện thoại: bỏ 2 cột phụ, số bài hiện dưới tên */
+.rank-sub { display: none; }
+@media (max-width: 600px) { .rank-table .rank-extra { display: none; } .rank-sub { display: block; } }
+
+/* Tiêu đề trang + nút chính: điện thoại nút không bị ép xuống 2 dòng */
+.page-head { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 1.5rem; }
+.page-head .btn { white-space: nowrap; }
 
 /* ── Vùng an toàn (thanh trạng thái / thanh cử chỉ) ─────────
    App Android chạy tràn viền: Capacitor (SystemBars, insetsHandling "css") gắn --safe-area-inset-* đúng
@@ -443,7 +498,10 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 /* ── Thẻ số liệu: nhãn + biểu tượng nhỏ ở trên, con số lớn ở dưới ── */
 .stat-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 12px; }
 /* Điện thoại: 2 ô mỗi hàng thay vì 1 — số liệu gọn trong một màn hình, không đẩy nội dung bên dưới xuống quá xa */
-@media (max-width: 480px) { .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; } }
+@media (max-width: 480px) {
+  .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .stat-grid > .stat-card:last-child:nth-child(odd) { grid-column: 1 / -1; } /* số ô lẻ: ô cuối trải hết hàng, không để hở nửa trống */
+}
 .stat-card {
   background: var(--tc-surface); border-radius: var(--tc-radius);
   padding: 1rem 1.15rem 1.1rem;
@@ -580,6 +638,7 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .hw-section-label { font-size: 0.76rem; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; margin: 0 0 8px 2px; }
 .hw-chapter-head { display: flex; align-items: center; gap: 8px; margin-bottom: 6px; }
 .hw-chapter-toggle { flex: 1; min-width: 0; display: flex; align-items: center; gap: 8px; border: 0; background: none; padding: 4px 2px; font-family: inherit; font-size: 0.95rem; font-weight: 700; color: var(--tc-ink); cursor: pointer; text-align: left; }
+@media (max-width: 768px) { .hw-chapter-toggle { min-height: 40px; } .hw-search input { font-size: 16px; min-height: 44px; } }
 .hw-chapter-dot { width: 8px; height: 8px; border-radius: 50%; flex-shrink: 0; }
 .hw-chapter-title { min-width: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; line-height: 1.3; }
 .hw-chapter-count { font-size: 0.8rem; font-weight: 500; color: #86868B; }
@@ -743,7 +802,10 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
   .search-pill .search-text, .search-pill .kbd { display: none; }
   .search-pill { width: 36px; padding: 0; justify-content: center; background: transparent; }
   .content-area { padding: 1.4rem 16px calc(var(--tc-tabbar-h) + var(--sa-bottom) + 1.5rem); }
+  /* Thanh trên cùng: 4 nút + tên web phải vừa cả máy 360px — bớt lề, tên dài thì rút gọn chứ không đè lên nút */
+  .pub-bar { padding-left: 14px !important; padding-right: 14px !important; }
   .pub-nav { gap: 6px; }
+  .pub-nav > * { margin-left: 0 !important; }
   .pub-label { display: none; }
   .pub-icon { display: block; }
   .pub-btn { width: 40px; height: 40px; padding: 0 !important; justify-content: center; }
@@ -1059,11 +1121,19 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
   /* Điện thoại: 6 tab xuống 2 hàng, giãn đều — thấy đủ cả tab Nhận xét / Thống kê / Bổ trợ */
   .hd-tabs { flex-wrap: wrap; overflow: visible; }
   .hd-tabs .btn { flex: 1 1 auto; justify-content: center; padding-left: 8px; padding-right: 8px; }
-  .hd-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .hd-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .hd-actions .btn { justify-content: center; padding-left: 6px; padding-right: 6px; }
 }
+.hd-files { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; }
+/* Danh sách nộp bài trên thẻ (≤900px): tên + điểm → trạng thái + giờ nộp → số lần + người chấm → xem bài → thao tác */
+@media (max-width: 900px) {
+  .hd-table .hd-name { order: 1; } .hd-table .hd-c2 { order: 2; } .hd-table .hd-c3 { order: 3; }
+  .hd-table .hd-c4 { order: 4; } .hd-table .hd-c5 { order: 5; } .hd-table .hd-c6 { order: 6; }
+  .hd-files { flex-direction: row; gap: 6px; }
+  .hd-files .btn { flex: 1; justify-content: center; }
+}
 /* Bảng học sinh quá rộng → cuộn ngang, cột tên đứng yên bên trái để không lạc dòng */
-@media (max-width: 1100px) {
+@media (min-width: 901px) and (max-width: 1100px) {
   .hd-table th:first-child, .hd-table td:first-child { position: sticky; left: 0; z-index: 1; background: var(--tc-surface, #fff); box-shadow: 1px 0 0 #EDEDF0; }
 }
 
@@ -1158,7 +1228,7 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 @media (max-width: 768px) {
   .acc-hero { padding: 1.2rem; }
   .acc-hero-actions { width: 100%; }
-  .acc-hero-actions > * { flex: 1; justify-content: center; }
+  .acc-hero-actions > * { flex: 1 1 auto; justify-content: center; white-space: nowrap; padding-left: 12px; padding-right: 12px; }
   .acc-grid { grid-template-columns: 1fr; }
   .acc-card { padding: 1.15rem; border-radius: 16px; }
 }

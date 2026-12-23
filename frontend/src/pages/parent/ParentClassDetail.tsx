@@ -165,16 +165,16 @@ export default function ParentClassDetail() {
       {cls.history.length > 0 && (
         <section style={{ marginBottom: '2rem' }}>
           <SectionHeader title="Kết quả các tháng" />
-          <div className="table-wrap" style={{ background: '#fff', borderRadius: 18 }}>
+          <div className="table-wrap table-cards">
             <table>
               <thead><tr><th>Tháng</th><th>Điểm TB của con</th><th>TB cả lớp</th><th>Thứ hạng</th></tr></thead>
               <tbody>
                 {cls.history.map((r: any) => (
                   <tr key={r.month}>
-                    <td>{monthLabel(r.month)}</td>
-                    <td><strong>{fmtScore(r.avg)}</strong></td>
-                    <td style={{ color: '#6E6E73' }}>{fmtScore(r.class_avg)}</td>
-                    <td style={{ color: '#6E5A94', fontWeight: 600 }}>{r.rank ? `${r.rank}/${r.total}` : '—'}</td>
+                    <td className="tc-l"><strong>{monthLabel(r.month)}</strong></td>
+                    <td className="tc-r" data-label="Điểm TB của con"><strong>{fmtScore(r.avg)}</strong></td>
+                    <td className="tc-l" data-label="TB cả lớp" style={{ color: '#6E6E73' }}>{fmtScore(r.class_avg)}</td>
+                    <td className="tc-r" data-label="Thứ hạng" style={{ color: '#6E5A94', fontWeight: 600 }}>{r.rank ? `${r.rank}/${r.total}` : '—'}</td>
                   </tr>
                 ))}
               </tbody>

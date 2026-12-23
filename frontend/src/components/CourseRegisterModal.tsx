@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { CheckCircle2, CalendarClock } from 'lucide-react';
 import Modal from './Modal';
+import { coursePrice } from '../lib/payments';
 import api from '../lib/api';
 import { useAuth } from '../contexts/AuthContext';
 import { fmtSlot, fmtSlotTime, type PlacementSlot } from '../lib/publicSite';
@@ -67,7 +68,7 @@ export default function CourseRegisterModal({ course, onClose }: { course: Cours
         <form onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {course?.price && (
             <div style={{ background: '#E5F1EA', color: '#2F6B4E', borderRadius: 12, padding: '0.6rem 0.85rem', fontSize: '0.9rem' }}>
-              Học phí: <strong>{course.price}</strong>
+              Học phí: <strong>{coursePrice(course.price)}</strong>
             </div>
           )}
           {intro && <div style={{ whiteSpace: 'pre-wrap', fontSize: '0.9rem', color: '#515154', lineHeight: 1.55 }}>{intro}</div>}

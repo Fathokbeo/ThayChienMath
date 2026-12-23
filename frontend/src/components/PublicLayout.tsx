@@ -130,16 +130,16 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
   return (
     <div style={{ minHeight: '100vh', background: '#F5F5F7', display: 'flex', flexDirection: 'column' }}>
       {/* Navbar */}
-      <nav style={{
+      <nav className="pub-bar" style={{
         position: 'sticky', top: 0, zIndex: 100,
         background: '#FFFFFF',
         borderBottom: `1px solid ${scrolled ? 'rgba(0,0,0,0.12)' : 'rgba(0,0,0,0.06)'}`,
         transition: 'border-color 0.2s', padding: 'var(--sa-top) 22px 0',
       }}>
         <div style={{ maxWidth: PAGE_MAX, margin: '0 auto', display: 'flex', alignItems: 'center', justifyContent: 'space-between', height: 52 }}>
-          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 9, textDecoration: 'none', color: '#1D1D1F', fontWeight: 700, letterSpacing: '-0.02em', flexShrink: 0, whiteSpace: 'nowrap' }}>
-            <img src="/logo.png" alt={brand} style={{ width: 28, height: 28, borderRadius: 7 }} />
-            {brand}
+          <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 9, textDecoration: 'none', color: '#1D1D1F', fontWeight: 700, letterSpacing: '-0.02em', minWidth: 0, flexShrink: narrowNav ? 1 : 0, whiteSpace: 'nowrap' }}>
+            <img src="/logo.png" alt="" style={{ width: 28, height: 28, borderRadius: 7, flexShrink: 0 }} />
+            <span style={{ minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis' }}>{brand}</span>
           </Link>
 
           {/* Ô tìm đề ở giữa thanh (máy tính); điện thoại thành nút kính lúp trong nhóm nút bên phải */}

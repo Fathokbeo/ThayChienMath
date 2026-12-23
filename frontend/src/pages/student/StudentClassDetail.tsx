@@ -620,14 +620,13 @@ export default function StudentClassDetail() {
       </div>
 
       {/* Tabs: Nội dung / Bài tập cần làm / Xếp hạng */}
-      <div style={{ display: 'flex', gap: 4, background: '#F2F2F4', padding: 4, borderRadius: 10, marginBottom: '1.25rem', width: isMobile ? '100%' : 'fit-content', flexWrap: 'wrap' }}>
+      <div className="class-tabs" style={{ marginBottom: '1.25rem' }}>
         {[
           { key: 'content' as const, label: 'Nội dung', icon: Layers },
           { key: 'todo' as const, label: `Bài tập cần làm (${todoHomework.length})`, icon: ClipboardList },
           { key: 'ranking' as const, label: 'Xếp hạng', icon: Trophy },
         ].map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setActiveTab(key)} className="btn"
-            style={{ background: activeTab === key ? 'white' : 'transparent', boxShadow: activeTab === key ? '0 2px 6px rgba(0,0,0,0.08)' : 'none', color: activeTab === key ? '#1F5C68' : '#6E6E73', border: 'none', gap: 6 }}>
+          <button key={key} onClick={() => setActiveTab(key)} className={`btn${activeTab === key ? ' active' : ''}`} aria-pressed={activeTab === key}>
             <Icon size={15} />{label}
           </button>
         ))}

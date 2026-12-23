@@ -4,7 +4,7 @@ import api, { fileUrl } from '../../lib/api';
 import Modal from '../../components/Modal';
 import { toast } from '../../components/Toast';
 import { Plus, Edit, Trash2, BookOpen, School, Users, ChevronRight, Home, QrCode } from 'lucide-react';
-import { vnd } from '../../lib/payments';
+import { vnd, coursePrice, priceDigits } from '../../lib/payments';
 
 interface Course {
   id: number;
@@ -207,11 +207,14 @@ export default function CourseManagement() {
               <h3 style={{ margin: '0 0 6px', fontSize: '1rem', fontWeight: 700 }}>{c.title}</h3>
               {c.description && <p style={{ margin: '0 0 10px', fontSize: '0.83rem', color: '#6E6E73', lineHeight: 1.5 }}>{c.description}</p>}
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', fontSize: '0.85rem', marginBottom: 8 }}>
-                <strong style={{ color: '#B8673E' }}>{c.price || 'Chưa đặt học phí'}</strong>
+                <strong style={{ color: '#B8673E' }}>{coursePrice(c.price) || 'Chưa đặt học phí'}</strong>
                 {c.course_type === 'online' && !!c.sale_enabled && !!c.sale_price && (
                   <span className="badge badge-green" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
                     <QrCode size={11} /> Bán QR · {vnd(c.sale_discount_price || c.sale_price)}
                   </span>
+                )}
+                {c.course_type === 'online' && !(c.sale_enabled && c.sale_price) && (
+                  <span className="badge badge-orange" title="Khách chưa mua được khóa này. Bấm Sửa → bật “Bán online qua QR” và nhập giá">Chưa bật bán QR</span>
                 )}
                 {c.course_type !== 'online' && !c.open_registration && <span className="badge badge-gray">Không nhận đăng ký</span>}
               </div>
@@ -234,7 +237,7 @@ export default function CourseManagement() {
                 <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(c)} title="Sửa">
                   <Edit size={14} />
                 </button>
-                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteCourse(c)}>
+                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteCourse(c)} title="Xóa" aria-label="Xóa khóa học">
                   <Trash2 size={14} />
                 </button>
               </div>
@@ -313,12 +316,15 @@ export default function CourseManagement() {
         {form.course_type === 'online' && (
           <div className="form-group" style={{ background: '#F7F7F9', borderRadius: 12, padding: '12px 14px' }}>
             <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.92rem', fontWeight: 700, cursor: 'pointer', color: '#1D1D1F' }}>
-              <input type="checkbox" checked={form.sale_enabled} onChange={(e) => setForm({ ...form, sale_enabled: e.target.checked })} />
+              <input type="checkbox" checked={form.sale_enabled} onChange={(e) => setForm({ ...form, sale_enabled: e.target.checked,
+                // Chưa có giá bán: lấy luôn số ở ô Học phí cho đỡ phải gõ lại
+                sale_price: form.sale_price || (e.target.checked ? String(priceDigits(form.price) ?? '') : '') })} />
               <QrCode size={16} color="#1F5C68" /> Bật bán online qua QR
             </label>
             <div style={{ fontSize: '0.78rem', color: '#6E6E73', marginTop: 4 }}>
               Học sinh / khách đăng nhập và quét QR thanh toán — tiền về hệ thống tự mở khóa học ngay.
             </div>
+            {!form.sale_enabled && <div style={{ fontSize: '0.8rem', color: '#B8673E', marginTop: 6 }}>Đang tắt: khách chỉ thấy nút “Liên hệ”, chưa tự mua được khóa này.</div>}
             {form.sale_enabled && (
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 10, marginTop: 12 }}>
                 <label className="form-field">

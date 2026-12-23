@@ -189,12 +189,12 @@ export default function PaymentsAdmin() {
             Đăng ký một dịch vụ đọc giao dịch ngân hàng (vd <b>SePay</b>, <b>Casso</b>), liên kết tài khoản nhận tiền ở trên, rồi trong phần <b>Webhook</b> của dịch vụ đó dán 2 thông tin dưới đây. Mỗi khi có tiền vào kèm nội dung là mã đơn (vd EGK7M2QX), web tự mở quyền cho khách.
           </p>
           <label className="form-field"><span>Địa chỉ webhook (URL)</span>
-            <div className="pay-copy"><code>{webhookUrl}</code><button className="btn btn-ghost btn-sm btn-icon" onClick={() => copy(webhookUrl)}><Copy size={14} /></button></div></label>
+            <div className="pay-copy"><code>{webhookUrl}</code><button className="btn btn-ghost btn-sm btn-icon" onClick={() => copy(webhookUrl)} title="Chép" aria-label="Chép địa chỉ webhook"><Copy size={14} /></button></div></label>
           <label className="form-field"><span>Khóa bí mật (API key)</span>
             {cfg.webhook_key ? (
               <div className="pay-copy"><code>{showKey ? cfg.webhook_key : '•'.repeat(24)}</code>
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => setShowKey((v) => !v)}>{showKey ? <EyeOff size={14} /> : <Eye size={14} />}</button>
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => copy(cfg.webhook_key)}><Copy size={14} /></button></div>
+                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => setShowKey((v) => !v)} title={showKey ? 'Ẩn khóa' : 'Hiện khóa'} aria-label={showKey ? 'Ẩn khóa' : 'Hiện khóa'}>{showKey ? <EyeOff size={14} /> : <Eye size={14} />}</button>
+                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => copy(cfg.webhook_key)} title="Chép" aria-label="Chép khóa bí mật"><Copy size={14} /></button></div>
             ) : <div className="pay-admin-sub" style={{ margin: 0 }}>Chưa có khóa — bấm tạo khóa.</div>}
           </label>
           <p className="pay-admin-sub" style={{ marginTop: 0 }}>Dịch vụ gửi khóa qua header <code>Authorization: Apikey &lt;khóa&gt;</code> (SePay) hoặc <code>secure-token</code> (Casso); hoặc thêm <code>?key=&lt;khóa&gt;</code> vào cuối URL.</p>

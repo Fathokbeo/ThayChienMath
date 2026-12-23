@@ -193,7 +193,7 @@ export default function UserManagement() {
 
   return (
     <div className="fade-in">
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1.5rem' }}>
+      <div className="page-head">
         <h1 className="page-title" style={{ margin: 0 }}>Quản lý tài khoản</h1>
         <button className="btn btn-primary" onClick={openCreate}>
           <Plus size={16} /> Tạo tài khoản
@@ -237,12 +237,12 @@ export default function UserManagement() {
         </div>
       )}
 
-      <div className="table-wrap">
+      <div className="table-wrap table-cards tc-pick">
         <table>
           <thead>
             <tr>
-              <th style={{ width: 40 }}>
-                <input type="checkbox" checked={allChecked} onChange={toggleSelectAll} style={{ cursor: 'pointer', width: 16, height: 16 }} />
+              <th className="tc-all" style={{ width: 40 }}>
+                <input type="checkbox" checked={allChecked} onChange={toggleSelectAll} aria-label="Chọn tất cả tài khoản" style={{ cursor: 'pointer', width: 16, height: 16 }} />
               </th>
               <th>Họ tên</th>
               <th>Tên đăng nhập</th>
@@ -258,10 +258,10 @@ export default function UserManagement() {
               const isRevealed = showPw || revealed.has(u.id);
               return (
               <tr key={u.id} style={selected.has(u.id) ? { background: '#F2F7F8' } : undefined}>
-                <td>
-                  <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggleSelect(u.id)} style={{ cursor: 'pointer', width: 16, height: 16 }} />
+                <td className="tc-check">
+                  <input type="checkbox" checked={selected.has(u.id)} onChange={() => toggleSelect(u.id)} aria-label={`Chọn ${u.full_name}`} style={{ cursor: 'pointer', width: 16, height: 16 }} />
                 </td>
-                <td>
+                <td className="tc-l">
                   {u.role === 'student' ? (
                     <>
                       <strong
@@ -319,8 +319,8 @@ export default function UserManagement() {
                     </>
                   )}
                 </td>
-                <td style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{u.username}</td>
-                <td style={{ fontFamily: 'monospace', color: '#515154' }}>
+                <td className="tc-body" style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{u.username}</td>
+                <td className={u.plain_password ? 'tc-body' : 'tc-hide'} data-label="Mật khẩu" style={{ fontFamily: 'monospace', color: '#515154' }}>
                   {u.plain_password ? (
                     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                       <span>{isRevealed ? u.plain_password : '••••••'}</span>
@@ -332,14 +332,14 @@ export default function UserManagement() {
                     </span>
                   ) : <span style={{ color: '#AEAEB2' }}>—</span>}
                 </td>
-                <td style={{ color: '#6E6E73' }}>{u.parent_phone || '—'}</td>
-                <td><span className={`badge ${roleBadge[u.role]}`}>{roleLabels[u.role]}</span></td>
-                <td>
+                <td className={u.parent_phone ? 'tc-body' : 'tc-hide'} data-label="SĐT" style={{ color: '#6E6E73' }}>{u.parent_phone || '—'}</td>
+                <td className="tc-l"><span className={`badge ${roleBadge[u.role]}`}>{roleLabels[u.role]}</span></td>
+                <td className={u.active ? 'tc-hide' : 'tc-r'}>
                   <span className={`badge ${u.active ? 'badge-green' : 'badge-gray'}`}>
                     {u.active ? 'Hoạt động' : 'Vô hiệu'}
                   </span>
                 </td>
-                <td>
+                <td className="tc-r">
                   <div style={{ display: 'flex', gap: 6 }}>
                     <button className="btn btn-ghost btn-sm btn-icon" title="Sửa" onClick={() => openEdit(u)}><Edit size={14} /></button>
                     <button className="btn btn-ghost btn-sm btn-icon" title={u.active ? 'Vô hiệu hóa' : 'Kích hoạt'} onClick={() => toggleActive(u)}>
@@ -351,7 +351,7 @@ export default function UserManagement() {
               </tr>
             )})}
             {filtered.length === 0 && (
-              <tr><td colSpan={8} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không có tài khoản nào</td></tr>
+              <tr className="tc-note"><td colSpan={8} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không có tài khoản nào</td></tr>
             )}
           </tbody>
         </table>

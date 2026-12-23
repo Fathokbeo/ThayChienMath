@@ -28,7 +28,7 @@ export default function AdminDashboard() {
   ] : [];
 
   const shortcuts = [
-    { to: '/admin/registrations', icon: ClipboardCheck, title: 'Đăng ký học', sub: 'Đơn đăng ký từ trang chủ, ca thi thử đầu vào' },
+    { to: '/admin/registrations', icon: ClipboardCheck, title: 'Đăng ký & Thanh toán', sub: 'Đơn đăng ký, ca thi thử đầu vào, đơn mua và gói VIP' },
     { to: '/admin/courses', icon: BookOpen, title: 'Khóa học', sub: 'Khóa học, lớp học và giáo viên phụ trách' },
     { to: '/admin/exams', icon: FileStack, title: 'Trang web', sub: 'Đề thi, tin tức, ảnh quảng cáo, thông tin liên hệ, thanh toán & VIP' },
     { to: '/admin/users', icon: Users, title: 'Tài khoản', sub: 'Tạo, sửa, khóa tài khoản giáo viên và học sinh' },

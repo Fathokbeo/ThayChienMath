@@ -129,8 +129,8 @@ export default function TeacherCourseDetail() {
                   <h3 style={{ margin: '0 0 4px', fontSize: '0.93rem', fontWeight: 700, color: '#1D1D1F' }}>{cls.title}</h3>
                   {cls.description && <p style={{ margin: '0 0 8px', fontSize: '0.8rem', color: '#6E6E73', lineHeight: 1.4 }}>{cls.description}</p>}
                   <div style={{ display: 'flex', gap: 10, fontSize: '0.76rem', color: '#A1A1A6' }}>
-                    <span><Users size={11} style={{ verticalAlign: 'middle' }} /> {cls.student_count}</span>
-                    <span><BookOpen size={11} style={{ verticalAlign: 'middle' }} /> {cls.lesson_count}</span>
+                    <span><Users size={11} style={{ verticalAlign: 'middle' }} /> {cls.student_count} học sinh</span>
+                    <span><BookOpen size={11} style={{ verticalAlign: 'middle' }} /> {cls.lesson_count} bài</span>
                   </div>
                 </div>
               </div>
@@ -140,10 +140,10 @@ export default function TeacherCourseDetail() {
                     Quản lý <ChevronRight size={13} />
                   </button>
                 </Link>
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(cls)}>
+                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(cls)} title="Sửa lớp" aria-label="Sửa lớp">
                   <Edit size={14} />
                 </button>
-                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteClass(cls)}>
+                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteClass(cls)} title="Xóa lớp" aria-label="Xóa lớp">
                   <Trash2 size={14} />
                 </button>
               </div>

@@ -5,11 +5,11 @@ import PublicLayout from '../../components/PublicLayout';
 import api, { fileUrl } from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from '../../components/Toast';
-import { BookOpen, GraduationCap, LogIn, Lock, ClipboardCheck, ShoppingBag } from 'lucide-react';
+import { BookOpen, GraduationCap, LogIn, Lock, ClipboardCheck, ShoppingBag, Phone } from 'lucide-react';
 import CourseRegisterModal from '../../components/CourseRegisterModal';
 import CourseBuyModal from '../../components/CourseBuyModal';
 import useIsMobile from '../../lib/useIsMobile';
-import { vnd } from '../../lib/payments';
+import { vnd, coursePrice } from '../../lib/payments';
 import { IS_NATIVE } from '../../lib/native';
 
 export default function CourseDetail() {
@@ -97,7 +97,7 @@ export default function CourseDetail() {
             <h1 style={{ margin: 0, fontSize: 'clamp(1.6rem, 4vw, 2rem)', fontWeight: 800 }}>{course.title}</h1>
             {course.description && <p style={{ margin: '8px 0 0', color: 'rgba(255,255,255,0.85)' }}>{course.description}</p>}
             <div style={{ marginTop: 14, fontSize: '1.05rem' }}>
-              Học phí: <strong style={{ fontSize: '1.2rem' }}>{course.price || 'Liên hệ'}</strong>
+              Học phí: <strong style={{ fontSize: '1.2rem' }}>{coursePrice(course.price) || 'Liên hệ'}</strong>
             </div>
             <div style={{ display: 'flex', flexDirection: 'column', alignItems: isMobile || !course.thumbnail ? 'center' : 'flex-start', gap: 8, marginTop: 16 }}>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: isMobile || !course.thumbnail ? 'center' : 'flex-start' }}>
@@ -114,6 +114,11 @@ export default function CourseDetail() {
                   >
                     <ShoppingBag size={18} /> Mua khóa học{course.sale_price_effective ? ` · ${vnd(course.sale_price_effective)}` : ''}
                   </button>
+                )}
+                {isOnline && !IS_NATIVE && !course.sale && (
+                  <a href="#contact" className="btn btn-lg" style={{ background: '#fff', color: '#1F5C68', fontWeight: 700, minHeight: 44 }}>
+                    <Phone size={18} /> Liên hệ để mua khóa học
+                  </a>
                 )}
                 {!isOnline && !!course.open_registration && (
                   <button type="button" className="btn btn-lg" onClick={() => setRegistering(true)}
@@ -156,10 +161,8 @@ export default function CourseDetail() {
             {classes.map((cls) => (
               <div key={cls.id} style={{ background: 'white', borderRadius: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.07)', padding: '1.25rem 1.5rem' }}>
                 <h3 style={{ margin: '0 0 10px', fontSize: '1.05rem', fontWeight: 800, color: '#1D1D1F' }}>{cls.title}</h3>
-                <div style={{ display: 'flex', gap: 20, fontSize: '0.85rem', color: '#6E6E73', marginBottom: 14 }}>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <GraduationCap size={15} color="#2F6F82" /> GV phụ trách: <strong>{cls.teacher_name || 'Chưa cập nhật'}</strong>
-                  </span>
+                <div style={{ fontSize: '0.85rem', color: '#6E6E73', marginBottom: 14 }}>
+                  <GraduationCap size={15} color="#2F6F82" style={{ marginRight: 6 }} />GV phụ trách: <strong>{cls.teacher_name || 'Chưa cập nhật'}</strong>
                 </div>
                 <div style={{ borderTop: '1px solid #EDEDF0', paddingTop: 12 }}>
                   <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#6E6E73', marginBottom: 8 }}>Nội dung học</div>

@@ -174,8 +174,8 @@ export default function AdManagement() {
                 <button className="btn btn-ghost btn-sm btn-icon" onClick={() => toggleActive(a)} title={a.active ? 'Ẩn' : 'Hiện'}>
                   {a.active ? <EyeOff size={14} /> : <Eye size={14} />}
                 </button>
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(a)}><Edit size={14} /></button>
-                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteAd(a)}><Trash2 size={14} /></button>
+                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(a)} title="Sửa" aria-label="Sửa quảng cáo"><Edit size={14} /></button>
+                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteAd(a)} title="Xóa" aria-label="Xóa quảng cáo"><Trash2 size={14} /></button>
               </div>
             </div>
           </div>

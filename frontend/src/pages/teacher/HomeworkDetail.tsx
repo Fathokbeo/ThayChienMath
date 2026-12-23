@@ -264,13 +264,13 @@ export default function HomeworkDetail() {
         {hw.due_date && (
           <div className="stat-card">
             <div className="stat-icon" style={{ background: '#EFEBF5' }}><Clock size={18} color="#6E5A94" /></div>
-            <div><div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#6E5A94' }}>{new Date(hw.due_date).toLocaleDateString('vi-VN')}</div><div className="stat-label">Hạn nộp</div></div>
+            <div><div className="stat-value" style={{ fontSize: '1.35rem', color: '#6E5A94' }}>{new Date(hw.due_date).toLocaleDateString('vi-VN')}</div><div className="stat-label">Hạn nộp</div></div>
           </div>
         )}
         {hw.max_attempts && (
           <div className="stat-card">
             <div className="stat-icon" style={{ background: '#ECE8F3' }}><Repeat size={18} color="#5B4C8A" /></div>
-            <div><div style={{ fontSize: '0.9rem', fontWeight: 700, color: '#5B4C8A' }}>{hw.max_attempts} lần</div><div className="stat-label">Giới hạn nộp bài</div></div>
+            <div><div className="stat-value" style={{ fontSize: '1.35rem', color: '#5B4C8A' }}>{hw.max_attempts} lần</div><div className="stat-label">Giới hạn nộp bài</div></div>
           </div>
         )}
       </div>
@@ -321,7 +321,7 @@ export default function HomeworkDetail() {
           </button>
           <button className="btn btn-secondary btn-sm" onClick={() => setClassPdfOpen(true)} disabled={roster.length === 0}
             title="Nộp bài cả lớp từ 1 file PDF quét liền: AI tự đọc tên và chia cho từng học sinh">
-            <FileStack size={14} /> Nộp cả lớp (1 file PDF)
+            <FileStack size={14} /> Nộp cả lớp (PDF)
           </button>
           {/* Bài cả lớp → 1 file PDF: ảnh xoay đúng chiều, trang đúng thứ tự, bài đã chấm trên ảnh dùng bản có nét bút đỏ */}
           <button className="btn btn-secondary btn-sm" onClick={() => downloadPdf('class')} disabled={submittedCount === 0 || pdfBusy !== null}
@@ -342,7 +342,7 @@ export default function HomeworkDetail() {
       ) : filter === 'supplement' ? (
         <div style={{ marginTop: 12 }}><SupplementPanel homeworkId={hw.id} /></div>
       ) : (
-      <div className="table-wrap" style={{ marginTop: 12 }}>
+      <div className="table-wrap table-cards" style={{ marginTop: 12 }}>
         <table className="hd-table">
           <thead>
             <tr>
@@ -363,8 +363,8 @@ export default function HomeworkDetail() {
               const fileUrls = submitted ? submissionFileUrls(s) : [];
               return (
                 <tr key={s.student_id}>
-                  <td className="hd-name"><strong>{s.full_name}</strong><div style={{ fontSize: '0.78rem', color: '#86868B' }}>{s.username}</div></td>
-                  <td>
+                  <td className="hd-name tc-l"><strong>{s.full_name}</strong><div style={{ fontSize: '0.78rem', color: '#86868B' }}>{s.username}</div></td>
+                  <td className="hd-c3 tc-l">
                     {submitted
                       ? <>
                           <span className="badge badge-green"><CheckCircle size={10} style={{ marginRight: 4 }} />Đã nộp</span>
@@ -415,13 +415,13 @@ export default function HomeworkDetail() {
                         ? <span className="badge badge-red"><XCircle size={10} style={{ marginRight: 4 }} />Chưa nộp bài</span>
                         : <span className="badge badge-gray">Chưa nộp</span>}
                   </td>
-                  <td style={{ fontSize: '0.82rem', color: '#6E6E73' }}>{submitted ? new Date(s.submitted_at).toLocaleString('vi-VN') : '—'}</td>
-                  <td style={{ fontSize: '0.82rem' }}>
+                  <td className={submitted ? 'hd-c3 tc-r' : 'tc-hide'} style={{ fontSize: '0.82rem', color: '#6E6E73' }}>{submitted ? new Date(s.submitted_at).toLocaleString('vi-VN') : '—'}</td>
+                  <td className={submitted ? 'hd-c4 tc-l' : 'tc-hide'} data-label="Số lần nộp:" style={{ fontSize: '0.82rem' }}>
                     {submitted ? `${s.submit_count || 1}${hw.max_attempts ? `/${hw.max_attempts}` : ''}` : '—'}
                   </td>
-                  <td>
+                  <td className={fileUrls.length > 0 || (submitted && s.structured_answers) ? 'hd-c5' : 'tc-hide'}>
                     {fileUrls.length > 0 ? (
-                      <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 2 }}>
+                      <div className="hd-files">
                         {/* Đã chấm trên ảnh (bút đỏ AI / giáo viên) → nút chính mở bài chấm, bài gốc để nút phụ */}
                         {s.marked_files ? (
                           <>
@@ -442,7 +442,7 @@ export default function HomeworkDetail() {
                       <span style={{ fontSize: '0.78rem', color: '#6E5A94' }}>Đã làm bài</span>
                     ) : '—'}
                   </td>
-                  <td>
+                  <td className="hd-c2 tc-r">
                     {submitted ? (
                       s.score !== null ? (
                         <span style={{ background: sc?.bg, color: sc?.color, padding: '3px 10px', borderRadius: 99, fontWeight: 700, fontSize: '0.88rem' }}>
@@ -462,12 +462,12 @@ export default function HomeworkDetail() {
                       </span>
                     ) : <span style={{ color: '#C7C7CC' }}>—</span>}
                   </td>
-                  <td>
+                  <td className={submitted && s.score !== null ? 'hd-c4 tc-r' : 'tc-hide'} data-label="Chấm bởi">
                     {submitted
                       ? (s.graded_by_ai ? <span className="badge badge-purple"><Bot size={10} style={{ marginRight: 4 }} />AI</span> : s.score !== null ? <span className="badge badge-blue">Thủ công</span> : '—')
                       : '—'}
                   </td>
-                  <td>
+                  <td className={submitted ? 'hd-c6 tc-full' : 'hd-c3 tc-r'}>
                     {submitted ? (
                       <div style={{ display: 'flex', gap: 6 }}>
                         <button className="btn btn-secondary btn-sm" onClick={() => openGrade({ ...s, id: s.submission_id })}>
@@ -493,10 +493,10 @@ export default function HomeworkDetail() {
               );
             })}
             {roster.length === 0 && (
-              <tr><td colSpan={8} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Lớp chưa có học sinh</td></tr>
+              <tr className="tc-note"><td colSpan={8} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Lớp chưa có học sinh</td></tr>
             )}
             {roster.length > 0 && visibleRoster.length === 0 && (
-              <tr><td colSpan={8} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không có học sinh nào trong nhóm lọc này</td></tr>
+              <tr className="tc-note"><td colSpan={8} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không có học sinh nào trong nhóm lọc này</td></tr>
             )}
           </tbody>
         </table>

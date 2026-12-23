@@ -89,14 +89,14 @@ export default function RankingBoard({ url }: { url: string }) {
 
           {/* Bảng xếp hạng đầy đủ */}
           <div className="table-wrap">
-            <table>
+            <table className="rank-table">
               <thead>
                 <tr>
                   <th style={{ width: 70 }}>Hạng</th>
                   <th>Học sinh</th>
                   <th>Điểm TB</th>
-                  <th>Số bài tính điểm</th>
-                  <th>Đã có điểm</th>
+                  <th className="rank-extra">Số bài tính điểm</th>
+                  <th className="rank-extra">Đã có điểm</th>
                 </tr>
               </thead>
               <tbody>
@@ -113,14 +113,15 @@ export default function RankingBoard({ url }: { url: string }) {
                     <td>
                       <strong>{s.full_name}</strong>{s.is_me && <MeBadge />}
                       {s.username && <div style={{ fontSize: '0.78rem', color: '#86868B' }}>{s.username}</div>}
+                      <div className="rank-sub" style={{ fontSize: '0.78rem', color: '#86868B' }}>{s.graded}/{s.counted} bài đã có điểm</div>
                     </td>
                     <td>
                       {s.avg !== null
                         ? <span style={{ fontWeight: 700, color: s.avg >= 8 ? '#3A7D5C' : s.avg >= 5 ? '#B8673E' : '#B04A2A' }}>{s.avg}/10</span>
                         : <span style={{ color: '#C7C7CC' }}>Chưa có</span>}
                     </td>
-                    <td style={{ color: '#6E6E73' }}>{s.counted}</td>
-                    <td style={{ color: '#6E6E73' }}>{s.graded}</td>
+                    <td className="rank-extra" style={{ color: '#6E6E73' }}>{s.counted}</td>
+                    <td className="rank-extra" style={{ color: '#6E6E73' }}>{s.graded}</td>
                   </tr>
                 ))}
                 {students.length === 0 && (

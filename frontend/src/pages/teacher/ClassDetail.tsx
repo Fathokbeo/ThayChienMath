@@ -535,8 +535,8 @@ export default function ClassDetail() {
               <Eye size={13} /> Xem
             </button>
           )}
-          <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEditLesson(l)}><Edit size={14} /></button>
-          <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteLesson(l.id)}><Trash2 size={14} /></button>
+          <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEditLesson(l)} title="Sửa bài giảng" aria-label="Sửa bài giảng"><Edit size={14} /></button>
+          <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteLesson(l.id)} title="Xóa bài giảng" aria-label="Xóa bài giảng"><Trash2 size={14} /></button>
         </div>
       </div>
     );
@@ -563,8 +563,8 @@ export default function ClassDetail() {
         </div>
         <div style={{ display: 'flex', gap: 6 }}>
           <Link to={`/teacher/homework/${h.id}`} className="btn btn-secondary btn-sm"><Eye size={13} /> Xem bài</Link>
-          <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEditHw(h)}><Edit size={14} /></button>
-          <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteHw(h.id)}><Trash2 size={14} /></button>
+          <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEditHw(h)} title="Sửa bài tập" aria-label="Sửa bài tập"><Edit size={14} /></button>
+          <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteHw(h.id)} title="Xóa bài tập" aria-label="Xóa bài tập"><Trash2 size={14} /></button>
         </div>
       </div>
     </div>
@@ -587,8 +587,8 @@ export default function ClassDetail() {
           </div>
           {group.chapter && (
             <div style={{ display: 'flex', gap: 6 }} onClick={(e) => e.stopPropagation()}>
-              <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEditChapter(group.chapter)}><Edit size={14} /></button>
-              <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteChapter(group.chapter.id)}><Trash2 size={14} /></button>
+              <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEditChapter(group.chapter)} title="Sửa chương" aria-label="Sửa chương"><Edit size={14} /></button>
+              <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteChapter(group.chapter.id)} title="Xóa chương" aria-label="Xóa chương"><Trash2 size={14} /></button>
             </div>
           )}
         </div>
@@ -634,7 +634,7 @@ export default function ClassDetail() {
 
   const tabs = [
     { key: 'students', label: `Học sinh (${cls.students?.length || 0})`, icon: Users },
-    { key: 'content', label: `Nội dung (${chapters.length} chương)`, icon: Layers },
+    { key: 'content', label: isMobile ? `Nội dung (${chapters.length})` : `Nội dung (${chapters.length} chương)`, icon: Layers },
     { key: 'ranking', label: 'Xếp hạng', icon: Trophy },
   ];
 
@@ -654,10 +654,9 @@ export default function ClassDetail() {
       </div>
 
       {/* Tabs */}
-      <div style={{ display: 'flex', gap: 4, background: '#F2F2F4', padding: 4, borderRadius: 10, marginBottom: '1.5rem', width: isMobile ? '100%' : 'fit-content', flexWrap: 'wrap' }}>
+      <div className="class-tabs" style={{ marginBottom: '1.5rem' }}>
         {tabs.map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setActiveTab(key as any)} className="btn"
-            style={{ background: activeTab === key ? 'white' : 'transparent', boxShadow: activeTab === key ? '0 2px 6px rgba(0,0,0,0.08)' : 'none', color: activeTab === key ? '#1F5C68' : '#6E6E73', border: 'none', gap: 6 }}>
+          <button key={key} onClick={() => setActiveTab(key as any)} className={`btn${activeTab === key ? ' active' : ''}`} aria-pressed={activeTab === key}>
             <Icon size={15} />{label}
           </button>
         ))}
@@ -688,7 +687,7 @@ export default function ClassDetail() {
             </div>
           </div>
 
-          <div style={{ fontSize: '0.72rem', color: '#A1A1A6', marginTop: -6, marginBottom: 12 }}>
+          <div className="desk-only" style={{ fontSize: '0.72rem', color: '#A1A1A6', marginTop: -6, marginBottom: 12 }}>
             {studentSearch ? 'Xóa ô tìm kiếm để kéo thả sắp xếp lại thứ tự học sinh.' : 'Kéo biểu tượng ⠿ ở đầu mỗi dòng để sắp xếp lại thứ tự học sinh.'}
           </div>
 
@@ -705,12 +704,12 @@ export default function ClassDetail() {
             </div>
           )}
 
-          <div className="table-wrap">
+          <div className="table-wrap table-cards tc-pick">
             <table>
               <thead><tr>
                 <th style={{ width: 28 }}></th>
-                <th style={{ width: 40 }}>
-                  <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAllStudents} style={{ cursor: 'pointer', width: 16, height: 16 }} />
+                <th className="tc-all" style={{ width: 40 }}>
+                  <input type="checkbox" checked={allVisibleSelected} onChange={toggleSelectAllStudents} aria-label="Chọn tất cả học sinh" style={{ cursor: 'pointer', width: 16, height: 16 }} />
                 </th>
                 <th>#</th><th>Họ tên</th><th>Tên đăng nhập</th><th>Mật khẩu</th><th>Số điện thoại</th><th>Phụ huynh</th><th></th>
               </tr></thead>
@@ -728,17 +727,17 @@ export default function ClassDetail() {
                       draggedStudentId.current = null;
                     }}
                     style={selectedIds.has(s.id) ? { background: '#F2F7F8' } : undefined}>
-                    <td style={{ textAlign: 'center', cursor: studentSearch ? 'default' : 'grab' }}
+                    <td className="tc-hide" style={{ textAlign: 'center', cursor: studentSearch ? 'default' : 'grab' }}
                       title={studentSearch ? 'Xóa ô tìm kiếm để kéo thả sắp xếp' : 'Kéo để đổi vị trí'}>
                       <GripVertical size={14} color={studentSearch ? '#DCDCE1' : '#AEAEB2'} />
                     </td>
-                    <td>
-                      <input type="checkbox" checked={selectedIds.has(s.id)} onChange={() => toggleStudentSelect(s.id)} style={{ cursor: 'pointer', width: 16, height: 16 }} />
+                    <td className="tc-check">
+                      <input type="checkbox" checked={selectedIds.has(s.id)} onChange={() => toggleStudentSelect(s.id)} aria-label={`Chọn ${s.full_name}`} style={{ cursor: 'pointer', width: 16, height: 16 }} />
                     </td>
-                    <td style={{ color: '#86868B' }}>{i + 1}</td>
-                    <td><strong>{s.full_name}</strong></td>
-                    <td style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{s.username}</td>
-                    <td style={{ fontFamily: 'monospace', color: '#515154' }}>
+                    <td className="tc-hide" style={{ color: '#86868B' }}>{i + 1}</td>
+                    <td className="tc-l"><strong>{s.full_name}</strong></td>
+                    <td className="tc-r" style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{s.username}</td>
+                    <td className="tc-body" data-label="Mật khẩu" style={{ fontFamily: 'monospace', color: '#515154' }}>
                       {s.plain_password ? (
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                           <span>{pwRevealed ? s.plain_password : '••••••'}</span>
@@ -750,14 +749,14 @@ export default function ClassDetail() {
                         </span>
                       ) : <span style={{ color: '#AEAEB2' }}>—</span>}
                     </td>
-                    <td style={{ color: '#6E6E73' }}>{s.parent_phone || '—'}</td>
-                    <td>
+                    <td className={s.parent_phone ? 'tc-body' : 'tc-hide'} data-label="SĐT" style={{ color: '#6E6E73' }}>{s.parent_phone || '—'}</td>
+                    <td className="tc-l">
                       <button className="btn btn-ghost btn-sm" onClick={() => setParentFor(s.id)} title="Tài khoản phụ huynh & nhận xét tổng quát"
                         style={{ whiteSpace: 'nowrap', color: s.comment ? '#1F5C68' : undefined }}>
                         {s.comment ? <MessageSquareQuote size={14} /> : <HeartHandshake size={14} />} {s.comment ? 'Đã nhận xét' : 'Phụ huynh'}
                       </button>
                     </td>
-                    <td>
+                    <td className="tc-r">
                       <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} title="Gỡ khỏi lớp" onClick={() => removeStudent(s.id, s.full_name)}>
                         <UserMinus size={14} />
                       </button>
@@ -766,10 +765,10 @@ export default function ClassDetail() {
                   );
                 })}
                 {(!cls.students || cls.students.length === 0) && (
-                  <tr><td colSpan={9} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Chưa có học sinh</td></tr>
+                  <tr className="tc-note"><td colSpan={9} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Chưa có học sinh</td></tr>
                 )}
                 {cls.students?.length > 0 && visibleStudents.length === 0 && (
-                  <tr><td colSpan={9} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không tìm thấy học sinh phù hợp</td></tr>
+                  <tr className="tc-note"><td colSpan={9} style={{ textAlign: 'center', color: '#86868B', padding: '2rem' }}>Không tìm thấy học sinh phù hợp</td></tr>
                 )}
               </tbody>
             </table>
@@ -780,7 +779,7 @@ export default function ClassDetail() {
       {/* Content tab: danh sách chương → mở chương ra mới thấy bài giảng & bài tập */}
       {activeTab === 'content' && (
         <div>
-          <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8, marginBottom: 12, flexWrap: 'wrap' }}>
+          <div className="class-actions">
             <button className="btn btn-secondary" onClick={openCreateChapter}><Layers size={15} /> Thêm chương</button>
             <button className="btn btn-secondary" onClick={() => openCreateLesson()}><BookOpen size={15} /> Thêm bài giảng</button>
             <button className="btn btn-primary" onClick={() => openCreateHw()}><ClipboardList size={15} /> Thêm bài tập</button>
