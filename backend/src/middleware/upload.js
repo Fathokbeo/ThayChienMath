@@ -116,6 +116,17 @@ const uploadTrialMarked = multer({
   limits: { fileSize: 15 * 1024 * 1024, files: 60, fieldSize: 8 * 1024 * 1024 },
 });
 
+// "Chấm nhanh": đề/đáp án (PDF/Word/ảnh) và bài làm (PDF ≤ 100MB, ảnh ≤ 20MB — giới hạn ảnh kiểm tra ở route)
+const uploadQuick = multer({
+  storage: createDocStorage('trial'),
+  fileFilter: (req, file, cb) => {
+    const isDocField = file.fieldname === 'pdf' || file.fieldname === 'answer';
+    if (TRIAL_TYPES.includes(file.mimetype) || (isDocField && isWordFile(file))) cb(null, true);
+    else cb(badFile(isDocField ? 'Chỉ chấp nhận file PDF, Word (.doc, .docx) hoặc ảnh (JPG/PNG/WEBP)' : 'Chỉ chấp nhận file PDF hoặc ảnh (JPG/PNG/WEBP)'));
+  },
+  limits: { fileSize: 100 * 1024 * 1024 },
+});
+
 const uploadVideo = multer({
   storage: createStorage('videos'),
   fileFilter: (req, file, cb) => {
@@ -213,4 +224,4 @@ const uploadNewsVideo = multer({
   limits: { fileSize: 300 * 1024 * 1024 },
 });
 
-module.exports = { uploadTrial, uploadTrialMarked, uploadMarked, uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto, WORD_MIMES, wordExtOf, isWordFile };
+module.exports = { uploadTrial, uploadTrialMarked, uploadQuick, uploadMarked, uploadNewsVideo, EXAM_DOCS_DIR, uploadExam, uploadAd, uploadHomework, uploadSubmission, uploadVideo, uploadCourseThumbnail, uploadContent, uploadLessonFile, uploadAssistantPhoto, WORD_MIMES, wordExtOf, isWordFile };
