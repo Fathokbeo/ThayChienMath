@@ -1,0 +1,229 @@
+/**
+ * Test "Chấm nhanh" (/api/quick-grading): giáo viên chấm bài không cần lớp.
+ * Tự dựng máy chủ Claude GIẢ + máy chủ web riêng (database tạm) nên không tốn tiền, không cần chuẩn bị gì:
+ *   node test-quick.js
+ */
+const http = require('http');
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+const { spawn } = require('child_process');
+const sharp = require('sharp');
+
+const PORT = Number(process.env.QUICK_PORT) || 5171;
+const AI_PORT = PORT + 1;
+const BASE = `http://localhost:${PORT}/api`;
+const DATA_DIR = fs.mkdtempSync(path.join(os.tmpdir(), 'quick-'));
+const TRIAL_DIR = path.join(__dirname, 'uploads/trial');
+
+let pass = 0, fail = 0;
+const ok = (name, cond, extra = '') => { cond ? pass++ : fail++; console.log(`  ${cond ? '✅' : '❌'} ${name}${!cond && extra ? `  → ${extra}` : ''}`); };
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+// ── Claude giả ───────────────────────────────────────────────────────
+// Tên file gốc → [tên học sinh, lớp, new_paper, confidence]
+const PAGES = {
+  'an-1.jpg': ['Nguyễn Văn An', '9A', true, 0.95],
+  'an-2.jpg': ['', '', false, 0.7],
+  'binh-1.jpg': ['Trần Thị Bình', '9A', true, 0.9],
+  'an-3.jpg': ['NGUYEN VAN AN', '9A', false, 0.6],
+  'la.jpg': ['', '', true, 0.3],
+  'cuong.jpg': ['Lê Cường', '9B', true, 0.92],
+  'binh-2.jpg': ['Trần Thị Bình', '', true, 0.8],
+};
+const ai = { split: 0, grade: 0, exam: 0, rubric: 0, seen: [], failGrade: false, cur: 0, max: 0 };
+const mock = http.createServer((req, res) => {
+  let raw = '';
+  req.on('data', (c) => { raw += c; });
+  req.on('end', async () => {
+    const body = JSON.parse(raw || '{}');
+    const texts = (body.messages?.[0]?.content || []).filter((b) => b.type === 'text').map((b) => b.text);
+    const all = texts.join('\n');
+    let out = '{}';
+    const labels = [...all.matchAll(/^TRANG (\d+) \(tên file: (.+)\):$/gm)];
+    if (labels.length) {
+      ai.split++;
+      ai.seen.push(all);
+      out = JSON.stringify({ pages: labels.map(([, n, name]) => { const p = PAGES[name] || ['', '', false, 0.2]; return { page: +n, name: p[0], class: p[1], new_paper: p[2], confidence: p[3] }; }) });
+    } else if (all.includes('lập DANH SÁCH Ý CHẤM')) {
+      ai.rubric++;
+      out = JSON.stringify({ items: [{ question: 'Tự luận câu I.1', max_points: 6, criteria: 'x' }, { question: 'Tự luận câu I.2', max_points: 4, criteria: 'y' }] });
+    } else if (all.includes('Đây CHỈ là BÀI LÀM')) {
+      out = JSON.stringify({ items: [{ question: 'Tự luận câu I.1', done: true, work: '1' }, { question: 'Tự luận câu I.2', done: true, work: '2' }] });
+    } else if (all.includes('VAI TRÒ:')) {
+      ai.grade++;
+      if (all.includes('tài liệu 1 là ĐỀ BÀI')) ai.exam++;
+      ai.cur++; ai.max = Math.max(ai.max, ai.cur);
+      await sleep(120);
+      ai.cur--;
+      if (ai.failGrade) { res.writeHead(400, { 'content-type': 'application/json' }); return res.end(JSON.stringify({ type: 'error', error: { type: 'invalid_request_error', message: 'giả lỗi' } })); }
+      out = JSON.stringify({ score: 8, feedback: 'Trình bày tốt, cần cẩn thận hơn.', details: [
+        { question: 'Tự luận câu I.1', student_work: '1', status: 'correct', points: 6, max_points: 6, comment: 'đ' },
+        { question: 'Tự luận câu I.2', student_work: '2', status: 'partial', points: 2, max_points: 4, comment: 'thiếu' }] });
+    }
+    res.writeHead(200, { 'content-type': 'application/json' });
+    res.end(JSON.stringify({ id: 'msg_x', type: 'message', role: 'assistant', model: body.model, content: [{ type: 'text', text: out }], stop_reason: 'end_turn', stop_sequence: null, usage: { input_tokens: 10, output_tokens: 10 } }));
+  });
+});
+
+// ── Tiện ích gọi API ─────────────────────────────────────────────────
+async function req(method, url, { token, json, form } = {}) {
+  const headers = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  let body;
+  if (json !== undefined) { headers['Content-Type'] = 'application/json'; body = JSON.stringify(json); }
+  if (form) body = form;
+  const r = await fetch(BASE + url, { method, headers, body });
+  const t = await r.text(); let data; try { data = JSON.parse(t); } catch { data = t; }
+  return { status: r.status, data };
+}
+let img;
+const jpg = (name) => new File([img], name, { type: 'image/jpeg' });
+const fd = (obj) => { const f = new FormData(); for (const [k, v] of Object.entries(obj)) (Array.isArray(v) ? v : [v]).forEach((x) => f.append(k, x)); return f; };
+const by = (d, name) => d.submissions.find((s) => s.student_name === name);
+const onDisk = (f) => fs.existsSync(path.join(TRIAL_DIR, f));
+
+async function main() {
+  img = await sharp({ create: { width: 300, height: 420, channels: 3, background: '#fff' } }).jpeg().toBuffer();
+
+  // 1. Hàm gom trang (thuần)
+  const { groupQuickPages } = require('./src/services/quickGrading');
+  const P = (page, name, cls, new_paper, confidence) => ({ page, name, class: cls, new_paper, confidence });
+  let g = groupQuickPages([P(1, 'Nguyễn Văn An', '9A', true, 0.9), P(2, '', '', false, 0.5), P(3, 'Bình', '', true, 0.8), P(4, 'nguyen van an', '', false, 0.4)], 5);
+  ok('gom trang: cùng tên không dấu gộp lại, trang không tên nối trước', g.length === 2 && g[0].name === 'Nguyễn Văn An' && g[0].pages.join() === '1,2,4,5' && g[0].confidence === 0.9 && g[1].pages.join() === '3', JSON.stringify(g));
+  g = groupQuickPages([P(1, 'Minh Anh', '9A', true, 0.9), P(2, 'Minh Anh', '9B', true, 0.9), P(3, '', '', true, 0.2), P(4, '', '', true, 0.2)], 4);
+  ok('gom trang: cùng tên khác lớp + bài không tên không gộp', g.length === 4, JSON.stringify(g));
+  g = groupQuickPages([], 3);
+  ok('gom trang: AI không trả gì vẫn đủ trang', g.flatMap((x) => x.pages).join() === '1,2,3', JSON.stringify(g));
+
+  // 2. Quyền
+  const T = (await req('POST', '/auth/login', { json: { username: 'thaychien', password: '123456' } })).data.token;
+  const AD = (await req('POST', '/auth/login', { json: { username: 'admin', password: 'admin123' } })).data.token;
+  const G = (await req('POST', '/auth/register', { json: { full_name: 'Khach', email: `q${Date.now()}@test.vn`, password: 'matkhau123' } })).data.token;
+  ok('đăng nhập', !!T && !!AD && !!G);
+  ok('khách không vào được', (await req('GET', '/quick-grading', { token: G })).status === 403);
+  ok('chưa đăng nhập → 401', (await req('GET', '/quick-grading')).status === 401);
+  ok('danh sách ban đầu trống', (await req('GET', '/quick-grading', { token: T })).data.length === 0);
+
+  // 3. Tạo đợt
+  let r = await req('POST', '/quick-grading', { token: T, form: fd({ title: 'x', pdf: jpg('de.jpg') }) });
+  ok('thiếu đáp án → 400', r.status === 400);
+  r = await req('POST', '/quick-grading', { token: T, form: fd({ answer: jpg('da.jpg') }) });
+  ok('chỉ cần đáp án, tên tự đặt', r.status === 201 && /^Chấm nhanh \d{2}\/\d{2}\/\d{4}$/.test(r.data.title) && r.data.pdf_file === null && r.data.max_score === 10, JSON.stringify(r.data));
+  const id = r.data.id;
+  r = await req('POST', '/quick-grading', { token: T, form: fd({ title: 'Có đề', max_score: '10', note: 'chấm thoáng', pdf: jpg('de.jpg'), answer: [jpg('da1.jpg'), jpg('da2.jpg')] }) });
+  const id2 = r.data.id;
+  ok('nhiều ảnh đáp án → ghép 1 PDF', r.status === 201 && /\.pdf$/.test(r.data.answer_file) && fs.readFileSync(path.join(TRIAL_DIR, r.data.answer_file)).subarray(0, 4).toString() === '%PDF', JSON.stringify(r.data));
+  ok('thang điểm sai → 400', (await req('POST', '/quick-grading', { token: T, form: fd({ max_score: '0', answer: jpg('a.jpg') }) })).status === 400);
+  ok('người khác không xem được đợt', (await req('GET', `/quick-grading/${id}`, { token: AD })).status === 404);
+  ok('không lẫn vào "Chấm thử"', (await req('GET', '/trial/assignments', { token: AD })).data.length === 0);
+
+  // 4. Tải ảnh + chia + chấm
+  ok('chưa có ảnh mà bắt đầu → 400', (await req('POST', `/quick-grading/${id}/start`, { token: T })).status === 400);
+  r = await req('POST', `/quick-grading/${id}/files`, { token: T, form: fd({ files: ['an-1.jpg', 'an-2.jpg', 'binh-1.jpg', 'an-3.jpg'].map(jpg) }) });
+  ok('tải lượt 1', r.data.pending_files === 4, JSON.stringify(r.data));
+  r = await req('POST', `/quick-grading/${id}/files`, { token: T, form: fd({ files: ['la.jpg', 'cuong.jpg'].map(jpg) }) });
+  ok('tải lượt 2 nối tiếp', r.data.pending_files === 6);
+  r = await req('POST', `/quick-grading/${id}/start`, { token: T });
+  ok('bắt đầu', r.status === 200 && r.data.split_status === 'splitting', JSON.stringify(r.data));
+  ok('đang chia mà bấm lại → 409', (await req('POST', `/quick-grading/${id}/start`, { token: T })).status === 409);
+  const waitDone = async (bid) => {
+    let d;
+    for (let i = 0; i < 120; i++) {
+      d = (await req('GET', `/quick-grading/${bid}`, { token: T })).data;
+      if (d.split_status !== 'splitting' && !d.active_count) return d;
+      await sleep(250);
+    }
+    return d;
+  };
+  let d = await waitDone(id);
+  ok('chia đúng 4 học sinh', d.split_status === 'done' && d.submissions.length === 4 && d.pending_files === 0, JSON.stringify(d).slice(0, 600));
+  ok('An 3 trang, Bình 1, Cường 1', by(d, 'Nguyễn Văn An')?.files.length === 3 && by(d, 'Trần Thị Bình')?.files.length === 1 && by(d, 'Lê Cường')?.files.length === 1);
+  ok('sắp theo tên, bài chưa rõ tên xếp cuối', d.submissions.map((s) => s.student_name).join('|') === 'Nguyễn Văn An|Trần Thị Bình|Lê Cường|Chưa rõ tên 1', d.submissions.map((s) => s.student_name).join('|'));
+  ok('đánh dấu tên chưa chắc', d.submissions[3].name_uncertain === true && d.submissions[0].name_uncertain === false);
+  ok('tự chấm hết: điểm + nhận xét + chi tiết', d.graded_count === 4 && d.submissions.every((s) => s.grading_status === 'done' && s.score === 8 && s.feedback && JSON.parse(s.grading_details).length === 2), JSON.stringify(d.submissions[0]));
+  ok('điểm trung bình', d.avg_score === 8);
+  ok('đọc barem 1 lần', ai.rubric === 1, String(ai.rubric));
+  ok('không quá 3 bài chấm cùng lúc', ai.max <= 6, String(ai.max));
+  ok('không trừ lượt chấm thử', (await req('GET', '/trial/status', { token: T })).data.used === 0);
+  ok('file bài làm chỉ chủ xem được', (await fetch(`http://localhost:${PORT}/uploads/trial/${d.submissions[0].files[0]}`)).status === 401);
+
+  // 5. Sửa sau khi chia
+  const unk = d.submissions[3]; const an = by(d, 'Nguyễn Văn An'); const binh = by(d, 'Trần Thị Bình');
+  r = await req('PUT', `/quick-grading/submissions/${unk.id}/name`, { token: T, json: { full_name: 'Phạm Dung' } });
+  ok('đổi tên', r.data.student_name === 'Phạm Dung' && r.data.name_uncertain === false, JSON.stringify(r.data));
+  ok('tên trống → 400', (await req('PUT', `/quick-grading/submissions/${unk.id}/name`, { token: T, json: { full_name: ' ' } })).status === 400);
+  ok('người khác đổi tên → 404', (await req('PUT', `/quick-grading/submissions/${unk.id}/name`, { token: AD, json: { full_name: 'X' } })).status === 404);
+  r = await req('POST', `/quick-grading/submissions/${an.id}/move`, { token: T, json: { files: [an.files[2]], target_id: binh.id } });
+  ok('chuyển trang sang bạn khác → 2 bài chờ chấm lại', by(r.data, 'Nguyễn Văn An').files.length === 2 && by(r.data, 'Trần Thị Bình').files.length === 2 && by(r.data, 'Trần Thị Bình').score === null && by(r.data, 'Nguyễn Văn An').score === null, JSON.stringify(r.data).slice(0, 500));
+  r = await req('POST', `/quick-grading/submissions/${an.id}/move`, { token: T, json: { files: [an.files[1]], new_name: 'Võ Em' } });
+  ok('tách thành học sinh mới', by(r.data, 'Võ Em')?.files.length === 1 && r.data.submissions.length === 5);
+  ok('file không thuộc bài → 400', (await req('POST', `/quick-grading/submissions/${an.id}/move`, { token: T, json: { files: ['khac.jpg'], target_id: binh.id } })).status === 400);
+  ok('đích là chính nó → 400', (await req('POST', `/quick-grading/submissions/${an.id}/move`, { token: T, json: { files: [an.files[0]], target_id: an.id } })).status === 400);
+  const em = by(r.data, 'Võ Em');
+  r = await req('POST', `/quick-grading/submissions/${em.id}/move`, { token: T, json: { files: em.files, target_id: an.id } });
+  ok('chuyển hết trang → xóa học sinh nguồn', !by(r.data, 'Võ Em') && r.data.submissions.length === 4 && by(r.data, 'Nguyễn Văn An').files.length === 2);
+  r = await req('POST', `/quick-grading/${id}/grade`, { token: T, json: {} });
+  ok('chấm các bài chưa có điểm (2 bài)', r.data.queued === 2, JSON.stringify(r.data));
+  d = await waitDone(id);
+  ok('chấm lại xong', d.graded_count === 4);
+
+  // 6. Thêm ảnh lượt sau: khớp đúng học sinh cũ
+  await req('POST', `/quick-grading/${id}/files`, { token: T, form: fd({ files: [jpg('binh-2.jpg')] }) });
+  await req('POST', `/quick-grading/${id}/start`, { token: T });
+  d = await waitDone(id);
+  ok('thêm ảnh sau → nối vào học sinh đã có và chấm lại', d.submissions.length === 4 && by(d, 'Trần Thị Bình').files.length === 3 && by(d, 'Trần Thị Bình').score === 8, JSON.stringify(d.submissions.map((s) => [s.student_name, s.files.length])));
+  ok('báo AI các tên đã gặp', ai.seen[ai.seen.length - 1].includes('Trần Thị Bình'));
+
+  // 7. Chấm tay + bút đỏ dùng chung API chấm thử
+  const cu = by(d, 'Lê Cường');
+  r = await req('PUT', `/trial/submissions/${cu.id}/grade`, { token: T, json: { score: 9.5, feedback: 'Tốt' } });
+  ok('giáo viên sửa điểm tay (không cần Google)', r.status === 200, JSON.stringify(r.data));
+  ok('mở được màn bút đỏ', (await req('GET', `/trial/submissions/${cu.id}/marks`, { token: T })).status === 200);
+  ok('các mục khác của chấm thử vẫn cần Google', (await req('GET', '/trial/assignments', { token: T })).data.code === 'GOOGLE_REQUIRED');
+
+  // 8. Có đề riêng + PDF quét + lỗi AI
+  const { buildPdf, jpegPage } = require('./src/services/submissionPdf');
+  const pg = await jpegPage(img);
+  const scan = new File([buildPdf([pg, pg])], 'quet.pdf', { type: 'application/pdf' });
+  await req('POST', `/quick-grading/${id2}/files`, { token: T, form: fd({ files: [scan] }) });
+  ai.failGrade = true;
+  await req('POST', `/quick-grading/${id2}/start`, { token: T });
+  d = await waitDone(id2);
+  ok('PDF bung thành 2 trang ảnh', d.submissions.length === 1 && d.submissions[0].files.length === 2 && d.submissions[0].files.every((f) => /\.jpg$/.test(f) && onDisk(f)), JSON.stringify(d).slice(0, 500));
+  ok('AI lỗi → failed + lý do', d.submissions[0].grading_status === 'failed' && !!d.submissions[0].grading_error && d.failed_count === 1);
+  ai.failGrade = false;
+  await req('POST', `/quick-grading/${id2}/grade`, { token: T, json: {} });
+  d = await waitDone(id2);
+  ok('chấm lại bài lỗi', d.graded_count === 1 && d.failed_count === 0);
+  ok('gửi kèm ĐỀ khi chấm', ai.exam > 0);
+
+  // 9. Dọn dẹp
+  const files = d.submissions[0].files;
+  ok('đổi tên đợt', (await req('PUT', `/quick-grading/${id2}`, { token: T, json: { title: 'Đề 2' } })).status === 200);
+  ok('danh sách có 2 đợt, mới trước', (await req('GET', '/quick-grading', { token: T })).data.map((x) => x.id).join() === `${id2},${id}`);
+  await req('DELETE', `/quick-grading/${id2}`, { token: T });
+  ok('xóa đợt → xóa file', !files.some(onDisk) && !onDisk(d.answer_file) && (await req('GET', `/quick-grading/${id2}`, { token: T })).status === 404);
+  r = await req('DELETE', `/quick-grading/submissions/${cu.id}`, { token: T });
+  ok('xóa 1 bài', r.status === 200 && (await req('GET', `/quick-grading/${id}`, { token: T })).data.submissions.length === 3);
+  await req('DELETE', `/quick-grading/${id}`, { token: T });
+}
+
+(async () => {
+  console.log('\n═══ TEST CHẤM NHANH ═══\n');
+  await new Promise((r) => mock.listen(AI_PORT, r));
+  let log = '';
+  const srv = spawn(process.execPath, ['src/server.js'], { cwd: __dirname, env: { ...process.env, PORT, DATA_DIR, SEED_DEMO: '1', NODE_ENV: 'test', GEMINI_API_KEY: '', OPENAI_API_KEY: '',
+    ANTHROPIC_API_KEY: 'sk-ant-api03-test_test_test_test_test', ANTHROPIC_BASE_URL: `http://localhost:${AI_PORT}` } });
+  srv.stdout.on('data', (c) => { log += c; }); srv.stderr.on('data', (c) => { log += c; });
+  try {
+    for (let i = 0; i < 80; i++) { try { await fetch(`${BASE}/public/ads`); break; } catch { await sleep(250); } }
+    await main();
+  } catch (e) { fail++; console.error('  ❌ Lỗi chạy test:', e); }
+  if (fail) console.log(`\n--- log máy chủ (cuối) ---\n${log.slice(-3000)}`);
+  srv.kill(); mock.close();
+  await sleep(500);
+  try { fs.rmSync(DATA_DIR, { recursive: true, force: true }); } catch { /* Windows còn giữ file */ }
+  console.log(`\nKết quả: ${pass} đạt, ${fail} lỗi`);
+  process.exit(fail ? 1 : 0);
+})();

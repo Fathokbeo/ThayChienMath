@@ -84,6 +84,9 @@ function recoverInterrupted() {
   const db = getDb();
   const msg = 'Bị gián đoạn, hãy chấm lại';
   const a = db.prepare("UPDATE trial_submissions SET grading_status='failed',grading_error=? WHERE grading_status='grading'").run(msg);
+  // Chấm nhanh: đang chia bài dở → báo lỗi (ảnh vẫn còn trong quick_pages, bấm "Chia bài lại" là chạy tiếp)
+  db.prepare("UPDATE trial_submissions SET grading_status='failed',grading_error=? WHERE grading_status='queued'").run(msg);
+  db.prepare("UPDATE trial_assignments SET split_status='failed',split_error=? WHERE split_status='splitting'").run('Bị gián đoạn, hãy bấm chia bài lại');
   const b = db.prepare("UPDATE trial_assignments SET supplement_status='failed',supplement_error=? WHERE supplement_status='generating'").run('Bị gián đoạn, hãy soạn lại');
   if (a.changes || b.changes) console.log(`[trial] Đánh dấu gián đoạn: ${a.changes} bài chấm, ${b.changes} lượt soạn BT`);
 }

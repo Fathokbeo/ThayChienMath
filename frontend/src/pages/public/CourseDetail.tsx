@@ -5,7 +5,7 @@ import PublicLayout from '../../components/PublicLayout';
 import api, { fileUrl } from '../../lib/api';
 import { useAuth } from '../../contexts/AuthContext';
 import { toast } from '../../components/Toast';
-import { BookOpen, Users, GraduationCap, LogIn, Lock, ClipboardCheck, ShoppingBag } from 'lucide-react';
+import { BookOpen, GraduationCap, LogIn, Lock, ClipboardCheck, ShoppingBag } from 'lucide-react';
 import CourseRegisterModal from '../../components/CourseRegisterModal';
 import CourseBuyModal from '../../components/CourseBuyModal';
 import useIsMobile from '../../lib/useIsMobile';
@@ -159,9 +159,6 @@ export default function CourseDetail() {
                 <div style={{ display: 'flex', gap: 20, fontSize: '0.85rem', color: '#6E6E73', marginBottom: 14 }}>
                   <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
                     <GraduationCap size={15} color="#2F6F82" /> GV phụ trách: <strong>{cls.teacher_name || 'Chưa cập nhật'}</strong>
-                  </span>
-                  <span style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-                    <Users size={15} color="#3A7D5C" /> {cls.student_count} học sinh
                   </span>
                 </div>
                 <div style={{ borderTop: '1px solid #EDEDF0', paddingTop: 12 }}>

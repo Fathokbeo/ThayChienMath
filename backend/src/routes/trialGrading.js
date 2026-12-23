@@ -35,6 +35,8 @@ router.get('/status', (req, res) => res.json(trial.statusOf(req.user.id)));
 // Mọi route còn lại: phải liên kết Google (admin miễn)
 router.use((req, res, next) => {
   if (req.user.role === 'admin') return next();
+  // "Chấm nhanh" của giáo viên dùng chung màn chấm bút đỏ / sửa điểm (vẫn kiểm tra đúng chủ bài ở từng route)
+  if (req.user.role === 'teacher' && /^\/submissions\/\d+\/(marks|layout|grade)$/.test(req.path)) return next();
   const u = getDb().prepare('SELECT google_sub FROM users WHERE id=?').get(req.user.id);
   if (!u?.google_sub) return fail(res, 403, 'Hãy liên kết tài khoản Google để dùng thử tính năng Chấm bài', 'GOOGLE_REQUIRED');
   next();
@@ -67,7 +69,7 @@ const studentOut = (s) => ({ id: s.id, full_name: s.full_name, sort_order: s.sor
 
 // Bản ghi của chính người dùng (người khác → 404)
 function ownAssignment(req, res) {
-  const a = getDb().prepare(`${ASG_SELECT} WHERE a.id=? AND a.user_id=?`).get(req.params.id, req.user.id);
+  const a = getDb().prepare(`${ASG_SELECT} WHERE a.id=? AND a.user_id=? AND a.quick=0`).get(req.params.id, req.user.id);
   if (!a) fail(res, 404, 'Không tìm thấy đề chấm');
   return a || null;
 }
@@ -80,7 +82,7 @@ const submissionFiles = (s) => [...jsonNames(s.files), ...jsonNames(s.marked_fil
 
 // ── Đề chấm ──────────────────────────────────────────────────────────
 router.get('/assignments', (req, res) => {
-  const rows = getDb().prepare(`${ASG_SELECT} WHERE a.user_id=? ORDER BY a.id DESC`).all(req.user.id);
+  const rows = getDb().prepare(`${ASG_SELECT} WHERE a.user_id=? AND a.quick=0 ORDER BY a.id DESC`).all(req.user.id);
   res.json(rows.map(assignmentOut));
 });
 
@@ -98,7 +100,7 @@ router.post('/assignments', uploadTrial.fields([{ name: 'pdf', maxCount: 1 }, { 
   if (!pdf) return bad('Chưa chọn file đề');
   if (!ans) return bad('Chưa chọn file đáp án');
   const db = getDb();
-  if (db.prepare('SELECT COUNT(*) c FROM trial_assignments WHERE user_id=?').get(req.user.id).c >= MAX_ASSIGNMENTS) {
+  if (db.prepare('SELECT COUNT(*) c FROM trial_assignments WHERE user_id=? AND quick=0').get(req.user.id).c >= MAX_ASSIGNMENTS) {
     return bad(`Mỗi tài khoản tối đa ${MAX_ASSIGNMENTS} đề chấm — hãy xóa bớt đề cũ`);
   }
   const r = db.prepare(`INSERT INTO trial_assignments (user_id,title,max_score,note,pdf_file,pdf_name,answer_file,answer_name,created_at)
@@ -117,7 +119,7 @@ router.delete('/assignments/:id', (req, res) => {
 });
 
 // ── Học sinh (chỉ là danh sách tên) ──────────────────────────────────
-const listStudents = (userId) => getDb().prepare('SELECT * FROM trial_students WHERE user_id=? ORDER BY sort_order,id').all(userId).map(studentOut);
+const listStudents = (userId) => getDb().prepare('SELECT * FROM trial_students WHERE user_id=? AND assignment_id IS NULL ORDER BY sort_order,id').all(userId).map(studentOut);
 
 router.get('/students', (req, res) => res.json(listStudents(req.user.id)));
 
@@ -126,7 +128,7 @@ router.post('/students', (req, res) => {
     .map((n) => String(n ?? '').trim().slice(0, 80)).filter(Boolean);
   if (!names.length) return fail(res, 400, 'Chưa có tên học sinh nào');
   const db = getDb();
-  const cur = db.prepare('SELECT COUNT(*) c, MAX(sort_order) m FROM trial_students WHERE user_id=?').get(req.user.id);
+  const cur = db.prepare('SELECT COUNT(*) c, MAX(sort_order) m FROM trial_students WHERE user_id=? AND assignment_id IS NULL').get(req.user.id);
   if (cur.c + names.length > MAX_STUDENTS) return fail(res, 400, `Mỗi tài khoản tối đa ${MAX_STUDENTS} học sinh (đang có ${cur.c})`);
   const ins = db.prepare('INSERT INTO trial_students (user_id,full_name,sort_order,created_at) VALUES (?,?,?,?)');
   const now = new Date().toISOString();
@@ -137,7 +139,7 @@ router.post('/students', (req, res) => {
 
 router.put('/students/:id', (req, res) => {
   const db = getDb();
-  const st = db.prepare('SELECT * FROM trial_students WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
+  const st = db.prepare('SELECT * FROM trial_students WHERE id=? AND user_id=? AND assignment_id IS NULL').get(req.params.id, req.user.id);
   if (!st) return fail(res, 404, 'Không tìm thấy học sinh');
   const name = String(req.body?.full_name ?? '').trim();
   if (!name) return fail(res, 400, 'Tên học sinh không được để trống');
@@ -148,7 +150,7 @@ router.put('/students/:id', (req, res) => {
 
 router.delete('/students/:id', (req, res) => {
   const db = getDb();
-  const st = db.prepare('SELECT id FROM trial_students WHERE id=? AND user_id=?').get(req.params.id, req.user.id);
+  const st = db.prepare('SELECT id FROM trial_students WHERE id=? AND user_id=? AND assignment_id IS NULL').get(req.params.id, req.user.id);
   if (!st) return fail(res, 404, 'Không tìm thấy học sinh');
   const subs = db.prepare('SELECT files,marked_files FROM trial_submissions WHERE student_id=?').all(st.id);
   db.prepare('DELETE FROM trial_students WHERE id=?').run(st.id);
@@ -171,7 +173,7 @@ router.post('/assignments/:id/submissions', uploadTrial.array('files', 20), (req
   const a = ownAssignment(req, res);
   if (!a) return cleanup();
   const db = getDb();
-  const st = db.prepare('SELECT id FROM trial_students WHERE id=? AND user_id=?').get(req.body.student_id, req.user.id);
+  const st = db.prepare('SELECT id FROM trial_students WHERE id=? AND user_id=? AND assignment_id IS NULL').get(req.body.student_id, req.user.id);
   if (!st) { cleanup(); return fail(res, 404, 'Không tìm thấy học sinh'); }
   if (!uploaded.length) return fail(res, 400, 'Chưa chọn file bài làm');
   const old = db.prepare('SELECT * FROM trial_submissions WHERE assignment_id=? AND student_id=?').get(a.id, st.id);
@@ -332,7 +334,7 @@ router.put('/submissions/:id/layout', (req, res) => {
 router.get('/feedback', (req, res) => {
   const rows = getDb().prepare(`SELECT s.*,st.full_name student_name,a.title assignment_title,a.max_score
     FROM trial_submissions s JOIN trial_students st ON st.id=s.student_id JOIN trial_assignments a ON a.id=s.assignment_id
-    WHERE s.user_id=? AND s.score IS NOT NULL ORDER BY s.graded_at DESC, s.id DESC`).all(req.user.id);
+    WHERE s.user_id=? AND a.quick=0 AND s.score IS NOT NULL ORDER BY s.graded_at DESC, s.id DESC`).all(req.user.id);
   res.json(rows.map((s) => ({
     id: s.id, assignment_id: s.assignment_id, assignment_title: s.assignment_title, max_score: s.max_score,
     student_id: s.student_id, student_name: s.student_name, score: s.score, feedback: s.feedback,

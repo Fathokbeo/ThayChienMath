@@ -44,7 +44,7 @@ function resultsAgree(r1, r2, maxScore) {
 // ý + điểm tối đa từ barem rồi ép mọi lượt chấm theo đúng khung đó (hệ thống tự kiểm, không tin con số AI tự đặt).
 const rubricCache = new Map(); // `${file}:${mtime}:${maxScore}` → items
 
-async function extractRubricItems(answerFilePath, maxScore) {
+async function extractRubricItems(answerFilePath, maxScore, examFilePath = null) {
   const prompt = `Đây là FILE ĐỀ + HƯỚNG DẪN CHẤM (barem) của một bài kiểm tra môn Toán, thang ${maxScore} điểm.
 NHIỆM VỤ: lập DANH SÁCH Ý CHẤM — mỗi phần tử là một ĐƠN VỊ CHO ĐIỂM nhỏ nhất theo barem, kèm điểm tối đa.
 Quy tắc:
@@ -56,7 +56,9 @@ Quy tắc:
 - max_points lấy ĐÚNG theo barem. TỔNG max_points của mọi phần tử PHẢI bằng ${maxScore}.
 Chỉ trả về JSON THUẦN: {"items": [{"question": "...", "max_points": <số>, "criteria": "..."}]}
 Viết công thức dạng chữ thường (vd 3/4, x^2), KHÔNG dùng LaTeX và KHÔNG dùng dấu \\ trong JSON.`;
-  const { out, modelName } = await generate('rubric', [await fileBlock(answerFilePath), text(prompt)], (text) => {
+  const { out, modelName } = await generate('rubric', [
+    ...(examFilePath ? [text('ĐỀ BÀI (để đối chiếu số câu, điểm từng câu ghi trên đề):'), await fileBlock(examFilePath), text('ĐÁP ÁN / HƯỚNG DẪN CHẤM:')] : []),
+    await fileBlock(answerFilePath), text(prompt)], (text) => {
     const items = (parseJsonLoose(text).items || [])
       .map((it) => ({ question: String(it.question || '').trim().slice(0, 100), max_points: round2(parseFloat(it.max_points)), criteria: String(it.criteria || '').slice(0, 600) }))
       .filter((it) => it.question && isFinite(it.max_points) && it.max_points > 0);
@@ -73,11 +75,11 @@ Viết công thức dạng chữ thường (vd 3/4, x^2), KHÔNG dùng LaTeX và
 }
 
 // Lỗi (không đọc được barem hợp lệ) → null: chấm theo cách cũ, lần sau thử lại (không cache lỗi)
-async function getRubricItems(answerFilePath, maxScore) {
+async function getRubricItems(answerFilePath, maxScore, examFilePath = null) {
   const key = `${answerFilePath}:${fs.statSync(answerFilePath).mtimeMs}:${maxScore}`;
   // Lưu Promise (không phải kết quả) → nhiều bài cùng đề chấm song song chỉ đọc barem 1 lần
   if (!rubricCache.has(key)) {
-    rubricCache.set(key, extractRubricItems(answerFilePath, maxScore).catch((err) => {
+    rubricCache.set(key, extractRubricItems(answerFilePath, maxScore, examFilePath).catch((err) => {
       rubricCache.delete(key); // không cache lỗi
       if (err.code === 'AI_OFF') throw err;
       console.error(`[aiGrading] không lập được barem có cấu trúc (${err.message}) → chấm theo barem tự do`);
@@ -160,7 +162,7 @@ function mergeConservative(r1, r2) {
 }
 
 async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 10, gradingNote = '', opts = {}) {
-  const { partsConfig = null, scope = null, studentAnswers = null } = opts;
+  const { partsConfig = null, scope = null, studentAnswers = null, examPath = null } = opts; // examPath: file ĐỀ riêng (khi file đáp án không kèm đề)
   const cfg = parsePartsConfig(partsConfig);
 
   // Phần nào AI cần chấm (scope do hàng đợi truyền vào). Bài cũ (không cfg) → chấm toàn bộ kiểu tự luận.
@@ -175,7 +177,8 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
 
   // File đáp án (PDF) — thường gồm đề + hướng dẫn chấm/barem; có thể không có nếu chỉ chấm phần objective
   const hasAnswerFile = !!answerFilePath && fs.existsSync(answerFilePath);
-  const rubricItems = !cfg && hasAnswerFile ? await getRubricItems(answerFilePath, maxScore) : null;
+  const hasExamFile = !!examPath && fs.existsSync(examPath);
+  const rubricItems = !cfg && hasAnswerFile ? await getRubricItems(answerFilePath, maxScore, hasExamFile ? examPath : null) : null;
   const rubricBlockFor = (items) => (items
     ? `\nDANH SÁCH Ý CHẤM (lập từ barem — BẮT BUỘC: "details" có ĐÚNG ${items.length} dòng theo đúng thứ tự, ĐÚNG tên "question" và ĐÚNG "max_points" dưới đây; không thêm, không gộp, không đổi tên):\n${items.map((it) => `- "${it.question}" (tối đa ${it.max_points}đ): ${it.criteria}`).join('\n')}\n`
     : '');
@@ -203,7 +206,9 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
 
   // Thứ tự gửi Claude: [file đề/đáp án] [hướng dẫn chấm — giống nhau cho cả lớp, LƯU CACHE tới đây]
   // [ảnh bài làm] [phần riêng của bài này]. Các bài sau của cùng đề chỉ tính ~10% giá phần được cache.
-  const answerDocNote = hasAnswerFile
+  const answerDocNote = hasAnswerFile && hasExamFile
+    ? 'HAI TÀI LIỆU Ở ĐẦU (ngay trước đoạn hướng dẫn này): tài liệu 1 là ĐỀ BÀI, tài liệu 2 là ĐÁP ÁN / BAREM (hướng dẫn chấm) chính thức — dùng để lấy đáp án đúng và BAREM ĐIỂM TỪNG BƯỚC cho MỌI phần. TUYỆT ĐỐI không coi lời giải trong các tài liệu này là bài làm của học sinh.\n\n'
+    : hasAnswerFile
     ? 'TÀI LIỆU PDF Ở ĐẦU (ngay trước đoạn hướng dẫn này): ĐỀ BÀI / ĐÁP ÁN / BAREM (hướng dẫn chấm) chính thức — dùng để lấy đáp án đúng và BAREM ĐIỂM TỪNG BƯỚC cho MỌI phần. TUYỆT ĐỐI không coi lời giải trong tài liệu này là bài làm của học sinh.\n\n'
     : '';
   const subDocNote = subPaths.length > 1
@@ -287,10 +292,12 @@ Trả về JSON đúng định dạng sau (chỉ JSON, không kèm chữ nào kh
 }`;
 
   const answerBlock = hasAnswerFile ? await fileBlock(answerFilePath) : null;
+  const examBlock = hasExamFile ? await fileBlock(examPath) : null;
   const subBlocks = await Promise.all(subPaths.map(fileBlock));
   const dynamicText = `${subDocNote}${studentBlock}${imageScanNote}`.trim();
   // staticText giống hệt nhau cho mọi bài nộp của cùng đề → cache=true lưu cache [đề + hướng dẫn chấm]
   const buildContent = (staticText, extraText = '', cache = true) => [
+    ...(examBlock ? [examBlock] : []),
     ...(answerBlock ? [answerBlock] : []),
     cache ? cached(text(staticText)) : text(staticText),
     ...subBlocks,

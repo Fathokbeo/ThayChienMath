@@ -21,16 +21,14 @@ router.get('/ads', (req, res) => {
   res.json(db.prepare("SELECT * FROM advertisements WHERE active=1 AND COALESCE(placement,'home')=? ORDER BY ad_order,created_at").all(placement));
 });
 
-// Danh sách khóa học công khai — chỉ các khóa admin chọn hiện ở trang chủ (show_on_home), kèm sĩ số
+// Danh sách khóa học công khai — chỉ các khóa admin chọn hiện ở trang chủ (show_on_home), KHÔNG trả sĩ số ra ngoài
 // ?grade=9&category=Đề HSG → sắp khóa phù hợp nhất lên đầu (theo nhãn AI đã lưu, không gọi AI); không có → mới nhất trước
 // interest / viewed: bảng tổng hợp mức quan tâm của khách (trang chủ) → xếp khóa hợp nhất lên đầu mục Khóa học
 function publicCourses(db, grade, category, interest, viewed, type) {
   const validType = type === 'offline' || type === 'online' ? type : null;
   const rows = db.prepare(`
     SELECT c.id, c.title, c.description, c.thumbnail, c.price, c.open_registration, c.course_type, c.ai_tags,
-      c.active, c.sale_enabled, c.sale_price, c.sale_discount_price, c.sale_vip_price,
-    (SELECT COUNT(DISTINCT cs.student_id) FROM class_students cs JOIN classes cl ON cs.class_id=cl.id
-     WHERE cl.course_id=c.id AND cl.active=1) student_count
+      c.active, c.sale_enabled, c.sale_price, c.sale_discount_price, c.sale_vip_price
     FROM courses c WHERE c.active=1 AND COALESCE(c.show_on_home,1)=1${validType ? ' AND c.course_type=?' : ''} ORDER BY c.created_at DESC
   `).all(...(validType ? [validType] : []));
   return (interest || viewed ? rankCoursesByInterest(rows, interest || [], category, viewed) : rankCourses(rows, grade, category)).map(({ ai_tags, active, sale_enabled, sale_price, sale_discount_price, sale_vip_price, ...c }) => {
@@ -110,7 +108,7 @@ router.get('/courses/recommend', (req, res) => {
   res.json(publicCourses(getDb(), q(req.query.grade), q(req.query.category)).filter((c) => c.match >= 6).slice(0, limit));
 });
 
-// Thông tin bán khóa học qua QR + danh sách lớp mở bán (kèm sĩ số, chỗ còn lại)
+// Thông tin bán khóa học qua QR + danh sách lớp mở bán (chỉ báo chỗ còn lại, không lộ sĩ số)
 router.get('/courses/:id/sale', (req, res) => {
   const db = getDb();
   const course = db.prepare('SELECT id,active,course_type,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
@@ -124,10 +122,10 @@ router.get('/courses/:id/sale', (req, res) => {
     FROM classes cl LEFT JOIN users u ON cl.teacher_id=u.id
     WHERE cl.course_id=? AND cl.active=1 AND COALESCE(cl.open_enroll,1)=1
     ORDER BY cl.created_at ASC
-  `).all(course.id).map((cl) => ({
+  `).all(course.id).map(({ student_count, capacity, ...cl }) => ({
     ...cl,
-    remaining: cl.capacity == null ? null : Math.max(0, cl.capacity - cl.student_count),
-    full: cl.capacity != null && cl.student_count >= cl.capacity,
+    remaining: capacity == null ? null : Math.max(0, capacity - student_count),
+    full: capacity != null && student_count >= capacity,
   }));
   res.json({
     sale: info.sale,
@@ -139,7 +137,7 @@ router.get('/courses/:id/sale', (req, res) => {
   });
 });
 
-// Chi tiết công khai 1 khóa học: thông tin giáo viên, sĩ số, tên các chương (không kèm bài giảng/bài tập bên trong)
+// Chi tiết công khai 1 khóa học: thông tin giáo viên, tên các chương (không kèm bài giảng/bài tập bên trong)
 router.get('/courses/:id', (req, res) => {
   const db = getDb();
   const row = db.prepare('SELECT id,title,description,thumbnail,price,open_registration,course_type,active,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
@@ -148,8 +146,7 @@ router.get('/courses/:id', (req, res) => {
   const info = pay.courseSaleInfo({ active, course_type: course.course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
 
   const classes = db.prepare(`
-    SELECT cl.id, cl.title, u.full_name teacher_name,
-    (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id=cl.id) student_count
+    SELECT cl.id, cl.title, u.full_name teacher_name
     FROM classes cl LEFT JOIN users u ON cl.teacher_id=u.id
     WHERE cl.course_id=? AND cl.active=1 ORDER BY cl.created_at DESC
   `).all(req.params.id);

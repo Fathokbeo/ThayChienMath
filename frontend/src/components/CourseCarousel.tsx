@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { BookOpen, Users, ClipboardCheck, ChevronLeft, ChevronRight, Sparkles, ShoppingBag } from 'lucide-react';
+import { BookOpen, ClipboardCheck, ChevronLeft, ChevronRight, Sparkles, ShoppingBag } from 'lucide-react';
 import { fileUrl } from '../lib/api';
 import { gradeLabel } from '../lib/publicSite';
 import { vnd } from '../lib/payments';
@@ -11,7 +11,7 @@ import CourseBuyModal from './CourseBuyModal';
 export type PublicCourse = {
   id: number; title: string; description?: string | null; thumbnail?: string | null; price?: string | null;
   course_type?: 'offline' | 'online';
-  open_registration?: number; student_count?: number; match?: number; fit_grades?: string[];
+  open_registration?: number; match?: number; fit_grades?: string[];
   sale?: boolean; sale_price_effective?: number | null;
 };
 
@@ -72,11 +72,6 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
                 <span style={{ fontSize: '0.8rem', color: '#86868B' }}>Học phí</span>
                 <span style={{ fontWeight: 800, fontSize: '1.08rem', color: c.price ? '#B8673E' : '#86868B' }}>{c.price || 'Liên hệ'}</span>
               </div>
-              {!!c.student_count && (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 6, color: '#3A7D5C', fontWeight: 600, fontSize: '0.82rem', marginTop: 6 }}>
-                  <Users size={14} /> {c.student_count} học sinh đang học
-                </div>
-              )}
               <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 12 }}>
                 {canBuy && (
                   <button

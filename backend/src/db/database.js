@@ -809,6 +809,23 @@ function initSchema() {
   ins.run('trial_quota_normal', '3');
   ins.run('trial_quota_vip', '20');
 
+  // "Chấm nhanh" của giáo viên (không cần lớp) dùng chung bảng trial_*: quick=1 là đợt chấm nhanh; học sinh có
+  // assignment_id chỉ thuộc đợt đó (tên do AI đọc trên bài), NULL = danh sách tên của "Chấm bài" dùng thử.
+  const trialAsgCols = db.prepare('PRAGMA table_info(trial_assignments)').all();
+  if (!trialAsgCols.some(c => c.name === 'quick')) db.exec('ALTER TABLE trial_assignments ADD COLUMN quick INTEGER NOT NULL DEFAULT 0');
+  if (!trialAsgCols.some(c => c.name === 'quick_pages')) db.exec('ALTER TABLE trial_assignments ADD COLUMN quick_pages TEXT'); // JSON [{file,name}] ảnh/PDF đã tải lên, chưa chia
+  if (!trialAsgCols.some(c => c.name === 'split_status')) db.exec('ALTER TABLE trial_assignments ADD COLUMN split_status TEXT'); // null | splitting | done | failed
+  if (!trialAsgCols.some(c => c.name === 'split_error')) db.exec('ALTER TABLE trial_assignments ADD COLUMN split_error TEXT');
+  if (!trialAsgCols.some(c => c.name === 'split_done')) db.exec('ALTER TABLE trial_assignments ADD COLUMN split_done INTEGER DEFAULT 0');
+  if (!trialAsgCols.some(c => c.name === 'split_total')) db.exec('ALTER TABLE trial_assignments ADD COLUMN split_total INTEGER DEFAULT 0');
+  const trialStuCols = db.prepare('PRAGMA table_info(trial_students)').all();
+  if (!trialStuCols.some(c => c.name === 'assignment_id')) {
+    db.exec('ALTER TABLE trial_students ADD COLUMN assignment_id INTEGER REFERENCES trial_assignments(id) ON DELETE CASCADE');
+    db.exec('CREATE INDEX IF NOT EXISTS idx_trial_students_asg ON trial_students(assignment_id)');
+  }
+  if (!trialStuCols.some(c => c.name === 'class_read')) db.exec('ALTER TABLE trial_students ADD COLUMN class_read TEXT'); // lớp ghi trên bài
+  if (!trialStuCols.some(c => c.name === 'name_conf')) db.exec('ALTER TABLE trial_students ADD COLUMN name_conf REAL'); // độ tự tin AI đọc tên (giáo viên sửa tên → 1)
+
   // ── Giá VIP cho file đề + bán khóa học qua QR + tự xếp lớp ──
   const examCols2 = db.prepare('PRAGMA table_info(exam_papers)').all();
   if (!examCols2.some(c => c.name === 'pdf_vip_price')) db.exec('ALTER TABLE exam_papers ADD COLUMN pdf_vip_price INTEGER');
