@@ -1352,7 +1352,9 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 /* Trang kết quả */
 .quick-detail-top { display: flex; flex-direction: column; gap: 10px; }
 .quick-back-btn { align-self: flex-start; }
-.quick-title-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.quick-title-row { display: flex; align-items: center; gap: 8px; }
+.quick-title-row h1 { min-width: 0; font-size: clamp(1.35rem, 3.6vw, 2.1rem); font-weight: 700; letter-spacing: -0.03em; line-height: 1.15; overflow-wrap: anywhere; }
+.quick-title-row .btn { flex-shrink: 0; }
 .quick-title-form { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; max-width: 620px; }
 .quick-title-form .input { flex: 1 1 220px; }
 .quick-detail-meta { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; font-size: 0.88rem; }
@@ -1447,6 +1449,8 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
   .quick-row-chev { display: none; }
   .quick-toolbar-actions .btn { flex: 1 1 auto; min-height: 42px; }
   .quick-toolbar-filters { flex-direction: column; align-items: stretch; }
+  .quick-search { flex: none; }
+  .trial-tabs .ph-chip { padding-left: 9px; padding-right: 9px; font-size: 0.82rem; gap: 4px; }
   .quick-filter-seg, .quick-sort-seg { width: 100%; }
   .quick-filter-seg button, .quick-sort-seg button { min-height: 40px; font-size: 0.8rem; }
   .quick-sub-head { padding: 12px; gap: 10px; }
@@ -1461,10 +1465,6 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
   display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap;
 }
 .quick-trial-desc { margin: 0; font-size: 0.92rem; color: var(--tc-ink-2); line-height: 1.5; }
-.quick-quota-pill {
-  display: inline-flex; align-items: center; padding: 6px 12px; border-radius: 99px;
-  background: var(--tc-accent-tint); color: var(--tc-accent); font-size: 0.84rem; font-weight: 600;
-}
 .quick-locked-card {
   display: flex; flex-direction: column; gap: 12px;
   border: 1px solid #F0DFD3; background: linear-gradient(180deg, #FFFDFB, #FCF5EF);

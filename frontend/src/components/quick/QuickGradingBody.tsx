@@ -5,18 +5,17 @@ import api from '../../lib/api';
 import { EmptyState, SectionHeader } from '../ui';
 import { toast } from '../Toast';
 import UploadPanel from './UploadPanel';
-import { errMsg, fmtDate, fmtScore, type QuickBatch, type QuickQuota } from './shared';
+import { errMsg, fmtDate, fmtScore, type QuickBatch } from './shared';
 
 type Props = {
   base: string;
   isTrial?: boolean;
-  quota?: QuickQuota | null;
   onQuotaChange?: () => void;
   onOpenVip?: () => void;
 };
 
 // Phần thân trang danh sách + tạo đợt Chấm nhanh (dùng chung cho giáo viên và Chấm thử)
-export default function QuickGradingBody({ base, isTrial = false, quota = null, onQuotaChange, onOpenVip }: Props) {
+export default function QuickGradingBody({ base, isTrial = false, onQuotaChange, onOpenVip }: Props) {
   const navigate = useNavigate();
   const [batches, setBatches] = useState<QuickBatch[] | null>(null);
   const [deletingId, setDeletingId] = useState<number | null>(null);
@@ -103,11 +102,6 @@ export default function QuickGradingBody({ base, isTrial = false, quota = null, 
           <p className="quick-trial-desc">
             Gửi 1 file hoặc nhiều ảnh có bài của cả nhóm, AI tự chia theo từng học sinh.
           </p>
-          {quota && quota.quota != null && (
-            <div className="quick-quota-pill">
-              Còn {quota.remaining ?? 0}/{quota.quota} lượt · mỗi học sinh 1 lượt
-            </div>
-          )}
         </div>
       )}
 

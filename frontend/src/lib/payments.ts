@@ -31,7 +31,7 @@ export const ACCESS_OPTIONS: { value: AccessFlag; label: string; hint: string }[
 ];
 
 // Học phí là ô chữ tự do ("299 000", "1 000 000 đ", "Liên hệ"…): toàn số thì viết thống nhất kiểu 299.000đ, còn lại giữ nguyên
-export const priceDigits = (s: string | null | undefined) => (s && /^[\d.,\s]+(đ|vnđ|vnd)?$/i.test(s.trim()) ? Number(s.replace(/\D/g, '')) || null : null);
+export const priceDigits = (s: string | null | undefined) => (s && /^[\d.,\s]+(đ|d|vnđ|vnd)?$/i.test(s.trim()) ? Number(s.replace(/\D/g, '')) || null : null);
 export const coursePrice = (s: string | null | undefined) => { const n = priceDigits(s); return n && n >= 1000 ? vnd(n) : (s || ''); };
 export const vnd = (n: number | null | undefined) => (n == null ? '' : `${n.toLocaleString('vi-VN')}đ`);
 export const parseFlags = (s?: string | null): AccessFlag[] => String(s || '').split(',').map((x) => x.trim()).filter(Boolean) as AccessFlag[];

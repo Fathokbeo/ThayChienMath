@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
+import axios from 'axios';
 import {
   AlertTriangle, ArrowLeft, Check, Crown, Download, FileText, ImagePlus, KeyRound,
   Loader2, Lock, Pencil, RefreshCw, Search, Sparkles, X,
@@ -39,6 +40,7 @@ export default function QuickGradingDetailBody({
 
   const [batch, setBatch] = useState<QuickBatchDetail | null>(null);
   const [notFound, setNotFound] = useState(false);
+  const [offline, setOffline] = useState(false);
 
   // Sửa tên đợt
   const [editingTitle, setEditingTitle] = useState(false);
@@ -63,46 +65,41 @@ export default function QuickGradingDetailBody({
   const [retryingSplit, setRetryingSplit] = useState(false);
   const prevPollingRef = useRef(false);
 
-  const load = useCallback(async (silent = false) => {
+  // Chỉ 404 mới là "không tìm thấy". Rớt mạng thoáng qua thì giữ nguyên trang và tự thử lại (AI vẫn đang chấm ở máy chủ)
+  const load = useCallback(async () => {
     if (!validId) return;
     try {
       const { data } = await api.get<QuickBatchDetail>(`/quick-grading/${batchId}`);
       setBatch(data);
-      setNotFound(false);
+      setOffline(false);
     } catch (e) {
-      if (!silent) toast.error(errMsg(e, 'Không tải được đợt chấm nhanh'));
-      setNotFound((prev) => prev || !batch);
+      if (axios.isAxiosError(e) && e.response?.status === 404) setNotFound(true);
+      else setOffline(true);
     }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [batchId, validId]);
 
   useEffect(() => {
-    if (!validId) return;
-    let cancelled = false;
-    api.get<QuickBatchDetail>(`/quick-grading/${batchId}`)
-      .then((r) => { if (!cancelled) { setBatch(r.data); setNotFound(false); } })
-      .catch((e) => {
-        if (!cancelled) {
-          toast.error(errMsg(e, 'Không tải được đợt chấm nhanh'));
-          setNotFound(true);
-        }
-      });
-    return () => { cancelled = true; };
-  }, [batchId, validId, vipRefreshTick]);
+    const t = window.setTimeout(load, 0);
+    return () => window.clearTimeout(t);
+  }, [load, vipRefreshTick]);
 
   const isSplitting = batch?.split_status === 'splitting';
   const isPolling = Boolean(batch && (batch.split_status === 'splitting' || batch.active_count > 0));
 
-  // Tự tải lại mỗi 4 giây khi đang chia bài hoặc có bài đang chấm; dừng xong thì cập nhật lại lượt ở thanh đầu trang
+  // Tự tải lại mỗi 4 giây khi đang chia bài, có bài đang chấm hoặc vừa rớt mạng; dừng xong thì cập nhật lại lượt ở thanh đầu trang
   useEffect(() => {
     if (prevPollingRef.current && !isPolling) {
       onQuotaChange?.();
     }
     prevPollingRef.current = isPolling;
-    if (!isPolling) return;
-    const t = window.setInterval(() => { load(true); }, 4000);
+    if ((!isPolling && !offline) || notFound) return;
+    const t = window.setInterval(() => { load(); }, 4000);
     return () => window.clearInterval(t);
-  }, [isPolling, load, onQuotaChange]);
+  }, [isPolling, offline, notFound, load, onQuotaChange]);
+
+  // Số lượt còn lại đổi (bắt đầu chấm, AI lỗi được hoàn…) → cập nhật ô đếm lượt ở đầu trang Chấm thử
+  const remainingNow = batch?.quota?.remaining;
+  useEffect(() => { if (remainingNow != null) onQuotaChange?.(); }, [remainingNow, onQuotaChange]);
 
   const { normalSubs, lockedSubs } = useMemo(() => {
     const subs = batch?.submissions || [];
@@ -173,7 +170,7 @@ export default function QuickGradingDetailBody({
     try {
       await api.post(`/quick-grading/${batch.id}/start`);
       toast.info('Đang chia bài lại…');
-      await load(true);
+      await load();
     } catch (err) {
       if (isQuotaError(err)) {
         toast.error('Bạn đã dùng hết lượt chấm thử');
@@ -198,7 +195,7 @@ export default function QuickGradingDetailBody({
         toast.success(`Đã xếp hàng chấm ${data.queued} bài`);
       }
       onQuotaChange?.();
-      await load(true);
+      await load();
     } catch (err) {
       if (isQuotaError(err)) {
         toast.error('Bạn đã dùng hết lượt chấm thử');
@@ -223,7 +220,7 @@ export default function QuickGradingDetailBody({
         toast.info(`Đang chấm lại bài của ${sub.student_name}`);
       }
       onQuotaChange?.();
-      await load(true);
+      await load();
     } catch (err) {
       if (isQuotaError(err)) {
         toast.error('Bạn đã dùng hết lượt chấm thử');
@@ -255,7 +252,7 @@ export default function QuickGradingDetailBody({
     try {
       await api.delete(`/quick-grading/submissions/${sub.id}`);
       toast.success('Đã xóa bài làm');
-      await load(true);
+      await load();
     } catch (err) {
       toast.error(errMsg(err, 'Không xóa được bài làm'));
     }
@@ -308,7 +305,7 @@ export default function QuickGradingDetailBody({
   }
 
   if (!batch) {
-    return <div style={{ color: '#86868B', padding: '3rem 0', textAlign: 'center' }}>Đang tải…</div>;
+    return <div style={{ color: '#86868B', padding: '3rem 0', textAlign: 'center' }}>{offline ? 'Mất kết nối — đang thử lại…' : 'Đang tải…'}</div>;
   }
 
   const quotaInfo = batch.quota && batch.quota.quota != null ? batch.quota : null;
@@ -328,11 +325,6 @@ export default function QuickGradingDetailBody({
           <Link to={base} className="btn btn-ghost btn-sm quick-back-btn">
             <ArrowLeft size={15} /> Danh sách đợt
           </Link>
-          {quotaInfo && (
-            <div className="quick-quota-pill">
-              Còn {remainingQuota}/{quotaInfo.quota} lượt · mỗi học sinh 1 lượt
-            </div>
-          )}
         </div>
 
         {editingTitle ? (
@@ -385,6 +377,8 @@ export default function QuickGradingDetailBody({
           </div>
         )}
       </div>
+
+      {offline && <div className="quick-warn-banner" role="status"><AlertTriangle size={18} style={{ flexShrink: 0 }} /><span>Mất kết nối — đang tự thử lại. Bài vẫn được chấm tiếp trên máy chủ.</span></div>}
 
       {/* Cảnh báo AI đang tắt */}
       {!batch.ai_ready && (
@@ -570,7 +564,7 @@ export default function QuickGradingDetailBody({
               <div className="quick-locked-title">
                 {batch.active_count > 0 ? 'Đang chấm' : 'Đã chấm'} {normalSubs.length} học sinh theo số lượt còn lại. Còn {lockedSubs.length} học sinh chưa chấm
               </div>
-              {IS_NATIVE && (
+              {(IS_NATIVE || quotaInfo?.vip) && (
                 <div className="quick-locked-note">Liên hệ trung tâm để có thêm lượt.</div>
               )}
             </div>
@@ -585,7 +579,7 @@ export default function QuickGradingDetailBody({
           </div>
 
           <div className="quick-locked-actions">
-            {!IS_NATIVE && onOpenVip && (
+            {!IS_NATIVE && onOpenVip && !quotaInfo?.vip && (remainingQuota ?? 0) < lockedSubs.length && (
               <button type="button" className="btn vip-btn" onClick={onOpenVip}>
                 <Crown size={15} /> Nâng cấp VIP để chấm tiếp
               </button>
@@ -620,7 +614,7 @@ export default function QuickGradingDetailBody({
           onClose={() => setMarking(null)}
           onSaved={() => {
             setMarking(null);
-            load(true);
+            load();
           }}
         />
       )}
@@ -648,7 +642,7 @@ export default function QuickGradingDetailBody({
           onDone={() => {
             setAddingPages(false);
             onQuotaChange?.();
-            load(true);
+            load();
           }}
           onQuotaExceeded={onOpenVip}
         />

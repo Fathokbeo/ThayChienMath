@@ -119,7 +119,7 @@ export default function ExamDownloads({ examId, access, payments, vip, loggedIn,
 }
 
 // Chọn gói VIP (dùng ở trang đề và trang tài khoản)
-export function VipPlansModal({ open, plans, vip, onClose, onPick }: { open: boolean; plans: VipPlan[]; vip: VipStatus | null; onClose: () => void; onPick: (p: VipPlan) => void }) {
+export function VipPlansModal({ open, plans, vip, onClose, onPick, gradeQuota }: { gradeQuota?: number | null; open: boolean; plans: VipPlan[]; vip: VipStatus | null; onClose: () => void; onPick: (p: VipPlan) => void }) {
   return (
     <Modal open={open} onClose={onClose} title="Nâng cấp tài khoản VIP">
       {vip?.vip && <div className="vip-current"><Crown size={15} /> Bạn đang là VIP đến {fmtDate(vip.vip_until)} · còn {vip.word_quota} lượt tải Word. Mua thêm sẽ cộng dồn.</div>}
@@ -132,6 +132,7 @@ export function VipPlansModal({ open, plans, vip, onClose, onPick }: { open: boo
               <span><Check size={14} /> Dùng {p.days} ngày</span>
               <span><Check size={14} /> Tải {p.word_quota > 0 ? `${p.word_quota} file Word` : 'các file dành cho VIP'}</span>
               <span><Check size={14} /> Tải PDF các đề dành cho VIP</span>
+              {!!gradeQuota && <span><Check size={14} /> Tổng {gradeQuota} lượt AI chấm bài</span>}
             </span>
           </button>
         ))}

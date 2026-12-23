@@ -8,12 +8,13 @@ import { toast } from '../Toast';
 
 type Props = {
   open: boolean;
+  gradeQuota?: number | null; // tổng lượt chấm khi là VIP
   onClose: () => void;
   onPaid: () => void;
 };
 
 // Hộp chọn gói VIP + thanh toán QR dùng ngay tại chỗ trong Chấm nhanh (không rời trang, giữ nguyên file đã chọn)
-export default function QuickVipModal({ open, onClose, onPaid }: Props) {
+export default function QuickVipModal({ open, gradeQuota, onClose, onPaid }: Props) {
   const [plans, setPlans] = useState<VipPlan[] | null>(null);
   const [enabled, setEnabled] = useState(true);
   const [vip, setVip] = useState<VipStatus | null>(null);
@@ -74,6 +75,7 @@ export default function QuickVipModal({ open, onClose, onPaid }: Props) {
         open={open}
         plans={enabled ? (plans || []) : []}
         vip={vip}
+        gradeQuota={gradeQuota}
         onClose={onClose}
         onPick={handlePick}
       />

@@ -35,6 +35,7 @@ function statusOf(userId) {
     quota,
     used,
     remaining: quota === null ? null : Math.max(0, quota - used),
+    vip_quota: quotaVip(db), // tổng lượt khi là VIP — ghi vào các gói trong hộp nâng cấp
     ai_ready: claudeReady(),
   };
 }

@@ -92,9 +92,11 @@ export default function TrialGrading() {
 
   const activeTab = resolvedTab as TabSlug;
   const isStaff = user?.role === 'teacher' || user?.role === 'admin';
-  const quickQuota = activeStatus && !isStaff && activeStatus.quota != null
-    ? { quota: activeStatus.quota, used: activeStatus.used, remaining: activeStatus.remaining, vip: activeStatus.vip }
-    : null;
+  // Lượt của VIP là tổng cố định, mua thêm không cộng lượt chấm → đang VIP mà hết lượt thì không mời mua nữa
+  const openVip = () => {
+    if (activeStatus?.vip) toast.info('Bạn đã dùng hết lượt chấm của gói VIP. Liên hệ trung tâm để có thêm lượt.');
+    else setVipOpen(true);
+  };
   const handleVipPaid = () => {
     loadStatus();
     setVipTick((t) => t + 1);
@@ -136,8 +138,9 @@ export default function TrialGrading() {
                 <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#1F5C68' }}>
                   {activeStatus.is_admin || activeStatus.quota == null
                     ? 'Không giới hạn lượt'
-                    : `Còn ${activeStatus.remaining ?? 0}/${activeStatus.quota} lượt chấm thử`}
+                    : `Còn ${activeStatus.remaining ?? 0}/${activeStatus.quota} lượt chấm`}
                 </span>
+                {activeStatus.quota != null && <span style={{ fontSize: '0.84rem', color: '#6E6E73' }}>· mỗi học sinh 1 lượt</span>}
                 {activeStatus.is_admin && <span className="badge badge-green">Admin</span>}
                 {!activeStatus.is_admin && activeStatus.vip && (
                   <span className="badge badge-orange" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
@@ -152,7 +155,7 @@ export default function TrialGrading() {
           )}
         </div>
 
-        {/* 4 tab điều hướng */}
+        {/* Tab điều hướng */}
         <nav className="trial-tabs" aria-label="Các mục chấm bài dùng thử">
           {TABS.map(({ slug, label, Icon }) => (
             <Link key={slug} to={`/cham-thu/${slug}`} className={`ph-chip ${activeTab === slug ? 'active' : ''}`}>
@@ -206,16 +209,15 @@ export default function TrialGrading() {
               base="/cham-thu/cham-nhanh"
               isTrial={!isStaff}
               onQuotaChange={loadStatus}
-              onOpenVip={() => setVipOpen(true)}
+              onOpenVip={openVip}
               vipRefreshTick={vipTick}
             />
           ) : (
             <QuickGradingBody
               base="/cham-thu/cham-nhanh"
               isTrial={!isStaff}
-              quota={quickQuota}
               onQuotaChange={loadStatus}
-              onOpenVip={() => setVipOpen(true)}
+              onOpenVip={openVip}
             />
           )
         ) : activeTab === 'de-cham' ? (
@@ -247,6 +249,7 @@ export default function TrialGrading() {
       {user && canUse && (
         <QuickVipModal
           open={vipOpen}
+          gradeQuota={activeStatus?.vip_quota}
           onClose={() => setVipOpen(false)}
           onPaid={handleVipPaid}
         />
