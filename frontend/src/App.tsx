@@ -91,7 +91,8 @@ function AppRoutes() {
       <Route path="/tin-tuc" element={<NewsList />} />
       <Route path="/tin-tuc/:id" element={<NewsDetail />} />
       <Route path="/chinh-sach-bao-mat" element={<PrivacyPolicy />} />
-      <Route path="/cham-thu" element={<Navigate to="/cham-thu/de-cham" replace />} />
+      <Route path="/cham-thu" element={<Navigate to="/cham-thu/cham-nhanh" replace />} />
+      <Route path="/cham-thu/cham-nhanh/:batchId" element={<TrialGrading />} />
       <Route path="/cham-thu/:tab" element={<TrialGrading />} />
       <Route path="/login" element={user ? <AfterLogin role={user.role} /> : <Login />} />
       <Route path="/dang-ky" element={user ? <AfterLogin role={user.role} /> : <Register />} />

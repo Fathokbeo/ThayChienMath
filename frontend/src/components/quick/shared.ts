@@ -6,7 +6,14 @@ export { ACCEPT_DOCS, ACCEPT_FILES, errData, errMsg, fmtScore, trialFile };
 // Kiểu dữ liệu API /api/quick-grading (theo quick-contract.md)
 
 export type SplitStatus = 'splitting' | 'done' | 'failed' | null;
-export type GradingStatus = 'queued' | 'grading' | 'done' | 'failed' | null;
+export type GradingStatus = 'queued' | 'grading' | 'done' | 'failed' | 'quota' | null;
+
+export type QuickQuota = {
+  quota: number | null;
+  used: number;
+  remaining: number | null;
+  vip: boolean;
+};
 
 export type QuickBatch = {
   id: number;
@@ -27,6 +34,7 @@ export type QuickBatch = {
   graded_count: number;
   active_count: number;
   failed_count: number;
+  locked_count?: number;
   avg_score: number | null;
 };
 
@@ -50,7 +58,10 @@ export type QuickSubmission = {
 export type QuickBatchDetail = QuickBatch & {
   submissions: QuickSubmission[];
   ai_ready: boolean;
+  quota?: QuickQuota | null;
 };
+
+export const isQuotaError = (e: unknown) => errData(e).code === 'QUOTA_EXCEEDED';
 
 // Bỏ dấu tiếng Việt để tìm kiếm không phân biệt dấu/hoa thường
 export const foldText = (s: string) =>

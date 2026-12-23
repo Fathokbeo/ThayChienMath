@@ -1,24 +1,27 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  AlertCircle, ChevronDown, ChevronUp, FileText, ImagePlus, KeyRound,
+  AlertCircle, ChevronDown, ChevronUp, Crown, FileText, ImagePlus, KeyRound,
   Loader2, RefreshCw, Sparkles, Trash2, Upload, X,
 } from 'lucide-react';
 import api from '../../lib/api';
+import { IS_NATIVE } from '../../lib/native';
 import { toast } from '../Toast';
 import {
   ACCEPT_DOCS, ACCEPT_FILES, BatchUploadError, buildUploadBatches,
-  errMsg, isPdfName, uploadQuickPages, type QuickBatchDetail, type UploadProgress,
+  errMsg, isPdfName, isQuotaError, uploadQuickPages, type QuickBatchDetail, type UploadProgress,
 } from './shared';
 
 const MAX_DOC_FILES = 10;
-const MAX_PAGE_FILES = 400;
 const MAX_PREVIEW = 24;
 
 type Props = {
   // Khi truyền batchId → chế độ "Thêm ảnh bài làm" cho đợt đã có
   batchId?: number;
+  // Chế độ khách/học sinh/phụ huynh: tối đa 100 file, PDF ≤ 30MB (giáo viên: 400 file, PDF ≤ 100MB)
+  isTrial?: boolean;
   onDone: (batchId: number) => void;
   onBatchCreated?: () => void;
+  onQuotaExceeded?: () => void;
 };
 
 type DocDropzoneProps = {
@@ -26,25 +29,36 @@ type DocDropzoneProps = {
   required?: boolean;
   hint: string;
   files: File[];
+  maxPdfMb: number;
   disabled?: boolean;
   onAdd: (added: File[]) => void;
   onRemove: (idx: number) => void;
 };
 
 // Ô chọn / kéo-thả cho Đáp án hoặc Đề bài (≤ 10 file)
-function DocDropzone({ label, required, hint, files, disabled, onAdd, onRemove }: DocDropzoneProps) {
+function DocDropzone({ label, required, hint, files, maxPdfMb, disabled, onAdd, onRemove }: DocDropzoneProps) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [over, setOver] = useState(false);
 
   const pick = (list: FileList | null) => {
     if (!list || !list.length) return;
-    const arr = Array.from(list);
-    if (files.length + arr.length > MAX_DOC_FILES) {
+    const raw = Array.from(list);
+    const maxBytes = maxPdfMb * 1024 * 1024;
+    const valid = raw.filter((f) => {
+      const pdf = f.type === 'application/pdf' || isPdfName(f.name);
+      if (pdf && f.size > maxBytes) {
+        toast.error(`File PDF "${f.name}" quá lớn (tối đa ${maxPdfMb}MB)`);
+        return false;
+      }
+      return true;
+    });
+    if (!valid.length) return;
+    if (files.length + valid.length > MAX_DOC_FILES) {
       toast.error(`Mỗi mục tối đa ${MAX_DOC_FILES} file`);
-      onAdd(arr.slice(0, Math.max(0, MAX_DOC_FILES - files.length)));
+      onAdd(valid.slice(0, Math.max(0, MAX_DOC_FILES - files.length)));
       return;
     }
-    onAdd(arr);
+    onAdd(valid);
   };
 
   return (
@@ -111,8 +125,10 @@ function DocDropzone({ label, required, hint, files, disabled, onAdd, onRemove }
 }
 
 // Khung tạo đợt Chấm nhanh (hoặc chế độ chỉ thêm ảnh bài làm khi truyền batchId)
-export default function UploadPanel({ batchId, onDone, onBatchCreated }: Props) {
+export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchCreated, onQuotaExceeded }: Props) {
   const isAddMode = batchId != null;
+  const maxPageFiles = isTrial ? 100 : 400;
+  const maxPdfMb = isTrial ? 30 : 100;
 
   const [answerFiles, setAnswerFiles] = useState<File[]>([]);
   const [examFiles, setExamFiles] = useState<File[]>([]);
@@ -134,6 +150,7 @@ export default function UploadPanel({ batchId, onDone, onBatchCreated }: Props) 
     batches: File[][];
     nextBatchIdx: number;
     error: string;
+    quotaExceeded?: boolean;
   } | null>(null);
 
   // Cảnh báo khi giáo viên đóng/tải lại trang lúc đang tải ảnh lên
@@ -159,13 +176,27 @@ export default function UploadPanel({ batchId, onDone, onBatchCreated }: Props) 
 
   const addPages = (list: FileList | null) => {
     if (!list || !list.length) return;
-    const arr = Array.from(list);
-    if (pageFiles.length + arr.length > MAX_PAGE_FILES) {
-      toast.error(`Tối đa ${MAX_PAGE_FILES} file mỗi lượt tải`);
-      setPageFiles((prev) => [...prev, ...arr.slice(0, Math.max(0, MAX_PAGE_FILES - prev.length))]);
+    const raw = Array.from(list);
+    const maxBytes = maxPdfMb * 1024 * 1024;
+    let oversized = 0;
+    const valid = raw.filter((f) => {
+      const pdf = f.type === 'application/pdf' || isPdfName(f.name);
+      if (pdf && f.size > maxBytes) {
+        oversized += 1;
+        return false;
+      }
+      return true;
+    });
+    if (oversized > 0) {
+      toast.error(`Có ${oversized} file PDF vượt quá ${maxPdfMb}MB đã bị bỏ qua`);
+    }
+    if (!valid.length) return;
+    if (pageFiles.length + valid.length > maxPageFiles) {
+      toast.error(`Tối đa ${maxPageFiles} file mỗi đợt`);
+      setPageFiles((prev) => [...prev, ...valid.slice(0, Math.max(0, maxPageFiles - prev.length))]);
       return;
     }
-    setPageFiles((prev) => [...prev, ...arr]);
+    setPageFiles((prev) => [...prev, ...valid]);
   };
 
   const removePage = (idx: number) => setPageFiles((prev) => prev.filter((_, i) => i !== idx));
@@ -200,13 +231,17 @@ export default function UploadPanel({ batchId, onDone, onBatchCreated }: Props) 
         });
         toast.error(err.message);
       } else {
-        // Upload xong hết nhưng gọi /start lỗi (vd AI_OFF hoặc mất mạng)
-        const msg = errMsg(err, 'Không bắt đầu chia bài được');
+        // Upload xong hết nhưng gọi /start lỗi (vd QUOTA_EXCEEDED, AI_OFF hoặc mất mạng)
+        const quotaOut = isQuotaError(err);
+        const msg = quotaOut
+          ? 'Bạn đã dùng hết lượt chấm thử'
+          : errMsg(err, 'Không bắt đầu chia bài được');
         setResumeState({
           batchId: targetBatchId,
           batches,
           nextBatchIdx: batches.length,
           error: msg,
+          quotaExceeded: quotaOut,
         });
         toast.error(msg);
       }
@@ -274,16 +309,18 @@ export default function UploadPanel({ batchId, onDone, onBatchCreated }: Props) 
           <DocDropzone
             label="Đáp án / hướng dẫn chấm"
             required
-            hint="PDF, Word hoặc ảnh (tối đa 10 file)"
+            hint={`PDF (≤ ${maxPdfMb}MB), Word hoặc ảnh (tối đa 10 file)`}
             files={answerFiles}
+            maxPdfMb={maxPdfMb}
             disabled={lockInputs}
             onAdd={(arr) => setAnswerFiles((p) => [...p, ...arr])}
             onRemove={(i) => setAnswerFiles((p) => p.filter((_, idx) => idx !== i))}
           />
           <DocDropzone
             label="Đề bài"
-            hint="PDF, Word hoặc ảnh (tối đa 10 file)"
+            hint={`PDF (≤ ${maxPdfMb}MB), Word hoặc ảnh (tối đa 10 file)`}
             files={examFiles}
+            maxPdfMb={maxPdfMb}
             disabled={lockInputs}
             onAdd={(arr) => setExamFiles((p) => [...p, ...arr])}
             onRemove={(i) => setExamFiles((p) => p.filter((_, idx) => idx !== i))}
@@ -334,7 +371,7 @@ export default function UploadPanel({ batchId, onDone, onBatchCreated }: Props) 
           </div>
           <div className="quick-dropzone-text">
             <strong>{pageFiles.length > 0 ? 'Thêm ảnh / PDF bài làm' : 'Chọn nhiều ảnh hoặc PDF bài làm'}</strong>
-            <span>Có thể chọn nhiều lượt. Ảnh lớn tự nén nhẹ khi gửi.</span>
+            <span>Tối đa {maxPageFiles} file · PDF ≤ {maxPdfMb}MB. Ảnh lớn tự nén nhẹ khi gửi.</span>
           </div>
           <input
             ref={pagesInputRef}
@@ -460,19 +497,32 @@ export default function UploadPanel({ batchId, onDone, onBatchCreated }: Props) 
         </div>
       )}
 
-      {/* Báo lỗi giữa chừng + nút Tải tiếp */}
+      {/* Báo lỗi giữa chừng + nút Tải tiếp / Nâng cấp VIP khi hết lượt */}
       {resumeState && !busy && (
         <div className="quick-error-box" role="alert">
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8 }}>
             <AlertCircle size={17} style={{ flexShrink: 0, marginTop: 2 }} />
             <div style={{ flex: 1, minWidth: 0 }}>
-              <div style={{ fontWeight: 600 }}>Tải lên bị gián đoạn</div>
-              <div style={{ fontSize: '0.84rem', marginTop: 2 }}>{resumeState.error}</div>
+              <div style={{ fontWeight: 600 }}>
+                {resumeState.quotaExceeded ? 'Bạn đã dùng hết lượt chấm thử' : 'Tải lên bị gián đoạn'}
+              </div>
+              <div style={{ fontSize: '0.84rem', marginTop: 2 }}>
+                {resumeState.quotaExceeded
+                  ? (IS_NATIVE
+                    ? 'Liên hệ trung tâm để có thêm lượt.'
+                    : 'Ảnh bài làm đã được lưu sẵn. Nâng cấp VIP để AI chia bài và chấm ngay.')
+                  : resumeState.error}
+              </div>
             </div>
           </div>
           <div className="quick-error-actions">
+            {resumeState.quotaExceeded && !IS_NATIVE && onQuotaExceeded && (
+              <button type="button" className="btn vip-btn" onClick={onQuotaExceeded}>
+                <Crown size={15} /> Nâng cấp VIP để chấm tiếp
+              </button>
+            )}
             <button type="button" className="btn btn-primary" onClick={handleResume}>
-              <RefreshCw size={15} /> Tải tiếp
+              <RefreshCw size={15} /> {resumeState.quotaExceeded ? 'Thử chấm lại' : 'Tải tiếp'}
             </button>
             <button
               type="button"
