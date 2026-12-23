@@ -101,7 +101,7 @@ async function main() {
   const AD = (await req('POST', '/auth/login', { json: { username: 'admin', password: 'admin123' } })).data.token;
   const G = (await req('POST', '/auth/register', { json: { full_name: 'Khach', email: `q${Date.now()}@test.vn`, password: 'matkhau123' } })).data.token;
   ok('đăng nhập', !!T && !!AD && !!G);
-  ok('khách không vào được', (await req('GET', '/quick-grading', { token: G })).status === 403);
+  ok('khách chưa liên kết Google → GOOGLE_REQUIRED', (await req('GET', '/quick-grading', { token: G })).data.code === 'GOOGLE_REQUIRED');
   ok('chưa đăng nhập → 401', (await req('GET', '/quick-grading')).status === 401);
   ok('danh sách ban đầu trống', (await req('GET', '/quick-grading', { token: T })).data.length === 0);
 
@@ -197,6 +197,39 @@ async function main() {
   d = await waitDone(id2);
   ok('chấm lại bài lỗi', d.graded_count === 1 && d.failed_count === 0);
   ok('gửi kèm ĐỀ khi chấm', ai.exam > 0);
+
+  // 8b. Khách (Chấm thử): mỗi học sinh 1 lượt, hết lượt thì chỉ chấm đủ số lượt còn lại
+  const Database = require('better-sqlite3');
+  const sql = (q, ...a) => { const db = new Database(path.join(DATA_DIR, 'mathweb.db')); try { return db.prepare(q).run(...a); } finally { db.close(); } };
+  const gid = JSON.parse(Buffer.from(G.split('.')[1], 'base64url')).id;
+  sql('UPDATE users SET google_sub=? WHERE id=?', `g${Date.now()}`, gid);
+  const quota = async () => (await req('GET', '/trial/status', { token: G })).data;
+  const gWait = async (bid) => { let x; for (let i = 0; i < 120; i++) { x = (await req('GET', `/quick-grading/${bid}`, { token: G })).data; if (x.split_status !== 'splitting' && !x.active_count) return x; await sleep(250); } return x; };
+  const names = ['an-1.jpg', 'binh-1.jpg', 'cuong.jpg', 'la.jpg', 'an-2.jpg'];
+  r = await req('POST', '/quick-grading', { token: G, form: fd({ answer: jpg('da.jpg') }) });
+  const gb = r.data.id;
+  ok('khách tạo đợt, thấy số lượt', r.status === 201 && r.data.quota?.remaining === 3, JSON.stringify(r.data.quota));
+  await req('POST', `/quick-grading/${gb}/files`, { token: G, form: fd({ files: names.map(jpg) }) });
+  await req('POST', `/quick-grading/${gb}/start`, { token: G });
+  let gd = await gWait(gb);
+  ok('4 học sinh, 3 lượt → chấm 3, khóa 1', gd.submissions.length === 4 && gd.graded_count === 3 && gd.locked_count === 1 && gd.submissions.filter((s) => s.grading_status === 'quota').length === 1, JSON.stringify(gd).slice(0, 400));
+  ok('đã trừ đúng 3 lượt', (await quota()).used === 3 && gd.quota.remaining === 0);
+  ok('hết lượt bấm chấm tiếp → QUOTA_EXCEEDED', (await req('POST', `/quick-grading/${gb}/grade`, { token: G, json: {} })).data.code === 'QUOTA_EXCEEDED');
+  await req('POST', `/quick-grading/${gb}/files`, { token: G, form: fd({ files: [jpg('binh-2.jpg')] }) });
+  r = await req('POST', `/quick-grading/${gb}/start`, { token: G });
+  ok('hết lượt bắt đầu đợt mới → QUOTA_EXCEEDED, giữ file chờ', r.data.code === 'QUOTA_EXCEEDED' && (await req('GET', `/quick-grading/${gb}`, { token: G })).data.pending_files === 1);
+  sql('UPDATE users SET vip_until=? WHERE id=?', new Date(Date.now() + 864e5).toISOString(), gid);
+  ai.failGrade = true;
+  r = await req('POST', `/quick-grading/${gb}/grade`, { token: G, json: {} });
+  ok('nâng VIP → chấm tiếp bài bị khóa', r.data.queued === 1 && r.data.locked === 0, JSON.stringify(r.data));
+  await gWait(gb);
+  ok('AI lỗi → hoàn lượt', (await quota()).used === 3, String((await quota()).used));
+  ai.failGrade = false;
+  await req('POST', `/quick-grading/${gb}/grade`, { token: G, json: {} });
+  gd = await gWait(gb);
+  ok('chấm đủ 4 bài, đã dùng 4 lượt', gd.graded_count === 4 && gd.locked_count === 0 && (await quota()).used === 4);
+  ok('quá 100 file → 400', (await (async () => { let last; for (let k = 0; k < 6; k++) last = await req('POST', `/quick-grading/${gb}/files`, { token: G, form: fd({ files: Array.from({ length: 20 }, (_, i) => jpg(`x${k}-${i}.jpg`)) }) }); return last; })()).status === 400);
+  await req('DELETE', `/quick-grading/${gb}`, { token: G });
 
   // 9. Dọn dẹp
   const files = d.submissions[0].files;
