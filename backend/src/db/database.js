@@ -691,7 +691,7 @@ function initSchema() {
 
   // ── Quyền tải từng bản đề (thay pdf_download/docx_download cũ) + VIP + mua lẻ + thanh toán QR ──
   // pdf_access / docx_access: danh sách quyền cách nhau dấu phẩy, rỗng = chỉ xem:
-  //   account = mọi tài khoản đã đăng nhập · student = học sinh của trung tâm · vip = tài khoản VIP · buy = mua lẻ (giá *_price)
+  //   guest = khách chưa đăng nhập (chỉ bản PDF) · account = mọi tài khoản đã đăng nhập · student = học sinh của trung tâm · vip = tài khoản VIP · buy = mua lẻ (giá *_price)
   if (!examCols.some(c => c.name === 'pdf_access')) {
     db.exec("ALTER TABLE exam_papers ADD COLUMN pdf_access TEXT");
     db.exec("ALTER TABLE exam_papers ADD COLUMN docx_access TEXT");
@@ -701,6 +701,13 @@ function initSchema() {
     db.exec(`UPDATE exam_papers SET
       pdf_access = CASE COALESCE(pdf_download,'all') WHEN 'none' THEN '' ELSE 'account' END,
       docx_access = CASE COALESCE(docx_download,'all') WHEN 'none' THEN '' ELSE 'account' END`);
+  }
+  // Chạy 1 lần: PDF đang mở cho mọi tài khoản → mở luôn cho khách chưa đăng nhập; sau đó admin tắt ô "Khách" ở đề nào thì giữ nguyên
+  if (!db.prepare("SELECT 1 FROM site_settings WHERE key='exam_pdf_guest_done'").get()) {
+    db.transaction(() => {
+      db.exec("UPDATE exam_papers SET pdf_access='guest,' || pdf_access WHERE ',' || pdf_access || ',' LIKE '%,account,%' AND ',' || pdf_access || ',' NOT LIKE '%,guest,%'");
+      db.exec("INSERT INTO site_settings (key,value) VALUES ('exam_pdf_guest_done','1')");
+    })();
   }
   const userCols = db.prepare('PRAGMA table_info(users)').all();
   // VIP: hạn dùng + số lượt tải file Word còn lại (mỗi file chỉ trừ 1 lần, tải lại không trừ)

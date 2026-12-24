@@ -7,7 +7,7 @@ const crypto = require('crypto');
 const { ensureParentAccount } = require('./parentAccounts');
 const trial = require('./trialGrading');
 
-const ACCESS = ['account', 'student', 'vip', 'buy'];
+const ACCESS = ['guest', 'account', 'student', 'vip', 'buy']; // guest = khách chưa đăng nhập, chỉ dùng cho bản PDF
 const STAFF = ['admin', 'teacher'];
 const STUDENT_ROLES = ['student'];
 const CODE_PREFIX = 'EG';
@@ -113,7 +113,7 @@ function courseSaleInfo(course, viewerIsVip = false) {
   return { sale, price, sale_price: salePrice, discount_price: discountPrice, vip_price: vipPrice, sale_price_effective: salePriceEffective };
 }
 
-// Bản PDF tích "account" (mọi người): khách CHƯA đăng nhập cũng tải được. Bản Word vẫn cần tài khoản như cũ.
+// Bản PDF tích "guest": ai cũng tải được, kể cả khách CHƯA đăng nhập. Bản Word luôn cần tài khoản.
 // Trả về: { has_file, allowed, via, options } — options cho biết người dùng có thể làm gì để được tải
 function fileAccess(db, exam, kind, user) {
   const file = kind === 'pdf' ? exam.pdf_file : exam.docx_file;
@@ -126,6 +126,7 @@ function fileAccess(db, exam, kind, user) {
   const base = { has_file: !!file, flags, price, base_price: basePrice, vip_price: vipPrice };
   if (!file) return { ...base, allowed: false, via: null };
   if (u && STAFF.includes(u.role)) return { ...base, allowed: true, via: 'staff' };
+  if (kind === 'pdf' && flags.includes('guest')) return { ...base, allowed: true, via: 'public' };
   if (u) {
     const unlocked = db.prepare('SELECT source FROM exam_unlocks WHERE user_id=? AND exam_id=? AND kind=?').get(u.id, exam.id, kind);
     if (unlocked) return { ...base, allowed: true, via: unlocked.source === 'buy' ? 'bought' : 'vip' };
@@ -138,7 +139,6 @@ function fileAccess(db, exam, kind, user) {
       return { ...base, allowed: false, via: null, vip_out_of_quota: true };
     }
   }
-  if (kind === 'pdf' && flags.includes('account')) return { ...base, allowed: true, via: 'public' };
   return { ...base, allowed: false, via: null, need_login: !u && flags.length > 0 };
 }
 

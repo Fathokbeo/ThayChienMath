@@ -131,14 +131,19 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   const get = async (id, kind, token) => { const x = await fetch(`${BASE}/public/exams/${id}/file/${kind}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {}); return { status: x.status, cd: x.headers.get('content-disposition') || '' }; };
   const made = [];
   const mkExam = async (pdf_access) => { const x = await req('POST', '/admin/site/exams', { token: admin, form: fd({ title: `Đề PDF [${pdf_access}] ${stamp}`, pdf: pdf(), docx: word(), pdf_access, docx_access: 'account', ...(pdf_access === 'buy' ? { pdf_price: '5000' } : {}) }) }); made.push(x.data.id); return x.data.id; };
-  const open = await mkExam('account');
+  const open = await mkExam('guest,account');
   let g = await get(open, 'pdf');
   ok('chưa đăng nhập tải được PDF', g.status === 200 && /attachment/.test(g.cd), `${g.status}`);
   r = await req('GET', `/public/exams/${open}`);
   ok('trang đề báo khách được tải PDF, Word cần đăng nhập', r.data.access.pdf.allowed === true && r.data.access.docx.allowed === false && r.data.access.docx.need_login === true, JSON.stringify(r.data.access));
   ok('chưa đăng nhập tải Word → 401', (await get(open, 'docx')).status === 401);
   ok('đã đăng nhập vẫn tải được cả hai', (await get(open, 'pdf', C.token)).status === 200 && (await get(open, 'docx', C.token)).status === 200);
-  for (const [a, st] of [['', 403], ['student', 401], ['vip', 401], ['buy', 401]]) {
+  ok('chỉ tích Khách: người đã đăng nhập cũng tải được PDF', (await get(await mkExam('guest'), 'pdf', C.token)).status === 200);
+  const byAcc = await mkExam('account');
+  ok('tắt ô Khách, còn Mọi tài khoản: đã đăng nhập vẫn tải được', (await get(byAcc, 'pdf', C.token)).status === 200);
+  await req('PUT', `/admin/site/exams/${byAcc}`, { token: admin, form: fd({ title: `Đề đổi quyền ${stamp}`, pdf_access: 'account', docx_access: 'guest' }) });
+  ok('Word không mở được cho khách dù gửi quyền guest', (await get(byAcc, 'docx')).status === 403, String((await get(byAcc, 'docx')).status));
+  for (const [a, st] of [['', 403], ['account', 401], ['student', 401], ['vip', 401], ['buy', 401]]) {
     g = await get(await mkExam(a), 'pdf');
     ok(`PDF quyền "${a || 'chỉ xem'}" vẫn chặn khách → ${st}`, g.status === st, `${g.status}`);
   }

@@ -18,11 +18,8 @@ type Exam = {
   category: string | null;
 };
 // Tóm tắt quyền tải để hiện ở danh sách đề
-// Bản PDF: quyền "account" = ai cũng tải được, không cần đăng nhập (bản Word vẫn cần tài khoản)
-const PDF_PUBLIC = { label: 'Mọi người', hint: 'Ai cũng tải miễn phí, không cần đăng nhập' };
-const optionText = (kind: 'pdf' | 'docx', o: (typeof ACCESS_OPTIONS)[number]) => (kind === 'pdf' && o.value === 'account' ? PDF_PUBLIC : o);
-const accessSummary = (kind: 'pdf' | 'docx', flags: AccessFlag[], price: number | null, vipPrice?: number | null) => !flags.length ? 'chỉ xem'
-  : flags.map((f) => (f === 'buy' ? `mua lẻ ${vnd(price)}${vipPrice ? ` (VIP ${vnd(vipPrice)})` : ''}` : ACCESS_OPTIONS.filter((o) => o.value === f).map((o) => optionText(kind, o).label.toLowerCase())[0])).join(', ');
+const accessSummary = (flags: AccessFlag[], price: number | null, vipPrice?: number | null) => !flags.length ? 'chỉ xem'
+  : flags.map((f) => (f === 'buy' ? `mua lẻ ${vnd(price)}${vipPrice ? ` (VIP ${vnd(vipPrice)})` : ''}` : ACCESS_OPTIONS.find((o) => o.value === f)?.label.toLowerCase())).join(', ');
 
 // Ô tích quyền tải 1 bản đề: "Chỉ xem" (không tích gì) hoặc tích nhiều quyền cùng lúc; tích "Mua lẻ" thì nhập giá
 function AccessPicker({ kind, title, flags, price, vipPrice, onChange, onPrice, onVipPrice }: {
@@ -37,10 +34,10 @@ function AccessPicker({ kind, title, flags, price, vipPrice, onChange, onPrice, 
         <input type="checkbox" checked={!flags.length} onChange={() => onChange([])} />
         <span><b>Chỉ xem</b><small>Không cho tải về</small></span>
       </label>
-      {ACCESS_OPTIONS.map((o) => (
+      {ACCESS_OPTIONS.filter((o) => kind === 'pdf' || !o.pdfOnly).map((o) => (
         <label key={o.value} className={`access-opt ${flags.includes(o.value) ? 'on' : ''}`}>
           <input type="checkbox" checked={flags.includes(o.value)} onChange={() => toggle(o.value)} />
-          <span><b>{optionText(kind, o).label}</b><small>{optionText(kind, o).hint}</small></span>
+          <span><b>{o.label}</b><small>{o.hint}</small></span>
         </label>
       ))}
       {flags.includes('buy') && (
@@ -63,7 +60,7 @@ function AccessPicker({ kind, title, flags, price, vipPrice, onChange, onPrice, 
 
 const today = () => new Date().toISOString().slice(0, 10);
 const EMPTY = { title: '', grade: '', category: '', description: '', published_at: today(),
-  pdf_access: ['account'] as AccessFlag[], docx_access: ['vip', 'buy'] as AccessFlag[],
+  pdf_access: ['guest', 'account'] as AccessFlag[], docx_access: ['vip', 'buy'] as AccessFlag[],
   pdf_price: '', docx_price: '', pdf_vip_price: '', docx_vip_price: '' };
 const NO_CATEGORY = '__none'; // lọc "Chưa phân loại" ở thanh menu admin
 
@@ -230,8 +227,8 @@ export default function ExamManagement() {
                   <span>{fmtDay(e.published_at || e.created_at)}</span>
                   {!e.pdf_file && <span className="badge badge-red">Chưa có PDF</span>}
                   {e.docx_file && <span className="badge badge-purple">Có bản Word</span>}
-                  {e.pdf_file && <span>PDF: {accessSummary('pdf', parseFlags(e.pdf_access), e.pdf_price, e.pdf_vip_price)}</span>}
-                  {e.docx_file && <span>· Word: {accessSummary('docx', parseFlags(e.docx_access), e.docx_price, e.docx_vip_price)}</span>}
+                  {e.pdf_file && <span>PDF: {accessSummary(parseFlags(e.pdf_access), e.pdf_price, e.pdf_vip_price)}</span>}
+                  {e.docx_file && <span>· Word: {accessSummary(parseFlags(e.docx_access), e.docx_price, e.docx_vip_price)}</span>}
                   {!e.active && <span className="badge badge-gray">Đang ẩn</span>}
                 </div>
               </div>

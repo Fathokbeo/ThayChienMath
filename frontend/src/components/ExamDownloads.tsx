@@ -28,7 +28,7 @@ const KINDS = [
 const NO_SELLING = IS_NATIVE;
 
 // Dòng mô tả: được tải nhờ đâu / cần làm gì để tải
-function statusText(a: FileAccess, vip: VipStatus | null, kind: 'pdf' | 'docx') {
+function statusText(a: FileAccess, vip: VipStatus | null) {
   if (a.allowed) {
     switch (a.via) {
       case 'bought': return NO_SELLING ? 'Đã mở khóa cho tài khoản của bạn' : 'Bạn đã mua file này';
@@ -36,7 +36,8 @@ function statusText(a: FileAccess, vip: VipStatus | null, kind: 'pdf' | 'docx') 
       case 'vip_quota': return `Gói VIP · tải file này dùng 1 lượt (còn ${a.quota_left} lượt)`;
       case 'student': return 'Miễn phí cho học sinh trung tâm';
       case 'staff': return 'Giáo viên / quản trị tải được mọi file';
-      default: return kind === 'pdf' ? 'Miễn phí, không cần đăng nhập' : 'Miễn phí cho tài khoản đã đăng nhập';
+      case 'public': return 'Miễn phí, không cần đăng nhập';
+      default: return 'Miễn phí cho tài khoản đã đăng nhập';
     }
   }
   if (!a.flags.length) return 'Chỉ xem trên web, không tải về';
@@ -74,7 +75,7 @@ export default function ExamDownloads({ examId, access, payments, vip, loggedIn,
             <span className="dl-icon" style={{ background: bg, color: fg }}>{a.allowed ? <Icon size={20} /> : <Lock size={18} />}</span>
             <div className="dl-info">
               <div className="dl-name">{name} {a.via?.startsWith('vip') && <span className="vip-badge"><Crown size={11} /> VIP</span>}</div>
-              <div className="dl-sub">{statusText(a, vip, kind)}</div>
+              <div className="dl-sub">{statusText(a, vip)}</div>
               {!a.allowed && hasVipDiscount && !vip?.vip && (
                 <div className="dl-sub" style={{ color: '#8A4B2A', fontWeight: 600 }}>
                   <Crown size={12} style={{ verticalAlign: '-2px', marginRight: 3 }} />
