@@ -31,7 +31,7 @@ const PAGES = {
   'cuong.jpg': ['Lê Cường', '9B', true, 0.92],
   'binh-2.jpg': ['Trần Thị Bình', '', true, 0.8],
 };
-const ai = { split: 0, grade: 0, exam: 0, rubric: 0, seen: [], failGrade: false, cur: 0, max: 0 };
+const ai = { split: 0, grade: 0, exam: 0, rubric: 0, seen: [], gradeSeen: [], failGrade: false, cur: 0, max: 0 };
 const mock = http.createServer((req, res) => {
   let raw = '';
   req.on('data', (c) => { raw += c; });
@@ -52,6 +52,7 @@ const mock = http.createServer((req, res) => {
       out = JSON.stringify({ items: [{ question: 'Tự luận câu I.1', done: true, work: '1' }, { question: 'Tự luận câu I.2', done: true, work: '2' }] });
     } else if (all.includes('VAI TRÒ:')) {
       ai.grade++;
+      ai.gradeSeen.push(all);
       if (all.includes('tài liệu 2 là ĐỀ BÀI')) ai.exam++;
       ai.cur++; ai.max = Math.max(ai.max, ai.cur);
       await sleep(120);
@@ -197,6 +198,21 @@ async function main() {
   d = await waitDone(id2);
   ok('chấm lại bài lỗi', d.graded_count === 1 && d.failed_count === 0);
   ok('gửi kèm ĐỀ khi chấm', ai.exam > 0);
+
+  // 8a. Sửa ghi chú cho AI sau khi đã tạo đợt
+  ok('ghi chú lúc tạo đợt tới được AI', ai.gradeSeen.at(-1).includes('chấm thoáng'));
+  r = await req('PUT', `/quick-grading/${id2}`, { token: T, json: { note: '  Sai đơn vị trừ 0,25đ  ' } });
+  ok('sửa ghi chú: lưu được, giữ tên đợt và điểm cũ', r.status === 200 && r.data.note === 'Sai đơn vị trừ 0,25đ' && r.data.title === 'Có đề' && r.data.submissions[0].score === 8, JSON.stringify(r.data).slice(0, 300));
+  ok('người khác sửa ghi chú → 404', (await req('PUT', `/quick-grading/${id2}`, { token: AD, json: { note: 'x' } })).status === 404);
+  ok('ghi chú quá 2000 ký tự → 400', (await req('PUT', `/quick-grading/${id2}`, { token: T, json: { note: 'a'.repeat(2001) } })).status === 400);
+  ok('không gửi gì → 400', (await req('PUT', `/quick-grading/${id2}`, { token: T, json: {} })).status === 400);
+  ai.gradeSeen = [];
+  await req('POST', `/quick-grading/${id2}/grade`, { token: T, json: { ids: [d.submissions[0].id] } });
+  await waitDone(id2);
+  ok('chấm lại: mọi lượt AI nhận ghi chú mới, không còn ghi chú cũ', ai.gradeSeen.length >= 2 && ai.gradeSeen.every((x) => x.includes('Sai đơn vị trừ 0,25đ') && !x.includes('chấm thoáng')), String(ai.gradeSeen.length));
+  await req('PUT', `/quick-grading/${id2}`, { token: T, json: { title: 'Có đề' } });
+  ok('đổi tên đợt không làm mất ghi chú', (await req('GET', `/quick-grading/${id2}`, { token: T })).data.note === 'Sai đơn vị trừ 0,25đ');
+  ok('xóa trống ghi chú', (await req('PUT', `/quick-grading/${id2}`, { token: T, json: { note: '' } })).data.note === null);
 
   // 8b. Khách (Chấm thử): mỗi học sinh 1 lượt, hết lượt thì chỉ chấm đủ số lượt còn lại
   const Database = require('better-sqlite3');

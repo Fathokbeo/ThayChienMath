@@ -1361,6 +1361,12 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .quick-title-form .input { flex: 1 1 220px; }
 .quick-detail-meta { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; font-size: 0.88rem; }
 .quick-detail-note { font-size: 0.86rem; color: #515154; background: #fff; padding: 10px 14px; border-radius: 12px; white-space: pre-line; }
+.quick-note-view { display: flex; align-items: flex-start; justify-content: space-between; gap: 10px; }
+.quick-note-view > span { min-width: 0; overflow-wrap: anywhere; padding-top: 5px; }
+.quick-note-view .btn { flex-shrink: 0; }
+.quick-note-form { display: flex; flex-direction: column; gap: 8px; white-space: normal; }
+.quick-note-hint { font-size: 0.8rem; color: #6E6E73; }
+.quick-note-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .quick-status-card { display: flex; flex-direction: column; gap: 10px; padding: 1rem 1.25rem; }
 
 .quick-stats-grid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 10px; }

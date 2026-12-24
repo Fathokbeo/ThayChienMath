@@ -464,7 +464,7 @@ router.post('/:id/grade', (req, res) => {
   res.json(quick.enqueueGrading(targetIds)); // { queued, locked }
 });
 
-// ── Chi tiết / đổi tên / xóa đợt ─────────────────────────────────────
+// ── Chi tiết / đổi tên, sửa ghi chú cho AI / xóa đợt ─────────────────────────────────────
 router.get('/:id', (req, res) => {
   const a = ownBatch(req, res);
   if (!a) return;
@@ -474,10 +474,14 @@ router.get('/:id', (req, res) => {
 router.put('/:id', (req, res) => {
   const a = ownBatch(req, res);
   if (!a) return;
-  const title = String(req.body?.title || '').trim();
+  // Gửi title và/hoặc note; note chỉ áp dụng cho bài chấm (hoặc chấm lại) SAU khi lưu, điểm đã có giữ nguyên
+  const hasNote = req.body?.note !== undefined;
+  const title = req.body?.title === undefined && hasNote ? a.title : String(req.body?.title || '').trim();
   if (!title) return fail(res, 400, 'Tên đợt không được để trống');
   if (title.length > 120) return fail(res, 400, 'Tên đợt tối đa 120 ký tự');
-  getDb().prepare('UPDATE trial_assignments SET title=? WHERE id=?').run(title, a.id);
+  const note = hasNote ? String(req.body.note || '').trim() : (a.note || '');
+  if (note.length > 2000) return fail(res, 400, 'Ghi chú chấm tối đa 2000 ký tự');
+  getDb().prepare('UPDATE trial_assignments SET title=?, note=? WHERE id=?').run(title, note || null, a.id);
   res.json(batchDetail(a.id));
 });
 
