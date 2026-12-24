@@ -5,17 +5,26 @@ import useIsMobile from '../lib/useIsMobile';
 import { toast } from './Toast';
 import { savePdf } from '../lib/native';
 
-// Mục "Nhận xét" ở trang chi tiết bài tập: bản NHẬN XÉT GỬI PHỤ HUYNH. Chỉ có nhận xét từng học sinh
-// (LÀM TỐT – CẦN SỬA – GỢI Ý + nhãn lỗi), không có thống kê cả lớp, phổ điểm, so sánh giữa các em.
+// Mục "Nhận xét" ở trang chi tiết bài tập: bản NHẬN XÉT GỬI PHỤ HUYNH. Phần đầu theo mẫu báo cáo của thầy:
+// băng tiêu đề + ô lớp, 4 ô số liệu, thanh phổ điểm; dưới là nhận xét từng học sinh (LÀM TỐT – CẦN SỬA – GỢI Ý + nhãn lỗi).
 // Mức tính theo tỉ lệ trên thang của bài (thang 10: Tốt 8–10, Khá 6,5–7,75, Đạt 5–6,25, Chưa đạt dưới 5).
 // Tải được ra file PDF A4, chân trang "Nhận xét lớp X · Trang n/N", không cắt ngang dòng học sinh.
 // Trang dùng thử (không có lớp) truyền brand trung tính; chân trang/tên file dùng tên đề thay cho lớp.
 
-const LEVEL_COLOR: Record<Level['key'], { color: string; bg: string }> = {
-  good: { color: '#3A7D5C', bg: '#E5F1EA' },
-  fair: { color: '#2F6F82', bg: '#E6F0F3' },
-  pass: { color: '#B8673E', bg: '#FBEEE6' },
-  low: { color: '#B04A2A', bg: '#F8E6DF' },
+// color: chữ; bar: mảng màu trên thanh (phải phân biệt được khi đứng cạnh nhau ở thanh phổ điểm)
+const LEVEL_COLOR: Record<Level['key'], { color: string; bar: string }> = {
+  good: { color: '#15803D', bar: '#16A34A' },
+  fair: { color: '#1D4ED8', bar: '#3B82F6' },
+  pass: { color: '#B45309', bar: '#F59E0B' },
+  low: { color: '#DC2626', bar: '#EF4444' },
+};
+const TAG_COLOR: Record<ErrorTag, { color: string; bg: string }> = {
+  TT: { color: '#1D4ED8', bg: '#DBEAFE' },
+  KT: { color: '#B91C1C', bg: '#FEE2E2' },
+  LL: { color: '#6D28D9', bg: '#EDE9FE' },
+  YC: { color: '#92400E', bg: '#FEF3C7' },
+  DK: { color: '#166534', bg: '#DCFCE7' },
+  BT: { color: '#475569', bg: '#E2E8F0' },
 };
 const BLOCKS = [
   { key: 'good', label: 'Làm tốt', color: '#3A7D5C' },
@@ -44,6 +53,15 @@ function levelRanges(max: number) {
     if (l.min === 0) return `${l.label} (dưới ${fmt(at(LEVELS[i - 1].min, max))})`;
     return `${l.label} (${fmt(at(l.min, max))}–${fmt(at(LEVELS[i - 1].min, max) - step)})`;
   });
+}
+
+function TagChip({ tag }: { tag: ErrorTag }) {
+  return <span style={{ fontSize: '0.68rem', fontWeight: 700, borderRadius: 5, padding: '1px 6px', color: TAG_COLOR[tag].color, background: TAG_COLOR[tag].bg }}>{TAG_SHORT[tag]}</span>;
+}
+
+// Tiêu đề mục có vạch màu bên trái
+function SectionTitle({ children }: { children: React.ReactNode }) {
+  return <div style={{ borderLeft: '5px solid #16A34A', paddingLeft: 10, fontWeight: 800, fontSize: '1.05rem', lineHeight: 1.35 }}>{children}</div>;
 }
 
 // Bỏ dấu tiếng Việt + ký tự lạ để đặt tên file
@@ -137,31 +155,46 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
     hw.title,
     date ? `Ngày ${dmy(date, '/')}` : '',
     `Điểm tối đa ${fmt(max)}`,
-    hw.time_limit_minutes ? `Thời gian ${hw.time_limit_minutes} phút` : '',
   ].filter(Boolean).join(' · ');
-  const cols = '40px minmax(140px, 1fr) 118px minmax(0, 3.4fr)';
+  // Số liệu cả lớp (chỉ tính bài đã có điểm)
+  const scores = rows.flatMap(({ review }) => (review.kind === 'graded' ? [review.score] : []));
+  const n = scores.length;
+  const missing = rows.filter(({ review }) => review.kind === 'missing').length;
+  const pending = rows.length - n - missing;
+  const best = n ? Math.max(...scores) : 0;
+  const bestCount = scores.filter((x) => x === best).length;
+  const highCount = scores.filter((x) => levelOf(x / max).key === 'good').length;
+  const levelCounts = LEVELS.map((l) => scores.filter((x) => levelOf(x / max).key === l.key).length);
+  const tiles = [
+    { label: 'Có kết quả', value: `${n}/${rows.length}`, color: '#1E3A8A',
+      sub: [missing ? `${missing} HS không có bài` : '', pending ? `${pending} HS chưa chấm` : ''].filter(Boolean).join(' · ') || 'Đủ cả lớp' },
+    { label: 'Điểm trung bình', value: n ? fmt(scores.reduce((a, b) => a + b, 0) / n) : '–', color: '#1D4ED8', sub: `trên thang ${fmt(max)}` },
+    { label: 'Điểm cao nhất', value: n ? fmt(best) : '–', color: '#15803D', sub: n ? `${bestCount} HS đạt mức này` : 'Chưa có điểm' },
+    { label: `Từ ${fmt(at(LEVELS[0].min, max))} điểm trở lên`, value: `${highCount} HS`, color: '#B45309', sub: n ? `${Math.round((highCount / n) * 100)}% HS có điểm` : 'Chưa có điểm' },
+  ];
+  const cols = '40px minmax(140px, 1.1fr) minmax(118px, 0.8fr) minmax(0, 2.9fr)';
 
   return (
     <div className="card" style={{ padding: 0, overflow: 'hidden', ...(forPdf ? { boxShadow: 'none', borderRadius: 0 } : {}) }}>
       {/* Băng tiêu đề */}
-      <div data-pdf-break style={{ background: 'linear-gradient(135deg, #1F5C68, #174A55)', color: 'white', padding: isMobile ? '1rem 1.1rem' : '1.25rem 1.5rem', display: 'flex', alignItems: 'center', gap: 16 }}>
+      <div data-pdf-break style={{ background: 'linear-gradient(120deg, #1E3A8A, #2563EB)', color: 'white', padding: isMobile ? '1rem 1.1rem' : '1.25rem 1.5rem', display: 'flex', alignItems: 'center', gap: 16, borderRadius: forPdf ? 16 : 0 }}>
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontSize: '0.72rem', letterSpacing: '0.14em', textTransform: 'uppercase', opacity: 0.85, fontWeight: 700 }}>
-            {brand} · Năm học {schoolYear(date || new Date())} · Môn Toán
+            ✓ {brand} · Năm học {schoolYear(date || new Date())} · Môn Toán
           </div>
-          <div style={{ fontSize: isMobile ? '1.25rem' : '1.6rem', fontWeight: 800, margin: '4px 0 2px' }}>Nhận xét bài kiểm tra</div>
-          <div style={{ fontSize: '0.85rem', opacity: 0.92, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: forPdf ? 'normal' : 'nowrap' }}>{meta}</div>
+          <div style={{ fontSize: isMobile ? '1.25rem' : '1.6rem', fontWeight: 800, margin: '4px 0 2px' }}>{hw.time_limit_minutes ? `Kết quả kiểm tra ${hw.time_limit_minutes} phút` : 'Kết quả bài kiểm tra'}</div>
+          <div style={{ fontSize: '0.85rem', opacity: 0.92, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: forPdf || isMobile ? 'normal' : 'nowrap' }}>{meta}</div>
         </div>
         <div style={{ flexShrink: 0, maxWidth: '40%', display: 'flex', flexDirection: 'column', alignItems: 'flex-end', gap: 8 }}>
           {hw.class_title && (
-            <div style={{ border: '1.5px solid rgba(255,255,255,0.55)', borderRadius: 10, padding: '0.35rem 0.9rem', textAlign: 'center', minWidth: 0, maxWidth: '100%' }}>
+            <div style={{ background: 'white', color: '#1E3A8A', borderRadius: 12, padding: '0.4rem 1.1rem', textAlign: 'center', minWidth: 0, maxWidth: '100%' }}>
               <div style={{ fontSize: '0.66rem', letterSpacing: '0.14em', fontWeight: 700, opacity: 0.85 }}>LỚP</div>
               <div style={{ fontSize: isMobile ? '1.05rem' : '1.35rem', fontWeight: 800, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{classShort(hw.class_title)}</div>
             </div>
           )}
           {!forPdf && onDownload && (
             <button className="btn btn-sm" onClick={onDownload} disabled={downloading} title="Tải bản nhận xét gửi phụ huynh (PDF)"
-              style={{ background: 'white', color: '#1F5C68', border: 'none', fontWeight: 700 }}>
+              style={{ background: 'white', color: '#1E3A8A', border: 'none', fontWeight: 700 }}>
               {downloading ? <Loader2 size={14} className="animate-spin" /> : <Download size={14} />} {downloading ? 'Đang tạo...' : 'Tải PDF'}
             </button>
           )}
@@ -169,17 +202,45 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
       </div>
 
       <div style={{ padding: isMobile ? '1rem' : '1.25rem 1.5rem', display: 'flex', flexDirection: 'column', gap: 12 }}>
-        <div data-pdf-break>
-          <div style={{ fontWeight: 800, fontSize: '1.05rem', marginBottom: 6 }}>Nhận xét từng học sinh</div>
-          <div style={{ fontSize: '0.75rem', color: '#6E6E73' }}>
-            <strong>Nhãn lỗi:</strong> {ERROR_TAGS.map((t) => `${t.short} – ${t.label}`).join(' · ')}
+        {rows.length > 0 && (
+          <>
+            <div data-pdf-break style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr 1fr' : 'repeat(4, minmax(0, 1fr))', gap: 12 }}>
+              {tiles.map((t) => (
+                <div key={t.label} style={{ background: '#F1F5FB', borderTop: `4px solid ${t.color}`, borderRadius: 12, padding: '0.6rem 0.9rem 0.7rem', minWidth: 0 }}>
+                  <div style={{ fontSize: '0.78rem', color: '#515154' }}>{t.label}</div>
+                  <div style={{ fontSize: isMobile ? '1.45rem' : '1.75rem', fontWeight: 800, lineHeight: 1.2, color: t.color }}>{t.value}</div>
+                  <div style={{ fontSize: '0.74rem', color: '#6E6E73' }}>{t.sub}</div>
+                </div>
+              ))}
+            </div>
+            <div data-pdf-break style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+              <SectionTitle>Phổ điểm</SectionTitle>
+              <div style={{ display: 'flex', gap: 2, height: 12, borderRadius: 99, overflow: 'hidden', background: '#EDEDF0' }}>
+                {LEVELS.map((l, i) => levelCounts[i] > 0 && <div key={l.key} style={{ flex: levelCounts[i], background: LEVEL_COLOR[l.key].bar }} />)}
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 20px', fontSize: '0.82rem' }}>
+                {LEVELS.map((l, i) => (
+                  <span key={l.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', color: LEVEL_COLOR[l.key].color }}>
+                    <span style={{ width: 9, height: 9, borderRadius: 99, background: LEVEL_COLOR[l.key].bar }} />{ranges[i]} <strong>{levelCounts[i]} HS</strong>
+                  </span>
+                ))}
+              </div>
+            </div>
+          </>
+        )}
+
+        <div data-pdf-break style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 4 }}>
+          <SectionTitle>Nhận xét từng học sinh</SectionTitle>
+          <div style={{ fontSize: '0.78rem', color: '#515154', display: 'flex', flexWrap: 'wrap', gap: '4px 12px', alignItems: 'center' }}>
+            <strong>Nhãn lỗi:</strong>
+            {ERROR_TAGS.map((t) => <span key={t.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}><TagChip tag={t.key} />{t.label}</span>)}
           </div>
         </div>
 
-        <div style={{ border: '1px solid #E8E8ED', borderRadius: 12, overflow: 'hidden' }}>
+        <div style={{ borderBottom: '1px solid #E2E8F0' }}>
           {!isMobile && (
-            <div data-pdf-break style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, padding: '0.6rem 1rem', background: '#FAFAFC', fontSize: '0.72rem', fontWeight: 700, color: '#6E6E73', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
-              <span>STT</span><span>Họ và tên · Mức</span><span>Điểm</span><span>Nhận xét</span>
+            <div data-pdf-break style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, padding: '0.6rem 1rem', background: '#1E3A8A', fontSize: '0.72rem', fontWeight: 700, color: 'white', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+              <span>STT</span><span>Họ và tên</span><span>Điểm</span><span>Nhận xét</span>
             </div>
           )}
           {rows.map(({ s, review }, i) => {
@@ -190,23 +251,19 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
               <div style={{ minWidth: 0 }}>
                 <strong style={{ fontSize: '0.92rem' }}>{s.full_name}</strong>
                 {level && (
-                  <div style={{ marginTop: 4 }}>
-                    <span style={{ fontSize: '0.72rem', fontWeight: 700, color: c!.color, background: c!.bg, borderRadius: 99, padding: '1px 9px' }}>{level.label}</span>
-                  </div>
+                  <div style={{ fontSize: '0.78rem', fontWeight: 600, color: c!.color }}>{level.label}</div>
                 )}
               </div>
             );
             const scoreCell = graded ? (
               <div>
                 <div style={{ fontSize: '1.55rem', fontWeight: 800, lineHeight: 1.1, color: c!.color }}>{fmt(review.score)}</div>
-                <div style={{ height: 5, background: '#EDEDF0', borderRadius: 99, overflow: 'hidden', margin: '5px 0', maxWidth: 96 }}>
-                  <div style={{ width: `${Math.min(100, (review.score / max) * 100)}%`, height: '100%', background: c!.color, borderRadius: 99 }} />
+                <div style={{ height: 5, background: '#EDEDF0', borderRadius: 99, overflow: 'hidden', margin: '5px 0 7px' }}>
+                  <div style={{ width: `${Math.min(100, (review.score / max) * 100)}%`, height: '100%', background: c!.bar, borderRadius: 99 }} />
                 </div>
                 {review.tags.length > 0 && (
-                  <div style={{ display: 'flex', gap: 3, flexWrap: 'wrap' }}>
-                    {review.tags.map((t) => (
-                      <span key={t} style={{ fontSize: '0.66rem', fontWeight: 700, color: '#515154', border: '1px solid #D2D2D7', borderRadius: 5, padding: '0 5px', background: 'white' }}>{TAG_SHORT[t]}</span>
-                    ))}
+                  <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap' }}>
+                    {review.tags.map((t) => <TagChip key={t} tag={t} />)}
                   </div>
                 )}
               </div>
@@ -225,9 +282,8 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
             ) : (
               <div style={{ fontSize: '0.86rem', color: '#86868B' }}>{review.text}</div>
             );
-            const rowBg = i % 2 ? '#FCFCFD' : 'white';
             return isMobile ? (
-              <div key={s.student_id} data-pdf-break style={{ padding: '0.8rem 0.9rem', borderTop: i ? '1px solid #EFEFF2' : 'none', background: rowBg }}>
+              <div key={s.student_id} data-pdf-break style={{ padding: '0.8rem 0.9rem', borderTop: i ? '1px solid #E2E8F0' : 'none' }}>
                 <div style={{ display: 'flex', alignItems: 'flex-start', gap: 8, marginBottom: 8 }}>
                   <span style={{ fontSize: '0.78rem', color: '#86868B', width: 20, paddingTop: 2 }}>{i + 1}</span>
                   <div style={{ flex: 1, minWidth: 0 }}>{nameCell}</div>
@@ -236,7 +292,7 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
                 {comment}
               </div>
             ) : (
-              <div key={s.student_id} data-pdf-break style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, alignItems: 'center', padding: '0.8rem 1rem', borderTop: '1px solid #EFEFF2', background: rowBg }}>
+              <div key={s.student_id} data-pdf-break style={{ display: 'grid', gridTemplateColumns: cols, gap: 12, alignItems: 'start', padding: '0.7rem 1rem', borderTop: '1px solid #E2E8F0' }}>
                 <span style={{ fontSize: '0.85rem', color: '#86868B' }}>{i + 1}</span>
                 {nameCell}
                 {scoreCell}
@@ -245,15 +301,6 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
             );
           })}
           {rows.length === 0 && <div style={{ padding: '1.5rem', textAlign: 'center', color: '#86868B' }}>{emptyText}</div>}
-        </div>
-
-        <div data-pdf-break style={{ fontSize: '0.76rem', color: '#6E6E73', display: 'flex', flexWrap: 'wrap', gap: '4px 14px', alignItems: 'center' }}>
-          <strong>Mức:</strong>
-          {LEVELS.map((l, i) => (
-            <span key={l.key} style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
-              <span style={{ width: 14, height: 5, borderRadius: 99, background: LEVEL_COLOR[l.key].color }} />{ranges[i]}
-            </span>
-          ))}
         </div>
       </div>
     </div>
