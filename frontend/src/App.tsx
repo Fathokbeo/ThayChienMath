@@ -126,6 +126,7 @@ function AppRoutes() {
         <Route path="homework/:id" element={<HomeworkDetail />} />
         <Route path="homework" element={<TeacherHomework />} />
         <Route path="students" element={<StudentManagement />} />
+        <Route path="exams" element={<ExamManagement />} /> {/* giáo viên đăng đề cho khách; chỉ thấy và sửa đề mình đăng */}
       </Route>
 
       {/* Student */}

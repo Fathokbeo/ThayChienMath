@@ -9,13 +9,14 @@ import { fmtDay, gradeLabel } from '../../lib/publicSite';
 import { loadPdfjs } from '../../lib/pdfjs';
 import ExamMenuBar, { type ExamMeta } from '../../components/ExamMenuBar';
 import ExamStructureEditor from '../../components/ExamStructureEditor';
+import { useAuth } from '../../contexts/AuthContext';
 import { ACCESS_OPTIONS, parseFlags, vnd, type AccessFlag } from '../../lib/payments';
 
 type Exam = {
   id: number; title: string; grade: string | null; description: string | null; thumbnail: string | null; pdf_file: string | null;
   docx_file: string | null; pdf_access: string | null; docx_access: string | null; pdf_price: number | null; docx_price: number | null;
   pdf_vip_price?: number | null; docx_vip_price?: number | null; published_at: string | null; active: number; created_at: string;
-  category: string | null;
+  category: string | null; created_by?: number | null; created_by_name?: string | null;
 };
 // Tóm tắt quyền tải để hiện ở danh sách đề
 const accessSummary = (flags: AccessFlag[], price: number | null, vipPrice?: number | null) => !flags.length ? 'chỉ xem'
@@ -85,8 +86,10 @@ async function pdfFirstPageThumb(file: Blob): Promise<File | null> {
   }
 }
 
-// Quản lý mục "Đề và chuyên môn" ở trang công khai
+// Quản lý mục "Đề và chuyên môn" ở trang công khai. Admin: mọi đề + cấu trúc kho đề; giáo viên: chỉ đề mình đăng.
 export default function ExamManagement() {
+  const { user } = useAuth();
+  const isAdmin = user?.role === 'admin';
   const [exams, setExams] = useState<Exam[] | null>(null);
   const [meta, setMeta] = useState<ExamMeta | null>(null);
   const [modal, setModal] = useState<Exam | 'new' | null>(null);
@@ -146,7 +149,10 @@ export default function ExamManagement() {
     setSaving(true);
     try {
       const body = new FormData();
-      if ([...form.pdf_access, ...form.docx_access].includes('buy') && ((form.pdf_access.includes('buy') && !Number(form.pdf_price)) || (form.docx_access.includes('buy') && !Number(form.docx_price)))) {
+      // Chỉ bắt nhập giá cho bản có file (đăng mỗi PDF thì không hỏi giá bản Word)
+      const sellsPdf = form.pdf_access.includes('buy') && !!(pdf || editing?.pdf_file);
+      const sellsDocx = form.docx_access.includes('buy') && !!(docx || editing?.docx_file);
+      if ((sellsPdf && !Number(form.pdf_price)) || (sellsDocx && !Number(form.docx_price))) {
         toast.error('Nhập giá cho file bán lẻ'); setSaving(false); return;
       }
       if ((form.pdf_access.includes('buy') && form.pdf_vip_price && Number(form.pdf_vip_price) >= Number(form.pdf_price))
@@ -190,13 +196,14 @@ export default function ExamManagement() {
 
   return (
     <div className="fade-in">
-      <PageHeader title="Đề và chuyên môn" subtitle="Đề hiện ở trang chủ và trang /de-thi, khách xem được không cần đăng nhập."
+      <PageHeader title="Đề và chuyên môn" subtitle={isAdmin ? 'Đề hiện ở trang chủ và trang /de-thi, khách xem được không cần đăng nhập.'
+        : 'Đề bạn đăng hiện ngay ở trang chủ cho khách xem. Ở đây chỉ có đề do bạn đăng.'}
         actions={<>
           <Link to="/de-thi" target="_blank" className="btn btn-ghost"><ExternalLink size={15} /> Xem trang đề</Link>
           <button className="btn btn-primary" onClick={() => open('new')}><Plus size={16} /> Đăng đề</button>
         </>} />
 
-      {meta && <ExamStructureEditor meta={meta} onSaved={setMeta} />}
+      {meta && isAdmin && <ExamStructureEditor meta={meta} onSaved={setMeta} />}
 
       {/* Cùng thanh menu như trang chủ: chọn lớp → loại đề để xem / đăng đề đúng chỗ (hiện cả loại chưa có đề) */}
       {meta && <ExamMenuBar meta={meta} activeGrade={filter.grade} activeCategory={filter.category} showEmpty
@@ -229,6 +236,7 @@ export default function ExamManagement() {
                   {e.docx_file && <span className="badge badge-purple">Có bản Word</span>}
                   {e.pdf_file && <span>PDF: {accessSummary(parseFlags(e.pdf_access), e.pdf_price, e.pdf_vip_price)}</span>}
                   {e.docx_file && <span>· Word: {accessSummary(parseFlags(e.docx_access), e.docx_price, e.docx_vip_price)}</span>}
+                  {isAdmin && e.created_by_name && e.created_by !== user?.id && <span>· Đăng bởi {e.created_by_name}</span>}
                   {!e.active && <span className="badge badge-gray">Đang ẩn</span>}
                 </div>
               </div>

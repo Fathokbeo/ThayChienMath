@@ -1,5 +1,5 @@
 // Quản trị phần tuyển sinh & đề thi của trang công khai: ca thi thử đầu vào, đơn đăng ký học, đề thi.
-// Gắn tại /api/admin/site (chỉ admin).
+// Gắn tại /api/admin/site: chỉ admin, riêng đăng / sửa đề thi thì giáo viên cũng dùng được (chỉ với đề mình đăng).
 const express = require('express');
 const router = express.Router();
 const path = require('path');
@@ -11,7 +11,12 @@ const { getForm, saveForm } = require('../services/registrationForm');
 const { examMeta, normalizeMenu } = require('../services/examMenu');
 const pay = require('../services/payments');
 
-router.use(authMiddleware, requireRole('admin'));
+// Mặc định chỉ admin; giáo viên chỉ vào được đúng các đường dẫn đề thi bên dưới
+const teacherAllowed = (req) => /^\/exams(\/\d+)?$/.test(req.path) || (req.path === '/exam-meta' && req.method === 'GET');
+router.use(authMiddleware, (req, res, next) => requireRole(...(teacherAllowed(req) ? ['admin', 'teacher'] : ['admin']))(req, res, next));
+const ownerIdOf = (req) => (req.user.role === 'admin' ? null : req.user.id); // null = xem / sửa được mọi đề
+const canEditExam = (req, exam) => req.user.role === 'admin' || exam.created_by === req.user.id;
+const NOT_OWNER = 'Đề này do người khác đăng — chỉ quản trị viên sửa hoặc xóa được';
 
 const EXAM_DIR = path.join(__dirname, '../../uploads/exams');
 const rmExamFile = (name) => {
@@ -118,7 +123,7 @@ router.delete('/registrations/:id', (req, res) => {
 // ── Đề thi (Đề và chuyên môn) ─────────────────────────────────────────
 // Lớp, loại đề, thanh menu + số đề (kể cả đề đang ẩn) cho trang quản lý
 router.get('/exam-meta', (req, res) => {
-  res.json(examMeta(getDb(), { includeHidden: true }));
+  res.json(examMeta(getDb(), { includeHidden: true, ownerId: ownerIdOf(req) }));
 });
 
 // Lưu danh sách lớp / loại đề / thanh menu. body: { grades: [...], categories: [...], menu: [{label, grades}] }
@@ -139,7 +144,9 @@ router.put('/exam-meta', (req, res) => {
 });
 
 router.get('/exams', (req, res) => {
-  res.json(getDb().prepare('SELECT * FROM exam_papers ORDER BY COALESCE(published_at, created_at) DESC, id DESC').all());
+  const owner = ownerIdOf(req);
+  res.json(getDb().prepare(`SELECT e.*, u.full_name created_by_name FROM exam_papers e LEFT JOIN users u ON u.id=e.created_by
+    ${owner ? 'WHERE e.created_by=?' : ''} ORDER BY COALESCE(e.published_at, e.created_at) DESC, e.id DESC`).all(...(owner ? [owner] : [])));
 });
 
 const examFields = (b) => ({
@@ -166,12 +173,12 @@ router.post('/exams', uploadExam, (req, res) => {
     cleanup();
     return res.status(400).json({ message: 'Giá VIP phải thấp hơn giá bán lẻ' });
   }
-  const r = getDb().prepare(`INSERT INTO exam_papers (title,grade,category,description,published_at,thumbnail,pdf_file,docx_file,pdf_access,docx_access,pdf_price,docx_price,pdf_vip_price,docx_vip_price,active)
-    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
+  const r = getDb().prepare(`INSERT INTO exam_papers (title,grade,category,description,published_at,thumbnail,pdf_file,docx_file,pdf_access,docx_access,pdf_price,docx_price,pdf_vip_price,docx_vip_price,active,created_by)
+    VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(f.title, f.grade, f.category, f.description, f.published_at || new Date().toISOString().slice(0, 10),
       uploaded(req, 'thumbnail'), uploaded(req, 'pdf'), uploaded(req, 'docx'),
       accessOf(req.body.pdf_access, 'guest,account'), docxAccessOf(req.body.docx_access, 'account'),
-      pdfPrice, docxPrice, pdfVipPrice, docxVipPrice, req.body.active === '0' ? 0 : 1);
+      pdfPrice, docxPrice, pdfVipPrice, docxVipPrice, req.body.active === '0' ? 0 : 1, req.user.id);
   res.status(201).json({ id: r.lastInsertRowid });
 });
 
@@ -181,6 +188,7 @@ router.put('/exams/:id', uploadExam, (req, res) => {
   const thumb = uploaded(req, 'thumbnail'); const pdf = uploaded(req, 'pdf'); const docx = uploaded(req, 'docx');
   const cleanupNew = () => { rmExamFile(thumb); rmExamFile(pdf); rmExamDoc(docx); };
   if (!cur) { cleanupNew(); return res.status(404).json({ message: 'Không tìm thấy đề' }); }
+  if (!canEditExam(req, cur)) { cleanupNew(); return res.status(403).json({ message: NOT_OWNER }); }
   const f = examFields({ ...cur, ...req.body });
   if (!f.title) { cleanupNew(); return res.status(400).json({ message: 'Cần tên đề' }); }
   const nextPdfPrice = priceOf(req.body.pdf_price, cur.pdf_price);
@@ -210,7 +218,8 @@ router.put('/exams/:id', uploadExam, (req, res) => {
 
 router.delete('/exams/:id', (req, res) => {
   const db = getDb();
-  const cur = db.prepare('SELECT thumbnail,pdf_file,docx_file FROM exam_papers WHERE id=?').get(req.params.id);
+  const cur = db.prepare('SELECT thumbnail,pdf_file,docx_file,created_by FROM exam_papers WHERE id=?').get(req.params.id);
+  if (cur && !canEditExam(req, cur)) return res.status(403).json({ message: NOT_OWNER });
   if (cur) { rmExamFile(cur.thumbnail); rmExamFile(cur.pdf_file); rmExamDoc(cur.docx_file); db.prepare('DELETE FROM exam_papers WHERE id=?').run(req.params.id); }
   res.json({ message: 'Đã xóa đề' });
 });

@@ -702,6 +702,8 @@ function initSchema() {
       pdf_access = CASE COALESCE(pdf_download,'all') WHEN 'none' THEN '' ELSE 'account' END,
       docx_access = CASE COALESCE(docx_download,'all') WHEN 'none' THEN '' ELSE 'account' END`);
   }
+  // Người đăng đề: giáo viên chỉ sửa / xóa được đề mình đăng; NULL = đề của trung tâm (admin đăng trước khi có cột này)
+  if (!examCols.some(c => c.name === 'created_by')) db.exec('ALTER TABLE exam_papers ADD COLUMN created_by INTEGER REFERENCES users(id) ON DELETE SET NULL');
   // Chạy 1 lần: PDF đang mở cho mọi tài khoản → mở luôn cho khách chưa đăng nhập; sau đó admin tắt ô "Khách" ở đề nào thì giữ nguyên
   if (!db.prepare("SELECT 1 FROM site_settings WHERE key='exam_pdf_guest_done'").get()) {
     db.transaction(() => {

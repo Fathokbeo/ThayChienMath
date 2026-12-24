@@ -58,6 +58,7 @@ const TEACHER: NavItem[] = [
   { to: '/teacher/homework', icon: ClipboardList, label: 'Chấm bài', short: 'Chấm bài' },
   { to: '/teacher/courses', icon: BookOpen, label: 'Khóa học', short: 'Khóa học' },
   { to: '/teacher/students', icon: GraduationCap, label: 'Học sinh', short: 'Học sinh' },
+  { to: '/teacher/exams', icon: FileStack, label: 'Đề thi', short: 'Đề thi' },
 ];
 
 const STUDENT: NavItem[] = [

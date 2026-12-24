@@ -54,8 +54,10 @@ function examMenu(db, grades = examGrades(db)) {
 }
 
 // Số đề đang hiện theo lớp → loại ('' = chưa phân loại): { "8": { "Đề HK1": 3, "": 1 } }
-function examCounts(db, { includeHidden = false } = {}) {
-  const rows = db.prepare(`SELECT grade, COALESCE(category,'') category, COUNT(*) n FROM exam_papers ${includeHidden ? '' : 'WHERE active=1'} GROUP BY grade, category`).all();
+// ownerId: chỉ đếm đề do người này đăng (trang Đề thi của giáo viên)
+function examCounts(db, { includeHidden = false, ownerId = null } = {}) {
+  const where = [includeHidden ? null : 'active=1', ownerId ? 'created_by=?' : null].filter(Boolean).join(' AND ');
+  const rows = db.prepare(`SELECT grade, COALESCE(category,'') category, COUNT(*) n FROM exam_papers ${where ? `WHERE ${where}` : ''} GROUP BY grade, category`).all(...(ownerId ? [ownerId] : []));
   const out = {};
   rows.forEach((r) => { const g = r.grade || ''; (out[g] ||= {})[r.category] = r.n; });
   return out;
