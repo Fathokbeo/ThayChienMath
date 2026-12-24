@@ -10,9 +10,12 @@ import { IS_NATIVE, saveWorkbook } from '../../lib/native';
 import { EmptyState } from '../ui';
 import { toast } from '../Toast';
 import FileViewer from '../FileViewer';
+import HomeworkReport from '../HomeworkReport';
+import HomeworkStats from '../HomeworkStats';
 import Modal from '../Modal';
 import MarkSubmissionEditor from '../MarkSubmissionEditor';
-import SubmissionCard from './SubmissionCard';
+import AllPapersViewer from './AllPapersViewer';
+import SubmissionRow from './SubmissionRow';
 import MovePagesModal from './MovePagesModal';
 import UploadPanel from './UploadPanel';
 import {
@@ -20,7 +23,7 @@ import {
   type QuickBatchDetail, type QuickSubmission,
 } from './shared';
 
-type FilterMode = 'all' | 'review' | 'ungraded';
+type FilterMode = 'all' | 'review' | 'ungraded' | 'feedback' | 'stats';
 type SortMode = 'name' | 'score';
 
 type Props = {
@@ -60,6 +63,7 @@ export default function QuickGradingDetailBody({
 
   // Hộp thoại phụ
   const [viewing, setViewing] = useState<string[] | null>(null);
+  const [viewingAllPdf, setViewingAllPdf] = useState(false);
   const [marking, setMarking] = useState<QuickSubmission | null>(null);
   const [moving, setMoving] = useState<QuickSubmission | null>(null);
   const [addingPages, setAddingPages] = useState(false);
@@ -144,6 +148,23 @@ export default function QuickGradingDetailBody({
     }
     return list;
   }, [normalSubs, q, filter, sort]);
+
+  // Dữ liệu cho tab Nhận xét, Thống kê (giữ đúng thứ tự trong batch)
+  const reportHw = useMemo(
+    () => ({ title: batch?.title, max_score: batch?.max_score, created_at: batch?.created_at }),
+    [batch],
+  );
+  const reportRoster = useMemo(
+    () => (batch?.submissions || []).map((sub) => ({
+      student_id: sub.student_id,
+      full_name: sub.student_name,
+      submission_id: sub.id,
+      score: sub.score,
+      feedback: sub.feedback,
+      grading_details: sub.grading_details,
+    })),
+    [batch],
+  );
 
   const toggleExpand = (sid: number) => {
     setExpanded((prev) => {
@@ -232,6 +253,9 @@ export default function QuickGradingDetailBody({
 
   const regradeOne = async (sub: QuickSubmission) => {
     if (!batch) return;
+    // Tài khoản có hạn mức: chấm lại tốn 1 lượt → hỏi lại phòng bấm nhầm
+    const left = batch.quota?.quota != null ? batch.quota.remaining ?? 0 : null;
+    if (left != null && left > 0 && !window.confirm(`Chấm lại bài của "${sub.student_name}"?\nTốn 1 lượt chấm (đang còn ${left} lượt).`)) return;
     setRegradingId(sub.id);
     try {
       const { data } = await api.post<{ queued: number; locked?: number }>(`/quick-grading/${batch.id}/grade`, { ids: [sub.id] });
@@ -407,7 +431,7 @@ export default function QuickGradingDetailBody({
               placeholder="VD: Sai đơn vị trừ 0,25đ; chấp nhận cách giải khác nếu đúng."
             />
             <span className="quick-note-hint">
-              Điểm đã chấm giữ nguyên. Muốn chấm theo ghi chú mới thì mở bài của học sinh đó và bấm Chấm lại{quotaInfo ? ' (mỗi bài tính 1 lượt)' : ''}.
+              Điểm đã chấm giữ nguyên. Muốn chấm theo ghi chú mới thì bấm Chấm lại ở dòng của học sinh đó{quotaInfo ? ' (mỗi bài tính 1 lượt)' : ''}.
             </span>
             <div className="quick-note-actions">
               <button type="submit" className="btn btn-primary btn-sm" disabled={savingNote}>
@@ -518,38 +542,77 @@ export default function QuickGradingDetailBody({
         </div>
       </div>
 
-      {/* Thanh công cụ: nút hành động + tìm/lọc/sắp xếp */}
-      <div className="quick-toolbar">
-        <div className="quick-toolbar-actions">
-          <button
-            type="button"
-            className="btn btn-outline"
-            disabled={batch.submissions.length === 0}
-            onClick={exportExcel}
-          >
-            <Download size={15} /> Xuất Excel
-          </button>
-          {stats.ungradedNormal > 0 && (
+      {/* Đầu bảng: tiêu đề + thanh tab lọc + nút thao tác (giống trang bài tập trong lớp) */}
+      <div className="hd-head">
+        <h2 className="section-title" style={{ margin: 0 }}>Danh sách học sinh</h2>
+        <div className="hd-tools">
+          <div className="hd-tabs" role="tablist">
+            {([
+              { key: 'all', label: `Tất cả (${normalSubs.length})` },
+              { key: 'review', label: `Cần xem lại (${stats.reviewCount})` },
+              { key: 'ungraded', label: `Chưa chấm (${stats.ungradedNormal})` },
+              { key: 'feedback', label: 'Nhận xét' },
+              { key: 'stats', label: 'Thống kê' },
+            ] as const).map(({ key, label }) => (
+              <button
+                key={key}
+                type="button"
+                role="tab"
+                aria-selected={filter === key}
+                className={`btn btn-sm${filter === key ? ' active' : ''}`}
+                style={key === 'review' && stats.reviewCount > 0 && filter !== 'review' ? { color: '#B04A2A' } : undefined}
+                onClick={(e) => {
+                  setFilter(key);
+                  e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' });
+                }}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          <div className="hd-actions">
             <button
               type="button"
-              className="btn btn-primary"
-              disabled={gradingAll || isSplitting}
-              onClick={gradeUngraded}
+              className="btn btn-primary btn-sm"
+              disabled={batch.submissions.length === 0}
+              onClick={() => setViewingAllPdf(true)}
             >
-              <Sparkles size={15} /> Chấm {stats.ungradedNormal} bài chưa chấm
+              <FileText size={14} /> Xem tất cả bài
             </button>
-          )}
-          <button
-            type="button"
-            className="btn btn-ghost"
-            disabled={isSplitting}
-            onClick={() => setAddingPages(true)}
-          >
-            <ImagePlus size={15} /> Thêm ảnh bài làm
-          </button>
+            <button
+              type="button"
+              className="btn btn-success btn-sm"
+              disabled={batch.submissions.length === 0}
+              onClick={exportExcel}
+            >
+              <Download size={14} /> Xuất Excel
+            </button>
+            <button
+              type="button"
+              className="btn btn-secondary btn-sm"
+              disabled={isSplitting}
+              onClick={() => setAddingPages(true)}
+            >
+              <ImagePlus size={14} /> Thêm ảnh bài làm
+            </button>
+            {stats.ungradedNormal > 0 && (
+              <button
+                type="button"
+                className="btn btn-secondary btn-sm"
+                disabled={gradingAll || isSplitting}
+                onClick={gradeUngraded}
+              >
+                <Sparkles size={14} /> Chấm {stats.ungradedNormal} bài chưa chấm
+              </button>
+            )}
+          </div>
         </div>
+      </div>
 
-        <div className="quick-toolbar-filters">
+      {/* Tìm kiếm + sắp xếp (ẩn ở tab Nhận xét, Thống kê) */}
+      {filter !== 'feedback' && filter !== 'stats' && (
+        <div className="quick-search-bar">
           <label className="hw-search quick-search">
             <Search size={15} />
             <input
@@ -559,55 +622,64 @@ export default function QuickGradingDetailBody({
               aria-label="Tìm theo tên hoặc lớp"
             />
           </label>
-          <div className="segmented quick-filter-seg">
-            <button type="button" className={filter === 'all' ? 'active' : ''} onClick={() => setFilter('all')}>
-              Tất cả ({normalSubs.length})
-            </button>
-            <button type="button" className={filter === 'review' ? 'active' : ''} onClick={() => setFilter('review')}>
-              Cần xem lại ({stats.reviewCount})
-            </button>
-            <button type="button" className={filter === 'ungraded' ? 'active' : ''} onClick={() => setFilter('ungraded')}>
-              Chưa chấm ({stats.ungradedNormal})
-            </button>
-          </div>
           <div className="segmented quick-sort-seg" aria-label="Sắp xếp">
             <button type="button" className={sort === 'name' ? 'active' : ''} onClick={() => setSort('name')}>Tên</button>
             <button type="button" className={sort === 'score' ? 'active' : ''} onClick={() => setSort('score')}>Điểm</button>
           </div>
         </div>
-      </div>
+      )}
 
-      {/* Danh sách học sinh đã chấm / đang xử lý (KHÔNG lẫn bài bị khóa quota) */}
-      {shown.length === 0 && lockedSubs.length === 0 ? (
+      {/* Tab "Nhận xét" / "Thống kê" cả đợt (dùng lại đúng khối của trang bài tập trong lớp) hoặc bảng học sinh */}
+      {filter === 'feedback' ? (
+        <HomeworkReport
+          hw={reportHw}
+          roster={reportRoster}
+          brand="Chấm bài AI"
+          emptyText="Chưa có học sinh"
+        />
+      ) : filter === 'stats' ? (
+        <HomeworkStats hw={reportHw} roster={reportRoster} />
+      ) : shown.length === 0 && (lockedSubs.length === 0 || normalSubs.length > 0) ? (
         <EmptyState
           title={batch.submissions.length === 0
             ? (isSplitting ? 'Đang chia bài theo học sinh…' : 'Chưa có bài làm nào')
             : 'Không có học sinh nào khớp bộ lọc'}
           text={batch.submissions.length === 0 && !isSplitting ? 'Bấm "Thêm ảnh bài làm" để tải ảnh bài làm của học sinh.' : undefined}
         />
-      ) : (
-        <div className="quick-sub-list">
-          {shown.map((sub) => (
-            <SubmissionCard
-              key={sub.id}
-              sub={sub}
-              maxScore={batch.max_score}
-              expanded={expanded.has(sub.id)}
-              onToggle={() => toggleExpand(sub.id)}
-              onView={() => {
-                const list = sub.marked_files.length > 0 ? sub.marked_files : sub.files;
-                setViewing(list.map(trialFile));
-              }}
-              onMark={() => setMarking(sub)}
-              onRename={(name) => renameSub(sub, name)}
-              onMove={() => setMoving(sub)}
-              onRegrade={() => regradeOne(sub)}
-              onDelete={() => deleteSub(sub)}
-              regrading={regradingId === sub.id}
-            />
-          ))}
+      ) : shown.length > 0 ? (
+        <div className="table-wrap table-cards">
+          <table className="hd-table quick-table">
+            <thead>
+              <tr>
+                <th>Học sinh</th>
+                <th>Trạng thái</th>
+                <th>File bài</th>
+                <th>Điểm</th>
+                <th>Nhận xét</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody>
+              {shown.map((sub) => (
+                <SubmissionRow
+                  key={sub.id}
+                  sub={sub}
+                  maxScore={batch.max_score}
+                  expanded={expanded.has(sub.id)}
+                  onToggle={() => toggleExpand(sub.id)}
+                  onView={(files) => setViewing(files.map(trialFile))}
+                  onMark={() => setMarking(sub)}
+                  onRename={(name) => renameSub(sub, name)}
+                  onMove={() => setMoving(sub)}
+                  onRegrade={() => regradeOne(sub)}
+                  onDelete={() => deleteSub(sub)}
+                  regrading={regradingId === sub.id}
+                />
+              ))}
+            </tbody>
+          </table>
         </div>
-      )}
+      ) : null}
 
       {/* Thẻ khóa cuối danh sách cho các bài chưa chấm vì hết lượt */}
       {lockedSubs.length > 0 && (
@@ -654,6 +726,11 @@ export default function QuickGradingDetailBody({
 
       {/* Xem bài chấm / bài gốc */}
       {viewing && <FileViewer files={viewing} onClose={() => setViewing(null)} />}
+
+      {/* Xem file PDF gộp bài của cả đợt */}
+      {viewingAllPdf && (
+        <AllPapersViewer batchId={batch.id} title={batch.title} onClose={() => setViewingAllPdf(false)} />
+      )}
 
       {/* Chấm bút đỏ / sửa điểm */}
       {marking && (

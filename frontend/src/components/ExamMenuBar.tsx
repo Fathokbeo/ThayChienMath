@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { ChevronDown, FileText, FolderOpen, Star, ClipboardCheck, GraduationCap, Copy, BookOpen, Layers, PenLine, MessageSquareText, Sparkles } from 'lucide-react';
+import { ChevronDown, FileText, FolderOpen, Star, ClipboardCheck, GraduationCap, Copy, BookOpen, Layers, PenLine, MessageSquareText, Sparkles, Zap } from 'lucide-react';
 import { gradeLabel } from '../lib/publicSite';
 import useIsMobile from '../lib/useIsMobile';
 
@@ -30,6 +30,7 @@ type Props = {
 
 // Mục "CHẤM BÀI" (dùng thử) — các tab của trang /cham-thu
 const GRADING_LINKS = [
+  { to: '/cham-thu/cham-nhanh', label: 'Chấm nhanh', Icon: Zap },
   { to: '/cham-thu/de-cham', label: 'Đề chấm', Icon: FileText },
   { to: '/cham-thu/but-do', label: 'Chấm bút đỏ', Icon: PenLine },
   { to: '/cham-thu/nhan-xet', label: 'Nhận xét', Icon: MessageSquareText },
@@ -80,7 +81,7 @@ export default function ExamMenuBar({ meta, activeGrade, activeCategory, hrefFor
     <div className="exam-menu-drop" style={isMobile ? { left: 0, right: 0 } : { left: dropLeft }}
       onMouseEnter={() => window.clearTimeout(closeTimer.current)} onMouseLeave={isMobile ? undefined : closeSoon}>
       {GRADING_LINKS.map(({ to, label, Icon }) => (
-        <Link key={to} to={to} className={`exam-menu-link ${pathname === to ? 'active' : ''}`} onClick={() => setOpen(null)}>
+        <Link key={to} to={to} className={`exam-menu-link ${pathname === to || pathname.startsWith(`${to}/`) ? 'active' : ''}`} onClick={() => setOpen(null)}>
           <Icon size={15} /> {label}
         </Link>
       ))}

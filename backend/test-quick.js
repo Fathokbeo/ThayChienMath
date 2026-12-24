@@ -214,6 +214,20 @@ async function main() {
   ok('đổi tên đợt không làm mất ghi chú', (await req('GET', `/quick-grading/${id2}`, { token: T })).data.note === 'Sai đơn vị trừ 0,25đ');
   ok('xóa trống ghi chú', (await req('PUT', `/quick-grading/${id2}`, { token: T, json: { note: '' } })).data.note === null);
 
+  // 8a2. 1 file PDF gồm bài của mọi học sinh trong đợt
+  const getPdf = async (bid, token) => { const x = await fetch(`${BASE}/quick-grading/${bid}/pdf`, { headers: { Authorization: `Bearer ${token}` } }); return { status: x.status, type: x.headers.get('content-type') || '', buf: Buffer.from(await x.arrayBuffer()) }; };
+  const full = (await req('GET', `/quick-grading/${id}`, { token: T })).data;
+  const wantPages = full.submissions.reduce((n, s) => n + (s.marked_files.length || s.files.length), 0);
+  let pdf = await getPdf(id, T);
+  ok('PDF cả đợt: đúng số trang', pdf.status === 200 && pdf.type.includes('pdf') && pdf.buf.toString('latin1').includes(`/Type /Pages /Count ${wantPages} `), `${pdf.status} cần ${wantPages}`);
+  ok('PDF cả đợt: mục lục đủ mọi học sinh', pdf.buf.toString('latin1').includes(`/Type /Outlines /First`) && pdf.buf.toString('latin1').includes(`/Count ${full.submissions.length} >>`));
+  ok('PDF: người khác → 404', (await getPdf(id, AD)).status === 404);
+  const two = await Promise.all([getPdf(id, T), getPdf(id, T)]);
+  ok('PDF: bấm 2 lần cùng lúc → chỉ dựng 1 file', two.map((x) => x.status).sort().join() === '200,429', two.map((x) => x.status).join());
+  r = await req('POST', '/quick-grading', { token: T, form: fd({ answer: jpg('da.jpg') }) });
+  ok('PDF: đợt chưa có bài → 400', (await getPdf(r.data.id, T)).status === 400);
+  await req('DELETE', `/quick-grading/${r.data.id}`, { token: T });
+
   // 8b. Khách (Chấm thử): mỗi học sinh 1 lượt, hết lượt thì chỉ chấm đủ số lượt còn lại
   const Database = require('better-sqlite3');
   const sql = (q, ...a) => { const db = new Database(path.join(DATA_DIR, 'mathweb.db')); try { return db.prepare(q).run(...a); } finally { db.close(); } };

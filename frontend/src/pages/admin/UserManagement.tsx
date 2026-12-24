@@ -10,6 +10,7 @@ interface ClassRef { id: number; title: string; course_title: string | null; }
 interface User {
   id: number;
   username: string;
+  email?: string | null;
   full_name: string;
   parent_phone: string;
   role: string;
@@ -102,14 +103,22 @@ export default function UserManagement() {
     setModal(true);
   };
 
+  // Khách tự đăng ký (có email) ↔ giáo viên: chỉ các tài khoản này mới đổi được vai trò
+  const canChangeRole = !!editing?.email && (editing.role === 'guest' || editing.role === 'teacher');
+
   const handleSave = async () => {
     if (!form.full_name || (!editing && (!form.username || !form.password))) {
       toast.error('Vui lòng điền đầy đủ thông tin');
       return;
     }
+    const newRole = editing && canChangeRole && form.role !== editing.role ? form.role : null;
+    if (newRole && !confirm(newRole === 'teacher'
+      ? `Cấp quyền GIÁO VIÊN cho "${editing!.full_name}" (${editing!.email})?\nTài khoản này sẽ vào được trang giáo viên: chấm bài không giới hạn lượt, đăng đề thi, tạo khóa học, xem danh sách học sinh của trung tâm (kèm số điện thoại phụ huynh).`
+      : `Chuyển "${editing!.full_name}" (${editing!.email}) về tài khoản KHÁCH?\nTài khoản này sẽ không vào được trang giáo viên nữa.`)) return;
     setLoading(true);
     try {
       if (editing) {
+        if (newRole) await api.put(`/admin/users/${editing.id}/role`, { role: newRole });
         const payload: any = { full_name: form.full_name, parent_phone: form.parent_phone };
         if (form.password) payload.password = form.password;
         await api.put(`/admin/users/${editing.id}`, payload);
@@ -411,6 +420,16 @@ export default function UserManagement() {
                   onChange={(e) => setForm({ ...form, vip_word_quota: e.target.value.replace(/\D/g, '') })} />
               </label>
             </div>
+          </div>
+        )}
+        {canChangeRole && (
+          <div className="form-group">
+            <label className="label" htmlFor="user-role">Vai trò</label>
+            <select id="user-role" className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
+              <option value="guest">Khách</option>
+              <option value="teacher">Giáo viên</option>
+            </select>
+            <div style={{ fontSize: '0.78rem', color: '#6E6E73', marginTop: 5 }}>Tài khoản: {editing?.email}. Chỉ admin đổi được vai trò.</div>
           </div>
         )}
         {!editing && (

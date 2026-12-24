@@ -49,8 +49,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     // Cấp (hoặc gia hạn) cookie phiên TRƯỚC khi hiện giao diện, để ảnh/đề bài/video tải được ngay từ
     // lần mở đầu tiên — kể cả người đã đăng nhập từ trước khi có tính năng kiểm tra quyền tải file.
     // App (máy chủ khác tên miền) thì lấy vé xem file thay cho cookie.
-    (IS_REMOTE_API ? refreshFileTicket() : api.post('/auth/session'))
-      .catch(() => {}).finally(() => setLoading(false));
+    // Lấy lại thông tin mới nhất: admin vừa đổi vai trò (khách → giáo viên) thì tải lại trang là vào đúng giao diện.
+    Promise.allSettled([
+      IS_REMOTE_API ? refreshFileTicket() : api.post('/auth/session'),
+      api.get<User>('/auth/me').then((r) => {
+        localStorage.setItem('user', JSON.stringify(r.data));
+        setUser(r.data);
+      }),
+    ]).finally(() => setLoading(false));
   }, []);
 
   // App: gia hạn vé xem file định kỳ (vé sống 24 giờ) khi đang đăng nhập.

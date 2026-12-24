@@ -90,6 +90,30 @@ async function req(method, url, { token, json } = {}) {
   r = await req('POST', '/admin/users/bulk-delete', { token: gvTok, json: { ids: [1] } });
   log('Giáo viên KHÔNG xóa được tài khoản', r.status === 403, `status ${r.status}`);
 
+  // 9. Admin cấp quyền giáo viên cho tài khoản khách
+  const gm = `khach_${ts}@test.vn`;
+  const reg = await req('POST', '/auth/register', { json: { full_name: 'Khách Lên GV', email: gm, password: 'khach123' } });
+  const kTok = reg.data.token, kId = reg.data.user?.id;
+  const setRole = (id, role, token) => req('PUT', `/admin/users/${id}/role`, { token, json: { role } });
+  log('Khách tự cấp quyền → 403', (await setRole(kId, 'teacher', kTok)).status === 403);
+  log('Giáo viên cấp quyền → 403', (await setRole(kId, 'teacher', gvTok)).status === 403);
+  log('Chưa đăng nhập → 401', (await setRole(kId, 'teacher')).status === 401);
+  log('Trước khi cấp: khách không vào được trang giáo viên', (await req('GET', '/teacher/my-courses', { token: kTok })).status === 403);
+  log('Không cấp được quyền admin', (await setRole(kId, 'admin', adminTok)).status === 400);
+  log('Sửa thông tin thường không đổi được vai trò', (await req('PUT', `/admin/users/${kId}`, { token: adminTok, json: { full_name: 'Khách Lên GV', role: 'admin' } })).ok
+    && (await req('GET', '/auth/me', { token: kTok })).data.role === 'guest');
+  r = await setRole(kId, 'teacher', adminTok);
+  log('Admin cấp quyền giáo viên', r.ok && r.data.role === 'teacher', JSON.stringify(r.data));
+  log('Có tác dụng ngay với phiên đang đăng nhập', (await req('GET', '/teacher/my-courses', { token: kTok })).status === 200 && (await req('GET', '/auth/me', { token: kTok })).data.role === 'teacher');
+  log('Vẫn không vào được trang admin', (await req('GET', '/admin/users', { token: kTok })).status === 403);
+  r = await req('POST', '/auth/login', { json: { username: gm.toUpperCase(), password: 'khach123' } });
+  log('Đăng nhập lại bằng email cũ (kể cả gõ hoa)', r.ok && r.data.user.role === 'teacher', JSON.stringify(r.data));
+  log('Không đổi được tài khoản admin / học sinh', (await setRole(me.id, 'guest', adminTok)).status === 400 && (await setRole(hsFound.id, 'teacher', adminTok)).status === 400);
+  const gvRow = (await req('GET', '/admin/users', { token: adminTok })).data.find(u => u.username === tU);
+  log('Giáo viên do trung tâm tạo (không email) → không chuyển thành khách', (await setRole(gvRow.id, 'guest', adminTok)).status === 400);
+  log('Thu lại quyền → về khách, mất quyền ngay', (await setRole(kId, 'guest', adminTok)).ok && (await req('GET', '/teacher/my-courses', { token: kTok })).status === 403);
+  await req('DELETE', `/admin/users/${kId}`, { token: adminTok });
+
   // cleanup
   r = await req('GET', '/admin/users', { token: adminTok });
   const leftover = r.data.filter(u => u.username === tU || u.username === hsU).map(u => u.id);

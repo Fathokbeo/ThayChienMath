@@ -187,6 +187,28 @@ router.put('/users/:id', (req, res) => {
   res.json({ message: 'Cập nhật thành công' });
 });
 
+// Đổi vai trò Khách ↔ Giáo viên (router này chỉ admin vào được). Vai trò đọc từ DB ở mỗi yêu cầu nên có tác dụng ngay.
+//  - Khách → Giáo viên: giữ nguyên đăng nhập, VIP, file đã mua và các đợt Chấm nhanh.
+//  - Giáo viên → Khách: chỉ với tài khoản tự đăng ký (có email), chưa phụ trách lớp / khóa học nào.
+router.put('/users/:id/role', (req, res) => {
+  const role = req.body?.role;
+  const db = getDb();
+  const u = db.prepare('SELECT id, role, email, active FROM users WHERE id=?').get(req.params.id);
+  if (!u) return res.status(404).json({ message: 'Không tìm thấy tài khoản' });
+  if (!['guest', 'teacher'].includes(role) || !['guest', 'teacher'].includes(u.role) || !u.email) {
+    return res.status(400).json({ message: 'Chỉ đổi được tài khoản khách tự đăng ký thành giáo viên (và ngược lại)' });
+  }
+  if (role === u.role) return res.json({ message: 'Vai trò không đổi', role });
+  if (role === 'teacher' && !u.active) return res.status(400).json({ message: 'Tài khoản đang bị vô hiệu hóa, hãy kích hoạt trước' });
+  if (role === 'guest' && (db.prepare('SELECT 1 FROM classes WHERE teacher_id=? LIMIT 1').get(u.id)
+    || db.prepare('SELECT 1 FROM course_teachers WHERE teacher_id=? LIMIT 1').get(u.id))) {
+    return res.status(409).json({ message: 'Giáo viên này đang phụ trách lớp hoặc khóa học, hãy chuyển cho người khác trước' });
+  }
+  db.prepare('UPDATE users SET role=? WHERE id=?').run(role, u.id);
+  console.log(`[admin] #${req.user.id} đổi vai trò tài khoản #${u.id}: ${u.role} → ${role}`);
+  res.json({ message: role === 'teacher' ? 'Đã cấp quyền giáo viên' : 'Đã chuyển về tài khoản khách', role });
+});
+
 router.put('/users/:id/vip', (req, res) => {
   const db = getDb();
   const u = db.prepare('SELECT id, vip_until, vip_word_quota FROM users WHERE id=?').get(req.params.id);

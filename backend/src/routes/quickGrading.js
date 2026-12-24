@@ -11,7 +11,8 @@ const { authMiddleware } = require('../middleware/auth');
 const { uploadQuick } = require('../middleware/upload');
 const { wordToPdfFields } = require('../services/wordToPdf');
 const { claudeReady } = require('../services/aiGrading');
-const { jpegPage, pdfFilePages, buildPdf } = require('../services/submissionPdf');
+const { jpegPage, pdfFilePages, buildPdf, sendPdf, withHeader } = require('../services/submissionPdf');
+const { pagesFromFiles, trialLayout } = require('../services/aiMarks');
 const { compareVietnameseName } = require('../services/vietnameseName');
 const { TRIAL_DIR, rmTrialFiles, jsonNames, statusOf, hasQuota } = require('../services/trialGrading');
 const quick = require('../services/quickGrading');
@@ -469,6 +470,42 @@ router.get('/:id', (req, res) => {
   const a = ownBatch(req, res);
   if (!a) return;
   res.json(batchDetail(a.id));
+});
+
+// 1 file PDF gồm bài của MỌI học sinh trong đợt (thứ tự như danh sách, mỗi học sinh 1 mục lục). Bài đã chấm bút đỏ
+// lấy bản có nét chấm; đầu mỗi trang có dải ghi tên + điểm. Mỗi người chỉ dựng 1 file cùng lúc (dựng ảnh khá nặng).
+const pdfBusy = new Set();
+const viScore = (n) => String(round2(n)).replace('.', ',');
+router.get('/:id/pdf', async (req, res) => {
+  const a = ownBatch(req, res);
+  if (!a) return;
+  if (pdfBusy.has(req.user.id)) return fail(res, 429, 'Đang tạo file PDF, vui lòng đợi file trước xong');
+  pdfBusy.add(req.user.id);
+  try {
+    const subs = batchDetail(a.id).submissions;
+    const layouts = new Map(getDb().prepare('SELECT id, page_layout FROM trial_submissions WHERE assignment_id=?').all(a.id).map((s) => [s.id, s]));
+    const all = []; const outline = [];
+    for (const [i, s] of subs.entries()) {
+      if (res.destroyed) return; // người dùng đã đóng trang
+      let pages = await pagesFromFiles(TRIAL_DIR, s.marked_files, null);
+      if (!pages.length) pages = await pagesFromFiles(TRIAL_DIR, s.files, trialLayout(layouts.get(s.id) || {}, s.files));
+      if (!pages.length) continue;
+      outline.push({ title: s.student_name, page: all.length });
+      const name = `${i + 1}. ${s.student_name}${s.class_read ? ` · ${s.class_read}` : ''}`;
+      const score = s.score == null ? 'Chưa chấm' : `${viScore(s.score)}/${viScore(a.max_score)} điểm`;
+      for (const [k, p] of pages.entries()) {
+        all.push(await withHeader(p, pages.length > 1 ? `${name} (trang ${k + 1}/${pages.length})` : name, score));
+      }
+    }
+    if (!all.length) return fail(res, 400, 'Chưa có bài làm nào để xem');
+    const name = `Bai cham ca lop - ${a.title}`;
+    sendPdf(res, buildPdf(all, { title: name, outline }), name);
+  } catch (err) {
+    console.error(`[quick-pdf] #${a.id}: ${err.message}`);
+    if (!res.headersSent) fail(res, 500, 'Không tạo được file PDF');
+  } finally {
+    pdfBusy.delete(req.user.id);
+  }
 });
 
 router.put('/:id', (req, res) => {

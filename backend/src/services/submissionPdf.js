@@ -194,6 +194,21 @@ async function jpegPage(input, rot = 0) {
   return { data: out.data, w: out.info.width, h: out.info.height };
 }
 
+// Dán dải chữ (tên, điểm học sinh) lên ĐẦU trang, không che bài làm. Phông như bút đỏ (aiMarks) nên đủ dấu tiếng Việt
+const xmlEsc = (s) => String(s ?? '').replace(/[\u0000-\u001f]/g, ' ').replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+async function withHeader(page, left, right = '') {
+  const H = Math.max(28, Math.round(page.w * 0.042));
+  const font = `font-family="'Times New Roman', 'DejaVu Serif', serif" font-size="${Math.round(H * 0.56)}" font-weight="bold"`;
+  const y = Math.round(H * 0.7); const pad = Math.round(H * 0.4);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${page.w}" height="${H}"><rect width="100%" height="100%" fill="#E4EFF1"/>`
+    + `<text x="${pad}" y="${y}" ${font} fill="#1F5C68">${xmlEsc(left)}</text>`
+    + `<text x="${page.w - pad}" y="${y}" ${font} fill="#C0281F" text-anchor="end">${xmlEsc(right)}</text></svg>`;
+  const out = await sharp({ create: { width: page.w, height: page.h + H, channels: 3, background: '#ffffff' } })
+    .composite([{ input: Buffer.from(svg), top: 0, left: 0 }, { input: page.data, top: H, left: 0 }])
+    .jpeg({ quality: 76 }).toBuffer();
+  return { data: out, w: page.w, h: page.h + H };
+}
+
 // maxPages: chỉ dựng tối đa ngần này trang đầu (chặn PDF hàng nghìn trang làm nghẽn máy chủ)
 async function pdfFilePages(file, maxPages = 0) {
   const { PDFParse } = require('pdf-parse');
@@ -295,4 +310,4 @@ function sendPdf(res, buf, filename) {
   res.end(buf);
 }
 
-module.exports = { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf, guessRotation, filenamesOf, jpegPage, pdfFilePages };
+module.exports = { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf, guessRotation, filenamesOf, jpegPage, pdfFilePages, withHeader };

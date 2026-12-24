@@ -65,14 +65,15 @@ router.post('/login', (req, res) => {
   const db = getDb();
 
   // Một ô đăng nhập chung (không chọn mục): server tự nhận ra tài khoản.
-  // - Tên đăng nhập của giáo viên/admin/học sinh/phụ huynh, hoặc email của khách → đúng tài khoản đó.
+  // - Tên đăng nhập của giáo viên/admin/học sinh/phụ huynh, hoặc email của khách (kể cả khách đã được cấp quyền
+  //   giáo viên) → đúng tài khoản đó.
   // - Phụ huynh gõ tên đăng nhập CỦA CON + mật khẩu phụ huynh → tài khoản phụ huynh của con.
   // - Tên của con + mật khẩu đúng cho CẢ học sinh lẫn phụ huynh (hai mật khẩu trùng nhau) → hỏi lại "Học sinh
   //   hay Phụ huynh?" (field 'choose'); giao diện gửi lại kèm portal đã chọn.
   if (!PORTAL_ROLES[portal]) {
     const lc = username.trim().toLowerCase();
     const direct = db.prepare('SELECT * FROM users WHERE username=? AND active=1').get(username)
-      || (lc.includes('@') ? db.prepare("SELECT * FROM users WHERE role='guest' AND active=1 AND (lower(username)=? OR lower(email)=?) ORDER BY id LIMIT 1").get(lc, lc) : null);
+      || (lc.includes('@') ? db.prepare("SELECT * FROM users WHERE active=1 AND ((role='guest' AND lower(email)=?) OR (role IN ('guest','teacher') AND lower(username)=?)) ORDER BY id LIMIT 1").get(lc, lc) : null);
     const parent = direct?.role === 'student' ? findParentForLogin(db, direct.username) : null;
     const okDirect = direct ? bcrypt.compareSync(password, direct.password) : (bcrypt.compareSync(password, DUMMY_HASH), false);
     const okParent = parent ? bcrypt.compareSync(password, parent.password) : false;
