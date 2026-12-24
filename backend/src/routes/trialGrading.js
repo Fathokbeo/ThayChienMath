@@ -14,6 +14,7 @@ const supplement = require('../services/supplement');
 const trial = require('../services/trialGrading');
 const { redactSecrets } = require('../services/security');
 const { aiMarkSubmission } = require('../services/aiMarks');
+const { applyScope } = require('../services/aiCommand');
 
 const { TRIAL_DIR, rmTrialFiles, jsonNames } = trial;
 const MAX_STUDENTS = 200;
@@ -59,7 +60,7 @@ const ASG_SELECT = `SELECT a.*,
 function submissionOut(s) {
   return {
     id: s.id, assignment_id: s.assignment_id, student_id: s.student_id, student_name: s.student_name,
-    files: jsonNames(s.files), score: s.score, feedback: s.feedback, grading_details: s.grading_details || null,
+    files: jsonNames(s.files), score: s.score, feedback: s.feedback, feedback_custom: s.feedback_custom ?? null, grading_details: s.grading_details || null,
     grading_status: s.grading_status || null, grading_error: s.grading_error || null, graded_at: s.graded_at || null,
     marked_files: jsonNames(s.marked_files),
   };
@@ -105,6 +106,7 @@ router.post('/assignments', uploadTrial.fields([{ name: 'pdf', maxCount: 1 }, { 
   }
   const r = db.prepare(`INSERT INTO trial_assignments (user_id,title,max_score,note,pdf_file,pdf_name,answer_file,answer_name,created_at)
     VALUES (?,?,?,?,?,?,?,?,?)`).run(req.user.id, title, round2(max), note || null, pdf.filename, originalName(pdf), ans.filename, originalName(ans), new Date().toISOString());
+  applyScope(req, note);
   res.status(201).json(assignmentOut(db.prepare(`${ASG_SELECT} WHERE a.id=?`).get(r.lastInsertRowid)));
 });
 
@@ -226,7 +228,7 @@ async function runGrading(subId, userId, a, files) {
   let curFiles = files;
   try {
     const { ensureUprightSubmission } = require('../services/uprightPages');
-    const upFiles = await ensureUprightSubmission(subId);
+    const upFiles = await ensureUprightSubmission(subId, a.note);
     if (upFiles) curFiles = jsonNames(upFiles);
   } catch (e) {
     console.warn(`[trial] xoay trang bài thử #${subId} lỗi: ${e.message}`);
@@ -237,8 +239,8 @@ async function runGrading(subId, userId, a, files) {
   try {
     const r = await gradeSubmission(answerPath, subPaths, max, a.note || '', {});
     const score = Math.max(0, Math.min(max, round2(Number(r?.score) || 0)));
-    getDb().prepare('UPDATE trial_submissions SET score=?,feedback=?,grading_details=?,grading_error=NULL,graded_at=? WHERE id=?')
-      .run(score, r?.feedback || `Tổng điểm: ${score}/${max}.`, JSON.stringify(r?.details || []), new Date().toISOString(), subId);
+    getDb().prepare('UPDATE trial_submissions SET score=?,feedback=?,feedback_custom=?,grading_details=?,grading_error=NULL,graded_at=? WHERE id=?')
+      .run(score, r?.feedback || `Tổng điểm: ${score}/${max}.`, r?.feedback_custom ? 1 : 0, JSON.stringify(r?.details || []), new Date().toISOString(), subId);
     console.log(`[trial] ✅ Đã chấm bài thử #${subId}: ${score}/${max}`);
   } catch (err) {
     const msg = err.code === 'AI_OFF' ? err.message : `AI chấm lỗi: ${redactSecrets(String(err.message || '')).slice(0, 200)}`;

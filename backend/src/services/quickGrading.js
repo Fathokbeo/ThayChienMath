@@ -9,6 +9,7 @@ const { getDb } = require('../db/database');
 const { text, generate, parseError } = require('./claudeClient');
 const { gradeSubmission } = require('./aiGrading');
 const { aiMarkSubmission } = require('./aiMarks');
+const { readCommand } = require('./aiCommand');
 const { pdfFilePages } = require('./submissionPdf');
 const { TRIAL_DIR, rmTrialFiles, jsonNames, consume, refund } = require('./trialGrading');
 const { redactSecrets } = require('./security');
@@ -224,7 +225,7 @@ async function expandQuickPages(db, batchId, rawPages, maxPages) {
 async function startSplit(batchId) {
   const db = getDb();
   try {
-    const batch = db.prepare('SELECT a.id, a.user_id, a.quick_pages, u.role FROM trial_assignments a JOIN users u ON u.id=a.user_id WHERE a.id=? AND a.quick=1').get(batchId);
+    const batch = db.prepare('SELECT a.id, a.user_id, a.quick_pages, a.note, u.role FROM trial_assignments a JOIN users u ON u.id=a.user_id WHERE a.id=? AND a.quick=1').get(batchId);
     if (!batch) return;
     const rawPages = parseQuickPages(batch.quick_pages);
     if (!rawPages.length) throw new Error('Không có file bài làm nào để chia');
@@ -233,7 +234,7 @@ async function startSplit(batchId) {
     db.prepare('UPDATE trial_assignments SET split_total=?, split_done=0 WHERE id=?').run(pages.length, batchId);
 
     const { uprightFiles, uprightLayout } = require('./uprightPages');
-    const up = await uprightFiles(TRIAL_DIR, pages.map((p) => p.file));
+    const up = await uprightFiles(TRIAL_DIR, pages.map((p) => p.file), (await readCommand(batch.note)).rotate);
     if (up.replaced.length) {
       for (let i = 0; i < pages.length; i++) pages[i] = { file: up.files[i], name: pages[i].name };
       db.prepare('UPDATE trial_assignments SET quick_pages=? WHERE id=?').run(JSON.stringify(pages), batchId);
@@ -502,7 +503,7 @@ async function gradeOne(subId, batchId) {
   if (oldMarked.length) rmTrialFiles(oldMarked);
 
   const { ensureUprightSubmission } = require('./uprightPages');
-  s.files = (await ensureUprightSubmission(subId)) || s.files;
+  s.files = (await ensureUprightSubmission(subId, s.note)) || s.files;
   files = jsonNames(s.files);
 
   const answerPath = s.answer_file ? path.join(TRIAL_DIR, s.answer_file) : null;
@@ -515,8 +516,8 @@ async function gradeOne(subId, batchId) {
     const score = Math.max(0, Math.min(max, round2(Number(r?.score) || 0)));
     // Chỉ ghi nếu bài còn tồn tại và danh sách file KHÔNG đổi trong lúc chấm
     const upd = db.prepare(
-      'UPDATE trial_submissions SET score=?, feedback=?, grading_details=?, grading_error=NULL, graded_at=? WHERE id=? AND files=?',
-    ).run(score, r?.feedback || `Tổng điểm: ${score}/${max}.`, JSON.stringify(r?.details || []), new Date().toISOString(), subId, s.files);
+      'UPDATE trial_submissions SET score=?, feedback=?, feedback_custom=?, grading_details=?, grading_error=NULL, graded_at=? WHERE id=? AND files=?',
+    ).run(score, r?.feedback || `Tổng điểm: ${score}/${max}.`, r?.feedback_custom ? 1 : 0, JSON.stringify(r?.details || []), new Date().toISOString(), subId, s.files);
     if (upd.changes === 0) return true;
     console.log(`[quick-grade] ✅ Bài #${subId} (đợt #${batchId}): ${score}/${max}`);
   } catch (err) {

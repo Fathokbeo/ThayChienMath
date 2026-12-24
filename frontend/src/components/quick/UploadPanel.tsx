@@ -4,7 +4,9 @@ import {
   Loader2, RefreshCw, Sparkles, Trash2, Upload, X,
 } from 'lucide-react';
 import api from '../../lib/api';
+import { useSavedCommand, type NoteScope } from '../../lib/aiCommand';
 import { IS_NATIVE } from '../../lib/native';
+import AiCommandBox from '../AiCommandBox';
 import { toast } from '../Toast';
 import {
   ACCEPT_DOCS, ACCEPT_FILES, BatchUploadError, buildUploadBatches,
@@ -136,7 +138,44 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
   const [title, setTitle] = useState('');
   const [maxScore, setMaxScore] = useState('10');
   const [note, setNote] = useState('');
+  const [noteScope, setNoteScope] = useState<NoteScope>('this');
   const [showNote, setShowNote] = useState(false);
+  const [usingSaved, setUsingSaved] = useState(false);
+  const [clearingSaved, setClearingSaved] = useState(false);
+  const noteDirtyRef = useRef(false);
+  const { saved, clearSaved, reload: reloadSaved } = useSavedCommand(false);
+
+  useEffect(() => {
+    if (isAddMode) return;
+    let active = true;
+    reloadSaved().then((cmd) => {
+      if (!active) return;
+      if (cmd && !noteDirtyRef.current) {
+        setNote(cmd);
+        setShowNote(true);
+        setUsingSaved(true);
+      }
+    });
+    return () => { active = false; };
+  }, [isAddMode, reloadSaved]);
+
+  const handleClearSaved = async () => {
+    if (clearingSaved) return;
+    const prevSaved = saved;
+    setClearingSaved(true);
+    try {
+      await clearSaved();
+      setUsingSaved(false);
+      if (note === prevSaved) {
+        setNote('');
+      }
+      toast.success('Đã bỏ câu lệnh chung');
+    } catch (err) {
+      toast.error(errMsg(err, 'Không bỏ được câu lệnh chung'));
+    } finally {
+      setClearingSaved(false);
+    }
+  };
 
   const [overPages, setOverPages] = useState(false);
   const pagesInputRef = useRef<HTMLInputElement>(null);
@@ -277,7 +316,8 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
       const fd = new FormData();
       if (title.trim()) fd.append('title', title.trim());
       fd.append('max_score', String(ms));
-      if (note.trim()) fd.append('note', note.trim());
+      fd.append('note', note.trim());
+      fd.append('note_scope', noteScope);
       answerFiles.forEach((f) => fd.append('answer', f, f.name));
       examFiles.forEach((f) => fd.append('pdf', f, f.name));
 
@@ -462,19 +502,33 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
             aria-expanded={showNote}
           >
             {showNote ? <ChevronUp size={15} /> : <ChevronDown size={15} />}
-            Ghi chú cho AI {note.trim() ? '(đã nhập)' : '(tùy chọn)'}
+            Câu lệnh cho AI {note.trim() ? '(đã nhập)' : '(tùy chọn)'}
           </button>
 
           {showNote && (
-            <textarea
-              className="input"
-              rows={3}
-              maxLength={2000}
-              disabled={lockInputs}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-              placeholder="VD: Sai đơn vị trừ 0,25đ; chấp nhận cách giải khác nếu đúng."
-            />
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              {usingSaved && saved && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: '0.78rem', color: '#1F5C68', background: '#EEF5F6', borderRadius: 8, padding: '6px 10px' }}>
+                  <span>Đang lấy sẵn câu lệnh chung của bạn.</span>
+                  <button
+                    type="button"
+                    disabled={lockInputs || clearingSaved}
+                    onClick={handleClearSaved}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#B04A2A', font: 'inherit', fontSize: '0.78rem', fontWeight: 600, cursor: lockInputs || clearingSaved ? 'default' : 'pointer', textDecoration: 'underline' }}
+                  >
+                    {clearingSaved ? 'Đang bỏ…' : 'Bỏ câu lệnh chung'}
+                  </button>
+                </div>
+              )}
+              <AiCommandBox
+                value={note}
+                onChange={(v) => { noteDirtyRef.current = true; setNote(v); }}
+                scope={noteScope}
+                onScopeChange={setNoteScope}
+                disabled={lockInputs}
+                rows={3}
+              />
+            </div>
           )}
         </div>
       )}

@@ -42,6 +42,7 @@ const ROLES = {
   rubric: ['rubric', 'high'], extract: ['rubric', 'medium'], overview: ['light', 'low'], tagging: ['light', 'low'],
   integrity: ['light', 'low'], // kiểm tra ảnh bài nộp nghi gian lận (services/integrityCheck.js)
   pages: ['light', 'low'],     // chọn trang đáp án cần chấm trong file PDF dài (services/answerKeyPages.js)
+  command: ['grade', 'low'],   // đọc "câu lệnh cho AI" của giáo viên, 1 lần mỗi câu lệnh (services/aiCommand.js)
   annotate: ['grade', 'medium'], // AI sửa bút đỏ lên ảnh bài làm sau khi chấm (services/aiMarks.js)
 };
 const MODEL_IDS = new Set(MODEL_OPTIONS.map((m) => m.id));

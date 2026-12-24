@@ -120,7 +120,16 @@ export const levelOf = (ratio: number): Level => LEVELS.find((l) => ratio >= l.m
 
 export type StudentReview =
   | { kind: 'missing' | 'pending'; text: string; tags: ErrorTag[] }
-  | { kind: 'graded'; score: number; good: string; fix: string; tip: string; tags: ErrorTag[] };
+  | { kind: 'graded'; score: number; good: string; fix: string; tip: string; tags: ErrorTag[]; customFeedback?: string };
+
+// Bỏ phần từ "Cần GV xem lại" trở đi (ghi chú nội bộ của giáo viên) khỏi nhận xét gửi phụ huynh
+export function cleanCustomFeedback(raw: unknown): string {
+  const text = String(raw || '');
+  if (!text.trim()) return '';
+  const idx = text.search(/cần\s+gv\s+xem\s+lại/i);
+  const stripped = idx >= 0 ? text.slice(0, idx).replace(/[\s\-–—(]+$/, '') : text;
+  return stripped.trim();
+}
 
 const cap = (t: string) => (t ? t.charAt(0).toUpperCase() + t.slice(1) : t);
 const sentence = (t: string) => { const x = cap(t.trim()); return /[.!?…]$/.test(x) ? x : `${x}.`; };
@@ -152,6 +161,7 @@ export function buildStudentReview(s: any, hw: HwLike & { max_score?: number }):
 
   const max = (hw.max_score ?? 0) > 0 ? hw.max_score! : 10;
   const level = levelOf(score / max);
+  const customFeedback = s.feedback_custom === 1 ? cleanCustomFeedback(s.feedback) : '';
   const teacherNote = twoSentences(String(s.feedback || ''));
   const all = parseDetails(s.grading_details).filter((d) => !NO_KEY_RE.test(String(d.comment || '')));
 
@@ -162,6 +172,7 @@ export function buildStudentReview(s: any, hw: HwLike & { max_score?: number }):
       good: GOOD_BY_LEVEL[level.key],
       fix: level.key === 'good' && score >= max ? 'Không có lỗi cần sửa.' : 'Xem lại các chỗ thầy cô đã sửa trên bài làm.',
       tip: teacherNote ? sentence(teacherNote) : TIP_BY_LEVEL[level.key],
+      ...(customFeedback ? { customFeedback } : {}),
     };
   }
 
@@ -238,5 +249,5 @@ export function buildStudentReview(s: any, hw: HwLike & { max_score?: number }):
     tip = main === 'BT' ? BT_TIP : main ? TAG_RULES.find((r) => r.key === main)!.tip : 'Xem lại các câu làm sai theo đáp án và làm lại vào vở.';
   }
 
-  return { kind: 'graded', score, good, fix, tip, tags };
+  return { kind: 'graded', score, good, fix, tip, tags, ...(customFeedback ? { customFeedback } : {}) };
 }

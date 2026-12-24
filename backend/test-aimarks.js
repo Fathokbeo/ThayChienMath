@@ -72,6 +72,32 @@ const R = 1414 / 1000; // h/w
   ok('bỏ trống: gạch chéo + "0"', m[1].some((it) => it.t === 'pen' && it.p.length === 4 && it.p[2] - it.p[0] > 0.5) && has(p2, '0'), p2);
   ok('chỗ không đọc được: có "?"', /\?/.test(p2), p2);
 
+  console.log('\n═══ Kiểu bút theo câu lệnh của giáo viên ═══');
+  {
+    const { normalizeCommand, DEFAULTS } = require('./src/services/aiCommand');
+    const pen = (o) => normalizeCommand({ but_do: o }).pen;
+    ok('câu lệnh không nhắc bút đỏ → vẽ y hệt mặc định', JSON.stringify(toMarkPages(ai, pages, { ...opts, style: pen({}) })) === JSON.stringify(m));
+    ok('giá trị lạ → mặc định', JSON.stringify(normalizeCommand({ but_do: { mau: 'hong', co_chu: 'to', dau_dung: 1, so_cau_loi_phe: 'x', gach_cho_sai: {} }, xoay_trang: 45, chia_diem: null })) === JSON.stringify(DEFAULTS)
+      && JSON.stringify(normalizeCommand(null)) === JSON.stringify(DEFAULTS));
+    ok('đọc được góc xoay / tắt xoay', normalizeCommand({ xoay_trang: '90' }).rotate === 90 && normalizeCommand({ xoay_trang: 'tat' }).rotate === 'off' && normalizeCommand({ xoay_trang: null }).rotate === 'auto');
+    const a = toMarkPages(ai, pages, { ...opts, style: pen({ mau: 'xanh_duong', dau_dung: 'tich', dau_sai: 'cheo', diem_tung_y: false, diem_tung_bai: false, dong_tom_tat: false, diem_tong_kem_thang: true, gach_cho_sai: 'thang' }) });
+    const at = texts(a.flat());
+    ok('đổi màu mọi nét', a.flat().length > 0 && a.flat().every((it) => it.c === '#1559C7'));
+    ok('ý đúng dấu ✓, ý sai dấu ✗, không ghi điểm từng ý', a[0].some((it) => it.t === 'tick') && a[0].some((it) => it.t === 'cross') && !has(at, 'đ 1,0') && !has(at, '0,5'), at);
+    ok('tổng dạng "7,25/10", bỏ dòng tóm tắt và tổng từng bài', has(at, '7,25/10') && !/B1: /.test(at), at);
+    ok('gạch thẳng thay lượn sóng', a[0].some((it) => it.t === 'pen' && it.p.length >= 12 && Math.abs(it.p[1] - 0.55 * R) < 0.03 && it.p.filter((_, i) => i % 2).every((y) => y === it.p[1])));
+    ok('toạ độ vẫn trong trang', a.flat().every((it) => it.t === 'pen' || (it.x >= 0 && it.x <= 1 && it.y >= 0 && it.y <= R)));
+    const b = toMarkPages({ ...ai, items: [{ ...ai.items[3], fix: 'Chuyển vế phải đổi dấu, 2x = 6 nên x = 3, sau đó phải thử lại vào phương trình ban đầu rồi mới kết luận' }] }, pages, { ...opts, feedback: 'Câu một. Câu hai. Câu ba. Câu bốn.', style: pen({ do_dai_loi_sua: 140, so_cau_loi_phe: 3, diem_tong: false, co_chu: 1.4 }) });
+    const bt = texts(b.flat()).replace(/\n/g, ' ');
+    ok('lời sửa dài ghi đủ, có xuống dòng', /rồi mới kết luận/.test(bt) && b[0].some((it) => /^→/.test(it.text || '') && it.text.includes('\n')), bt);
+    ok('lời phê 3 câu, không ghi điểm tổng', /Câu ba\./.test(bt) && !/Câu bốn/.test(bt) && !b[0].some((it) => it.b), bt);
+    ok('không viết lời phê, không ghi lời sửa', !/Lời phê|→/.test(texts(toMarkPages(ai, pages, { ...opts, style: pen({ loi_phe_tren_bai: false, loi_sua: false }) }).flat())));
+    const { conformToRubric } = require('./src/services/aiGrading');
+    const rub = [{ question: 'Câu 1', max_points: 1, criteria: '' }];
+    const mk = () => ({ details: [{ question: 'Câu 1', student_work: 'KHÔNG LÀM', points: 0.25, status: 'partial', comment: '' }] });
+    ok('bỏ trống = 0 theo mặc định, câu lệnh cho điểm thì giữ', conformToRubric(mk(), rub).score === 0 && conformToRubric(mk(), rub, true).score === 0.25);
+  }
+
   console.log('\n═══ toMarkPages không có vị trí (AI lỗi / trả rỗng) ═══');
   const m0 = toMarkPages(null, pages, opts);
   const q1 = texts(m0[0]);

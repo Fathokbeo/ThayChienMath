@@ -10,6 +10,7 @@ const {
 const { findParentForLogin } = require('../services/parentAccounts');
 const { verifyGoogleCredential } = require('../services/googleAuth');
 const pay = require('../services/payments');
+const { MAX_COMMAND, savedCommand, saveCommand } = require('../services/aiCommand');
 
 // Hash giả để so sánh khi tên đăng nhập không tồn tại → thời gian phản hồi như nhau, không dò được tên có thật
 const DUMMY_HASH = bcrypt.hashSync('khong-phai-mat-khau-that', 10);
@@ -351,6 +352,20 @@ router.put('/account/profile', (req, res) => {
   db.prepare('UPDATE users SET full_name=? WHERE id=?').run(full_name, u.id);
   const fresh = db.prepare('SELECT * FROM users WHERE id=?').get(u.id);
   res.json({ message: 'Đã cập nhật thông tin', user: publicUser(fresh) });
+});
+
+// Câu lệnh chung cho AI chấm bài của RIÊNG tài khoản này (điền sẵn vào bài mới tạo) — services/aiCommand.js
+router.get('/ai-command', (req, res) => {
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ message: 'Unauthorized' });
+  res.json({ command: savedCommand(u.id) });
+});
+router.put('/ai-command', (req, res) => {
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ message: 'Unauthorized' });
+  if (typeof req.body?.command !== 'string') return res.status(400).json({ message: 'Thiếu câu lệnh' });
+  if (req.body.command.trim().length > MAX_COMMAND) return res.status(400).json({ message: `Câu lệnh tối đa ${MAX_COMMAND} ký tự` });
+  res.json({ command: saveCommand(u.id, req.body.command) });
 });
 
 // Change own password

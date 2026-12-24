@@ -2,6 +2,7 @@
 // Tự giữ trạng thái form; mỗi lần mở lại thì nạp lại từ bài đang sửa (hoặc form trống cho bài mới).
 import { useEffect, useRef, useState } from 'react';
 import api, { fileUrl } from '../lib/api';
+import { useSavedCommand, type NoteScope } from '../lib/aiCommand';
 import Modal from './Modal';
 import VideoPlayer from './VideoPlayer';
 import FileViewer from './FileViewer';
@@ -61,6 +62,12 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
   const isMobile = useIsMobile();
   const [editingHw, setEditingHw] = useState<any>(null);
   const [hwForm, setHwForm] = useState(emptyForm);
+  const [noteScope, setNoteScope] = useState<NoteScope>('this');
+  const [usingSaved, setUsingSaved] = useState(false);
+  const [clearingSaved, setClearingSaved] = useState(false);
+  const noteDirtyRef = useRef(false);
+  const openSeqRef = useRef(0);
+  const { saved, clearSaved, reload: reloadSaved } = useSavedCommand(false);
   const [hwParts, setHwParts] = useState<PartsConfig>(emptyPartsConfig());
   const [hsaConfig, setHsaConfig] = useState<HsaConfig>(emptyHsaConfig());
   const [hwFiles, setHwFiles] = useState<{ pdf?: File; answer?: File }>({});
@@ -72,8 +79,12 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
   // Mỗi lần mở: nạp bài đang sửa, hoặc form trống (chọn sẵn chương + số thứ tự tiếp theo trong chương)
   useEffect(() => {
     if (!open) return;
+    const seq = ++openSeqRef.current;
     const h = editing;
     setEditingHw(h || null);
+    setNoteScope('this');
+    setUsingSaved(false);
+    noteDirtyRef.current = false;
     setHwForm(h ? {
       title: h.title, description: h.description || '',
       due_date: isoToLocalInput(h.due_date),
@@ -90,8 +101,35 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
     setHwParts(h ? normalizePartsConfig(h.parts_config) : emptyPartsConfig());
     setHsaConfig(h ? (parseHsaConfig(h.hsa_config) || emptyHsaConfig()) : emptyHsaConfig());
     setHwFiles({});
+
+    if (!h) {
+      reloadSaved().then((cmd) => {
+        if (openSeqRef.current !== seq) return;
+        if (cmd && !noteDirtyRef.current) {
+          setHwForm((prev) => ({ ...prev, grading_note: cmd }));
+          setUsingSaved(true);
+        }
+      });
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [open]);
+
+  const handleClearSaved = async () => {
+    if (clearingSaved) return;
+    const prevSaved = saved;
+    setClearingSaved(true);
+    try {
+      await clearSaved();
+      setUsingSaved(false);
+      setHwForm((prev) => (prev.grading_note === prevSaved ? { ...prev, grading_note: '' } : prev));
+      toast.success('Đã bỏ câu lệnh chung');
+    } catch (err: unknown) {
+      const msg = (err as { response?: { data?: { message?: string } } })?.response?.data?.message;
+      toast.error(msg || 'Không bỏ được câu lệnh chung');
+    } finally {
+      setClearingSaved(false);
+    }
+  };
 
   // Ô chọn chương: kèm tên phần để khỏi nhầm chương trùng tên giữa các phần.
   const chapterOptions = buildContentSections(chapters || [], [], []).sections.flatMap((sec) =>
@@ -119,6 +157,7 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
       // Mốc thời gian: đổi giờ địa phương -> ISO để so "đến hạn" đúng múi giờ.
       Object.entries(hwForm).forEach(([k, v]) =>
         body.append(k, (k === 'due_date' || k === 'answer_visible_date') ? localInputToISO(v) : v));
+      body.append('note_scope', noteScope);
       body.append('parts_config', JSON.stringify(hwParts));
       body.append('hsa_config', JSON.stringify(hsaConfig));
       if (hwFiles.pdf) body.append('pdf_file', hwFiles.pdf);
@@ -211,8 +250,17 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
               Trắc nghiệm/Đúng-Sai/Trả lời ngắn được <strong>chấm tự động</strong> theo đáp án &amp; điểm bạn đặt.
               Câu nào <strong>để trống đáp án</strong> → AI tự đọc từ <strong>File đáp án (PDF)</strong> bên dưới để chấm. Phần tự luận do AI chấm theo file đáp án.
             </div>
-            <PartsEditor value={hwParts} onChange={setHwParts}
-              gradingNote={hwForm.grading_note} onGradingNoteChange={(v) => setHwForm({ ...hwForm, grading_note: v })} />
+            <PartsEditor
+              value={hwParts}
+              onChange={setHwParts}
+              gradingNote={hwForm.grading_note}
+              onGradingNoteChange={(v) => { noteDirtyRef.current = true; setHwForm((prev) => ({ ...prev, grading_note: v })); }}
+              noteScope={noteScope}
+              onNoteScopeChange={setNoteScope}
+              usingSaved={!editingHw && usingSaved && Boolean(saved)}
+              clearingSaved={clearingSaved}
+              onClearSaved={handleClearSaved}
+            />
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>

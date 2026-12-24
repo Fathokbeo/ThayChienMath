@@ -16,6 +16,7 @@ const { pagesFromFiles, trialLayout } = require('../services/aiMarks');
 const { compareVietnameseName } = require('../services/vietnameseName');
 const { TRIAL_DIR, rmTrialFiles, jsonNames, statusOf, hasQuota } = require('../services/trialGrading');
 const quick = require('../services/quickGrading');
+const { applyScope } = require('../services/aiCommand');
 
 const router = express.Router();
 const LIMITS = { staff: { batches: 200, files: 400, pdfMb: 100 }, trial: { batches: 20, files: 100, pdfMb: 30 } };
@@ -119,6 +120,7 @@ function submissionOut(s) {
     files: jsonNames(s.files),
     score: s.score ?? null,
     feedback: s.feedback ?? null,
+    feedback_custom: s.feedback_custom ?? null,
     grading_details: s.grading_details || null,
     grading_status: s.grading_status || null,
     grading_error: s.grading_error || null,
@@ -235,6 +237,7 @@ router.post(
         mergedPdf.file, mergedPdf.name, mergedAns.file, mergedAns.name,
         new Date().toISOString(),
       );
+      applyScope(req, note);
       res.status(201).json(batchDetail(r.lastInsertRowid));
     } catch (err) {
       cleanup();
@@ -519,6 +522,7 @@ router.put('/:id', (req, res) => {
   const note = hasNote ? String(req.body.note || '').trim() : (a.note || '');
   if (note.length > 2000) return fail(res, 400, 'Ghi chú chấm tối đa 2000 ký tự');
   getDb().prepare('UPDATE trial_assignments SET title=?, note=? WHERE id=?').run(title, note || null, a.id);
+  if (hasNote) applyScope(req, note);
   res.json(batchDetail(a.id));
 });
 

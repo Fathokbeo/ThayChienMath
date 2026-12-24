@@ -254,6 +254,7 @@ async function gradeOne(submissionId, { force = false } = {}) {
     let aiScore = 0;
     let aiDetails = [];
     let aiFeedback = '';
+    let customFeedback = 0; // 1 = lời phê viết theo câu lệnh của giáo viên
     if (needAi) {
       if (!claudeReady()) throw aiOff();
       // Thang điểm THÔ phần AI phụ trách
@@ -281,6 +282,7 @@ async function gradeOne(submissionId, { force = false } = {}) {
       aiScore = aiResult.score || 0;
       aiDetails = aiResult.details || [];
       aiFeedback = aiResult.feedback || '';
+      customFeedback = aiResult.feedback_custom ? 1 : 0;
     }
 
     // Chi tiết AI vừa chấm (trước khi thêm các ghi chú "chưa có đáp án" bên dưới)
@@ -309,7 +311,9 @@ async function gradeOne(submissionId, { force = false } = {}) {
     const objMaxPts = ['multiple_choice', 'true_false', 'short_answer']
       .reduce((s, k) => s + (det.gradedParts[k] ? partMax(cfg, k) : 0), 0);
     let feedback;
-    if (cfg ? partEnabled(cfg, 'essay') : aiEssay) {
+    if (customFeedback) {
+      feedback = aiFeedback; // giáo viên ra lệnh riêng về lời phê → dùng đúng lời AI viết theo lệnh, không ghép mẫu
+    } else if (cfg ? partEnabled(cfg, 'essay') : aiEssay) {
       const essayNote = aiEssay ? essayIssueNote(essayDetailsOf(aiGradedDetails)) : 'chưa làm Phần Tự luận';
       const pct10 = sub.max_score > 0 ? (total / sub.max_score) * 10 : 0;
       feedback = composeAutoFeedback(pct10, mergeAiObjectiveStats(det.partStats, aiGradedDetails), topic, {
@@ -321,8 +325,8 @@ async function gradeOne(submissionId, { force = false } = {}) {
       feedback = [detFeedback, aiFeedback].filter(Boolean).join(' ') || `Tổng điểm: ${total}/${sub.max_score}.`;
     }
 
-    db.prepare("UPDATE submissions SET score=?,feedback=?,grading_details=?,graded_at=?,graded_by_ai=?,grading_status='done' WHERE id=?")
-      .run(total, feedback, JSON.stringify(details), new Date().toISOString(), needAi ? 1 : 0, submissionId);
+    db.prepare("UPDATE submissions SET score=?,feedback=?,feedback_custom=?,grading_details=?,graded_at=?,graded_by_ai=?,grading_status='done' WHERE id=?")
+      .run(total, feedback, customFeedback, JSON.stringify(details), new Date().toISOString(), needAi ? 1 : 0, submissionId);
     settleBest(db, submissionId); // nộp nhiều lần → giữ lần có điểm cao nhất
     console.log(`[grading-queue] ✅ Đã chấm bài nộp #${submissionId}: ${total}/${sub.max_score}${needAi ? ' (auto+AI)' : ' (auto)'}`);
     // AI sửa bút đỏ lên ảnh bài làm — chạy nền, không chờ, lỗi chỉ ghi log (require lười để tránh vòng require)

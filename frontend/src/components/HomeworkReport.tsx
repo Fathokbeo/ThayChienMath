@@ -271,14 +271,20 @@ function ReportCard({ hw, roster, isMobile, forPdf = false, downloading = false,
               <div style={{ fontSize: '1.4rem', fontWeight: 800, color: '#A1A1A6' }}>–</div>
             );
             const comment = graded ? (
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
-                {BLOCKS.map((b) => (
-                  <div key={b.key} style={{ display: 'grid', gridTemplateColumns: '68px minmax(0, 1fr)', gap: 8, alignItems: 'baseline' }}>
-                    <span style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.08em', color: b.color, textTransform: 'uppercase' }}>{b.label}</span>
-                    <span style={{ fontSize: '0.84rem', lineHeight: 1.5, color: '#2C2C2E' }}>{review[b.key]}</span>
-                  </div>
-                ))}
-              </div>
+              review.customFeedback ? (
+                <div style={{ fontSize: '0.84rem', lineHeight: 1.5, color: '#2C2C2E', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>
+                  {review.customFeedback}
+                </div>
+              ) : (
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 5 }}>
+                  {BLOCKS.map((b) => (
+                    <div key={b.key} style={{ display: 'grid', gridTemplateColumns: '68px minmax(0, 1fr)', gap: 8, alignItems: 'baseline' }}>
+                      <span style={{ fontSize: '0.66rem', fontWeight: 800, letterSpacing: '0.08em', color: b.color, textTransform: 'uppercase' }}>{b.label}</span>
+                      <span style={{ fontSize: '0.84rem', lineHeight: 1.5, color: '#2C2C2E' }}>{review[b.key]}</span>
+                    </div>
+                  ))}
+                </div>
+              )
             ) : (
               <div style={{ fontSize: '0.86rem', color: '#86868B' }}>{review.text}</div>
             );

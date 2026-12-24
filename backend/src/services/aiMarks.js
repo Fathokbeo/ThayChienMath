@@ -13,6 +13,7 @@ const { getDb } = require('../db/database');
 const { claudeReady, fileBlock, text, cached, generate, parseError, runInBatchScope } = require('./claudeClient');
 const { jpegPage, pdfFilePages, submissionPages, filenamesOf } = require('./submissionPdf');
 const { redactSecrets } = require('./security');
+const { DEFAULTS, readCommand } = require('./aiCommand');
 
 const SUB_DIR = path.join(__dirname, '../../uploads/submissions'); // ảnh chấm bài thật (như uploadMarked)
 const RED = '#E8001C';
@@ -148,19 +149,20 @@ function wrapText(str, maxW, s) {
   return lines.join('\n');
 }
 
-// Lọc lời phê: bỏ dòng "Cần GV xem lại", giữ tối đa 2 câu
-function cleanFeedback(feedback) {
+// Lọc lời phê: bỏ dòng "Cần GV xem lại", giữ tối đa n câu (mặc định 2)
+function cleanFeedback(feedback, n = 2) {
   const body = String(feedback || '')
     .split(/Cần\s+GV\s+xem\s+lại/i)[0] // AI hay viết "Cần GV xem lại …" cùng dòng → cắt từ đó
     .replace(/\s+/g, ' ')
     .trim();
   if (!body) return '';
-  return body.split(/(?<=[.!?…])\s+/).slice(0, 2).join(' ').trim();
+  return body.split(/(?<=[.!?…])\s+/).slice(0, n).join(' ').trim();
 }
 
 // Kết quả định vị AI → MarkItem[][] (mỗi trang 1 mảng), toạ độ chuẩn hoá theo chiều rộng trang
-function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: inkIn, dims } = {}) {
-  void maxScore;
+// style: kiểu bút theo câu lệnh của giáo viên (services/aiCommand.js) — không có câu lệnh thì y như mặc định
+function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: inkIn, dims, style = DEFAULTS.pen } = {}) {
+  const COLOR = style.color || RED;
   const ink = Array.isArray(inkIn) ? inkIn : [];
   const out = pages.map(() => []);
   if (!pages.length) return out;
@@ -183,7 +185,7 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
     if (out[k].length >= MAX_MARKS_PER_PAGE || !str) return;
     const fx = clamp(x, 0.005, Math.max(0.005, 0.99 - estW(str, s)));
     const fy = clamp(y, 0, Math.max(0, ratioOf(k) - estH(str, s)));
-    const item = { t: 'text', c: RED, s, i: 1, x: r4(fx), y: r4(fy), text: str };
+    const item = { t: 'text', c: COLOR, s, i: 1, x: r4(fx), y: r4(fy), text: str };
     if (b) item.b = 1;
     out[k].push(item);
     boxes[k].push({ x: fx, y: fy, w: estW(str, s), h: estH(str, s) });
@@ -233,8 +235,9 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
     return best;
   };
   // Đặt chữ vào chỗ trống gần (x, y)
-  const placeText = (k, x, y, str, s, rx = 0.12, ry = 0.04, b = 0) => {
+  const placeText = (k, x, y, str, s0, rx = 0.12, ry = 0.04, b = 0) => {
     if (!str) return null;
+    const s = s0 * style.scale;
     const w = estW(str, s); const h = estH(str, s);
     const p = findSpot(k, x, y, w, h, rx, ry);
     addText(k, p.x, p.y, str, s, b);
@@ -242,7 +245,15 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
   };
   const addPen = (k, pts, w = PEN_W) => {
     if (out[k].length >= MAX_MARKS_PER_PAGE || !pts || pts.length < 4) return;
-    out[k].push({ t: 'pen', c: RED, w, p: pts });
+    out[k].push({ t: 'pen', c: COLOR, w, p: pts });
+  };
+  // Dấu ✓ / ✗ ở chỗ trống gần (x, y)
+  const placeSign = (k, t, x, y, rx = 0.12, ry = 0.04) => {
+    if (out[k].length >= MAX_MARKS_PER_PAGE) return;
+    const s = 0.034 * style.scale;
+    const p = findSpot(k, x, y, s, s, rx, ry);
+    out[k].push({ t, c: COLOR, s: r4(s), x: r4(p.x + s / 2), y: r4(p.y + s / 2) });
+    boxes[k].push({ x: p.x, y: p.y, w: s, h: s });
   };
 
   // Bản đồ ý chấm theo tên chuẩn hoá & tổng điểm từng phần
@@ -258,9 +269,9 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
   const hasScore = score !== null && score !== undefined && score !== '' && Number.isFinite(Number(score));
   const sb = aiOut?.score_box && (aiOut.score_box.page == null || parseInt(aiOut.score_box.page, 10) === 1)
     ? ptOf(0, aiOut.score_box) : null;
-  if (hasScore) {
-    const sTot = 0.07;
-    const txt = fmtTotal(score);
+  if (hasScore && style.total) {
+    const sTot = 0.07 * style.scale;
+    const txt = fmtTotal(score) + (style.outOf && Number(maxScore) > 0 ? `/${fmtTotal(maxScore)}` : '');
     const tw = txt.length * sTot * 0.52;
     const th = sTot * 1.05;
     const rxE = Math.max(tw * 0.68, sTot * 0.72); const ryE = sTot * 0.72;
@@ -278,9 +289,9 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
     ? ptOf(0, aiOut.comment_box) : null;
   const bx = cb ? cb.x : 0.55;
   const by0 = cb ? cb.y : 0.135;
-  const rawSum = groupSummary(details);
+  const rawSum = style.summary ? groupSummary(details) : '';
   const sumLine = rawSum && hasScore ? rawSum.replace(/=\s*[^=]+$/, `= ${fmt(score)}`) : rawSum;
-  const fb = cleanFeedback(feedback);
+  const fb = style.feedback && style.feedbackSentences > 0 ? cleanFeedback(feedback, style.feedbackSentences) : '';
   const VARIANTS = [[0.55, 1], [0.45, 1], [0.7, 0.9], [0.4, 0.85], [0.55, 0.75], [0.35, 0.72], [0.3, 0.65], [0.45, 0.62]];
   const clean = (p) => p.ink < 0.004 && !p.frame && !p.hit;
   // Đặt 1 khối chữ (text đã ngắt dòng theo bề rộng mw, cỡ s·sc) vào chỗ TRỐNG SẠCH trên trang k, gần (ax, ay):
@@ -288,7 +299,7 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
   const fitBlock = (k, str, s0, ax, ay) => {
     let pick = null;
     for (const [mw, sc] of VARIANTS) {
-      const sz = s0 * sc; const t = wrapText(str, mw, sz);
+      const sz = s0 * sc * style.scale; const t = wrapText(str, mw, sz);
       const p = findSpot(k, ax, ay, estW(t, sz), estH(t, sz), 1, ratioOf(k), { inkW: 25, frameW: 2 });
       const cand = { s: sz, text: t, p, clean: clean(p) };
       if (!pick || p.cost < pick.p.cost) pick = cand;
@@ -381,7 +392,11 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
 
     if (kind === 'ok') {
       if (isTN) continue; // TN đúng không ghi gì
-      if (note) placeText(k, note.x, note.y, `đ ${fmt(it._sum ?? det.points)}`, 0.03, note.anchored ? 0.2 : 0.12, note.anchored ? 0.02 : 0.04);
+      if (!note) continue;
+      const rx = note.anchored ? 0.2 : 0.12; const ry = note.anchored ? 0.02 : 0.04;
+      if (style.okMark === 'tich') placeSign(k, 'tick', note.x, note.y, rx, ry);
+      const label = [style.okMark === 'd' ? 'đ' : '', style.points ? fmt(it._sum ?? det.points) : ''].filter(Boolean).join(' ');
+      placeText(k, note.x, note.y, label, 0.03, rx, ry);
     } else if (kind === 'wrong') {
       let lineY = null; let lineX = null;
       if (it.line && typeof it.line === 'object') {
@@ -389,16 +404,18 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
         if (lx1 !== null && ly !== null && lx2 !== null) {
           lineX = Math.min(X(lx1, k), X(lx2, k));
           lineY = Y(k, ly);
-          addPen(k, wavePoints(X(lx1, k), X(lx2, k), lineY, r, 0.004));
+          if (style.underline !== 'none') addPen(k, wavePoints(X(lx1, k), X(lx2, k), lineY, r, style.underline === 'line' ? 0 : 0.004));
           boxes[k].push({ x: lineX, y: lineY - 0.008, w: Math.abs(X(lx2, k) - X(lx1, k)), h: 0.016 }); // chữ không đè nét lượn
         }
       }
-      const fix = cutText(it.fix, 45).replace(/^→\s*/, '');
+      const fix = style.fix ? cutText(it.fix, style.fixLen).replace(/^→\s*/, '') : '';
       if (fix) {
         const at = ptOf(k, it.fix_at) || (lineX !== null ? { x: lineX, y: Math.max(0, lineY - 0.026) } : note);
-        if (at) placeText(k, at.x, at.y, `→ ${fix}`, 0.022, 0.1, 0.035);
+        const line = `→ ${fix}`; // lời sửa dài (theo câu lệnh) thì xuống dòng cho khỏi tràn trang
+        if (at) placeText(k, at.x, at.y, line.length > 47 || style.scale > 1 ? wrapText(line, 0.52, 0.022 * style.scale) : line, 0.022, 0.1, 0.035);
       }
-      if (note) placeText(k, note.x, note.y, fmt(det.points), 0.03);
+      if (note && style.wrongMark === 'cross') placeSign(k, 'cross', note.x, note.y);
+      if (note && style.points) placeText(k, note.x, note.y, fmt(det.points), 0.03);
     } else if (kind === 'blank') {
       if (it.box && typeof it.box === 'object') {
         const x1 = num(it.box.x); const y1 = num(it.box.y); const x2 = num(it.box.x2); const y2 = num(it.box.y2);
@@ -406,7 +423,7 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
           addPen(k, [X(x1, k), Y(k, y1), X(x2, k), Y(k, y2)]);
         }
       }
-      if (note) placeText(k, note.x, note.y, '0', 0.03);
+      if (note && style.points) placeText(k, note.x, note.y, '0', 0.03);
     } else if (kind === 'mc_wrong') {
       if (it.box && typeof it.box === 'object') {
         const x1 = num(it.box.x); const y1 = num(it.box.y); const x2 = num(it.box.x2); const y2 = num(it.box.y2);
@@ -419,14 +436,14 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
       if (corr && note) placeText(k, note.x, note.y, corr, 0.028, 0.08, 0.02);
     } else if (kind === 'review') {
       if (note) {
-        const lbl = Number(det.points) > 0 ? `? GV xem lại — ${fmt(det.points)}` : '? GV xem lại';
+        const lbl = style.points && Number(det.points) > 0 ? `? GV xem lại — ${fmt(det.points)}` : '? GV xem lại';
         placeText(k, note.x, note.y, lbl, 0.024);
       }
     }
   }
 
   // ── Tổng điểm cuối mỗi bài (khoanh tròn) ──
-  for (const sec of (Array.isArray(aiOut?.sections) ? aiOut.sections : [])) {
+  for (const sec of (style.sections && Array.isArray(aiOut?.sections) ? aiOut.sections : [])) {
     if (!sec || typeof sec !== 'object') continue;
     const k = parseInt(sec.page, 10) - 1;
     if (!(k >= 0 && k < pages.length)) continue;
@@ -434,7 +451,7 @@ function toMarkPages(aiOut, pages, { details, score, maxScore, feedback, ink: in
     if (!g) continue;
     const pt = ptOf(k, sec);
     if (!pt) continue;
-    const s = 0.03;
+    const s = 0.03 * style.scale;
     const label = `${g.key}: ${fmt(g.total)}`;
     const tw = label.length * s * 0.5;
     const th = s * 1.1;
@@ -542,7 +559,7 @@ async function inkMapOf(p) {
 const inkMaps = (pages) => Promise.all(pages.map((p) => (p?.data ? inkMapOf(p).catch(() => null) : null)));
 
 // pages: [{ data: JPEG, w, h }] đúng thứ tự trang như màn chấm → { v:1, by:'ai', pages: MarkItem[][] }
-async function annotatePages(pages, { details, maxScore, score, answerPath, feedback } = {}) {
+async function annotatePages(pages, { details, maxScore, score, answerPath, feedback, style = DEFAULTS.pen } = {}) {
   if (!pages || !pages.length) throw new Error('Không có trang bài làm để chấm bút đỏ');
   const n = pages.length;
   const content = [];
@@ -579,13 +596,13 @@ Quy tắc định vị:
   + kind="ok": ý tự luận đúng. Câu trắc nghiệm ("TN …") đúng KHÔNG cần liệt kê.
   + kind="wrong": ý tự luận sai hoặc đúng một phần (có làm):
     • line: ngay dưới dòng sai đầu tiên (x → x2 phủ đoạn sai, cùng cao độ y).
-    • fix: lời sửa ngắn ≤ 40 ký tự (vd "x−4=±1 → x=5; x=3" hoặc "thiếu: …"), dùng Unicode (x², √, −, ≤…), KHÔNG LaTeX.
+    • fix: lời sửa ngắn ≤ ${style.fixLen - 5} ký tự (vd "x−4=±1 → x=5; x=3" hoặc "thiếu: …"), dùng Unicode (x², √, −, ≤…), KHÔNG LaTeX.
     • fix_at: chỗ trống ngay trên hoặc cạnh dòng sai (không đè chữ học sinh).
   + kind="blank": câu/ý học sinh bỏ trống: box = {x,y,x2,y2} phủ vùng trống đó.
   + kind="mc_wrong": câu trắc nghiệm sai: box = {x,y,x2,y2} đúng chỗ đáp án HS chọn; correct = chữ cái đáp án đúng (vd "C").
   + kind="review": câu có nhận xét bắt đầu "? GV xem lại".
 - sections: chỗ trống ở lề phải ngay sau ý cuối của mỗi bài/phần (key "TN" cho trắc nghiệm, "B1", "B2"… theo số bài).
-
+${style.note ? `\nCÂU LỆNH CỦA GIÁO VIÊN về cách viết trên bài — ưu tiên hơn các quy tắc trên khi chọn chỗ và viết "fix" (không đổi định dạng JSON, không đổi điểm):\n"""${style.note}"""\n` : ''}
 Chỉ trả về JSON THUẦN (không markdown, không giải thích):
 {"score_box":{"page":1,"x":0,"y":0}|null,"comment_box":{"page":1,"x":0,"y":0}|null,"items":[{"q":"<đúng tên câu>","page":1,"kind":"ok|wrong|blank|mc_wrong|review","area":{"x":0,"y":0,"x2":0,"y2":0},"note":{"x":0,"y":0},"line":{"x":0,"y":0,"x2":0},"fix":"...","fix_at":{"x":0,"y":0},"box":{"x":0,"y":0,"x2":0,"y2":0},"correct":"A"}],"sections":[{"key":"B1","page":1,"x":0,"y":0}]}`));
 
@@ -613,7 +630,7 @@ Chỉ trả về JSON THUẦN (không markdown, không giải thích):
     try { fs.writeFileSync(path.join(process.env.AI_MARKS_DUMP, `ai-marks-${Date.now()}.json`), JSON.stringify(out, null, 1)); } catch { /* bỏ qua */ }
   }
   const ink = await inkMaps(pages);
-  return { v: 1, by: 'ai', pages: toMarkPages(out, pages, { details, score, maxScore, feedback, ink, dims }) };
+  return { v: 1, by: 'ai', pages: toMarkPages(out, pages, { details, score, maxScore, feedback, ink, dims, style }) };
 }
 
 // ── 2. Vẽ nét chấm lên ảnh (giống drawItem của màn chấm) ────────────────────────────────────────────
@@ -733,6 +750,23 @@ async function aiMarkSubmission(job) {
   try { return await markOne(job); } finally { running--; waiting.shift()?.(); }
 }
 
+// Bài trong lớp: xoay trang nằm ở page_layout (không đụng file gốc của học sinh) → đổi góc xoay theo câu lệnh của giáo viên.
+// Gọi ngay trước khi vẽ lại bút đỏ nên nét chấm luôn khớp bố cục mới. Giáo viên tự xoay ('manual') thì giữ nguyên.
+async function commandLayout(row) {
+  const mode = (await readCommand(row.note)).rotate;
+  const db = getDb();
+  let cur = null;
+  try { cur = JSON.parse(row.page_layout || 'null'); } catch { cur = null; }
+  if (mode === 'auto') {
+    if (cur?.cmd && cur.by !== 'manual') db.prepare('UPDATE submissions SET page_layout=NULL WHERE id=?').run(row.id); // bỏ lệnh xoay cũ → AI xoay lại
+    return;
+  }
+  const l = await require('./submissionPdf').getLayout(row.id);
+  if (!l || !['ai', 'auto'].includes(l.by)) return;
+  const next = { ...l, by: 'ai', cmd: mode, rot: l.files.map((n) => (mode === 'off' || isPdfName(n) ? 0 : mode)) };
+  db.prepare('UPDATE submissions SET page_layout=? WHERE id=?').run(JSON.stringify(next), row.id);
+}
+
 async function markOne({ kind, id }) {
   const tag = `[ai-marks] ${kind} #${id}`;
   let written = []; let dir = null;
@@ -742,18 +776,19 @@ async function markOne({ kind, id }) {
     let row; let pages; let answerPath; let maxScore; let table;
     if (kind === 'homework') {
       table = 'submissions'; dir = SUB_DIR;
-      row = db.prepare(`SELECT s.id,s.files,s.file_path,s.marks,s.marked_files,s.score,s.feedback,s.grading_details,h.max_score,h.answer_file
+      row = db.prepare(`SELECT s.id,s.files,s.file_path,s.marks,s.marked_files,s.score,s.feedback,s.grading_details,s.page_layout,h.max_score,h.answer_file,h.grading_note note
         FROM submissions s JOIN homework h ON h.id=s.homework_id WHERE s.id=?`).get(id);
       if (!row || hasHandMarks(row)) return;
       if (!filenamesOf(row).some(isPageFile)) return;
       if (row.score === null || row.score === undefined || !parseDetails(row.grading_details)?.length) return;
       answerPath = row.answer_file ? path.join(__dirname, '../../uploads/homework', row.answer_file) : null;
       maxScore = row.max_score;
+      await commandLayout(row);
       ({ pages } = await submissionPages({ ...row, marked_files: null }, { preferMarked: false }));
     } else if (kind === 'trial') {
       const { TRIAL_DIR } = require('./trialGrading');
       table = 'trial_submissions'; dir = TRIAL_DIR;
-      row = db.prepare(`SELECT s.id,s.files,s.marks,s.marked_files,s.score,s.feedback,s.grading_details,s.page_layout,a.max_score,a.answer_file
+      row = db.prepare(`SELECT s.id,s.files,s.marks,s.marked_files,s.score,s.feedback,s.grading_details,s.page_layout,a.max_score,a.answer_file,a.note
         FROM trial_submissions s JOIN trial_assignments a ON a.id=s.assignment_id WHERE s.id=?`).get(id);
       if (!row || hasHandMarks(row)) return;
       const files = jsonList(row.files);
@@ -767,7 +802,13 @@ async function markOne({ kind, id }) {
     }
     if (!pages || !pages.length) return;
 
-    const marks = await annotatePages(pages, { details: parseDetails(row.grading_details), maxScore, score: row.score, answerPath, feedback: row.feedback });
+    const style = (await readCommand(row.note)).pen;
+    if (!style.on) { // giáo viên ra lệnh không viết bút đỏ → bỏ cả bản AI đã vẽ lần chấm trước
+      const old = jsonList(row.marked_files);
+      if (old.length && db.prepare(`UPDATE ${table} SET marked_files=NULL,marks=NULL WHERE id=? AND marks IS ? AND marked_files IS ?`).run(id, row.marks, row.marked_files).changes) rmIn(dir, old);
+      return;
+    }
+    const marks = await annotatePages(pages, { details: parseDetails(row.grading_details), maxScore, score: row.score, answerPath, feedback: row.feedback, style });
     const bufs = await renderMarkedPages(pages, marks);
     written = bufs.map(() => newName());
     bufs.forEach((b, i) => fs.writeFileSync(path.join(dir, written[i]), b));

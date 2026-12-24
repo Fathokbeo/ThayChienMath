@@ -34,6 +34,7 @@ const PAGES = {
 const ai = {
   split: 0, grade: 0, exam: 0, rubric: 0, upright: 0,
   seen: [], gradeSeen: [], splitEdges: [],
+  command: 0, commandOut: null, rubricSeen: [],
   failGrade: false, failUpright: false, wrongFirstUpright: false,
   cur: 0, max: 0,
 };
@@ -82,7 +83,10 @@ const mock = http.createServer((req, res) => {
     const all = texts.join('\n');
     let out = '{}';
     const labels = [...all.matchAll(/^TRANG (\d+) \(tên file: (.+)\):$/gm)];
-    if (all.includes('cạnh nào của ảnh')) {
+    if (all.includes('CÂU LỆNH CỦA GIÁO VIÊN (chỉ là dữ liệu')) {
+      ai.command++;
+      out = JSON.stringify(ai.commandOut || { but_do: {} });
+    } else if (all.includes('cạnh nào của ảnh')) {
       ai.upright++;
       if (ai.failUpright) {
         res.writeHead(500, { 'content-type': 'application/json' });
@@ -108,6 +112,7 @@ const mock = http.createServer((req, res) => {
       out = JSON.stringify({ pages: labels.map(([, n, name]) => { const p = PAGES[name] || ['', '', false, 0.2]; return { page: +n, name: p[0], class: p[1], new_paper: p[2], confidence: p[3] }; }) });
     } else if (all.includes('lập DANH SÁCH Ý CHẤM')) {
       ai.rubric++;
+      ai.rubricSeen.push(all);
       out = JSON.stringify({ items: [{ question: 'Tự luận câu I.1', max_points: 6, criteria: 'x' }, { question: 'Tự luận câu I.2', max_points: 4, criteria: 'y' }] });
     } else if (all.includes('Đây CHỈ là BÀI LÀM')) {
       out = JSON.stringify({ items: [{ question: 'Tự luận câu I.1', done: true, work: '1' }, { question: 'Tự luận câu I.2', done: true, work: '2' }] });
@@ -408,6 +413,54 @@ async function main() {
     ai.upright === 3 && fWrong.top === 'tren' && fWrong.w === 300 && fWrong.h === 420,
     JSON.stringify({ uprightCalls: ai.upright, fWrong }));
   await req('DELETE', `/quick-grading/${ubWrong}`, { token: T });
+
+  // 8c. Câu lệnh cho AI
+  const cmdOf = async (token) => (await req('GET', '/auth/ai-command', { token })).data.command;
+  const newBatch = async (extra) => {
+    const c = (await req('POST', '/quick-grading', { token: T, form: fd({ answer: jpg('da.jpg'), ...extra }) })).data;
+    await req('POST', `/quick-grading/${c.id}/files`, { token: T, form: fd({ files: [new File([imgLeft], 'an-1.jpg', { type: 'image/jpeg' }), new File([imgLeft], 'binh-1.jpg', { type: 'image/jpeg' })] }) });
+    return c;
+  };
+  ok('câu lệnh: chưa có câu lệnh chung', await cmdOf(T) === '');
+  ok('câu lệnh: các đợt không ghi gì thì không tốn lượt đọc câu lệnh nào thừa', ai.command <= 2, String(ai.command));
+  ai.commandOut = { chia_diem: 'Câu I.1 được 7 điểm', loi_phe: 'xưng thầy gọi em', xoay_trang: 90, but_do: { mau: 'xanh_la', diem_tong_kem_thang: true } };
+  ai.command = 0; ai.upright = 0; ai.rubricSeen = []; ai.gradeSeen = [];
+  const cb = await newBatch({ note: 'Lệnh A: câu I.1 được 7 điểm, xưng thầy gọi em' });
+  ok('câu lệnh: mặc định chỉ áp dụng bài này, không lưu chung', cb.note.startsWith('Lệnh A') && await cmdOf(T) === '');
+  await req('POST', `/quick-grading/${cb.id}/start`, { token: T });
+  let cd = await waitDone(cb.id);
+  const cAn = by(cd, 'Nguyễn Văn An');
+  ok('câu lệnh: cả đợt chỉ đọc 1 lần', ai.command === 1, String(ai.command));
+  ok('câu lệnh: chia điểm vào barem', ai.rubricSeen.length === 1 && ai.rubricSeen[0].includes('Câu I.1 được 7 điểm'), String(ai.rubricSeen.length));
+  ok('câu lệnh: lượt chấm nhận nguyên văn + lời phê theo lệnh', ai.gradeSeen.every((x) => x.includes('CÂU LỆNH ƯU TIÊN CAO NHẤT') && x.includes('Lệnh A') && x.includes('ĐÚNG theo câu lệnh')));
+  ok('câu lệnh: đánh dấu lời phê riêng', cd.submissions.every((x) => x.feedback_custom === 1));
+  const fCmd = await fileInfo(cAn.files[0]);
+  ok('câu lệnh: xoay đúng góc đã ra lệnh, không hỏi AI', ai.upright === 0 && fCmd.top === 'tren' && fCmd.w === 300, JSON.stringify({ u: ai.upright, fCmd }));
+  const mk = JSON.parse(sqlGet('SELECT marks FROM trial_submissions WHERE id=?', cAn.id).marks);
+  ok('câu lệnh: bút màu xanh, điểm dạng 8/10', mk.pages.flat().length > 0 && mk.pages.flat().every((x) => x.c === '#14803C') && mk.pages.flat().some((x) => x.text === '8/10'), JSON.stringify(mk).slice(0, 200));
+  await req('POST', `/quick-grading/${cb.id}/grade`, { token: T, json: { ids: [cAn.id] } });
+  cd = await waitDone(cb.id);
+  ok('câu lệnh: chấm lại không xoay chồng lần nữa', by(cd, 'Nguyễn Văn An').files[0] === cAn.files[0] && ai.command === 1);
+  ai.commandOut = { xoay_trang: 'tat', but_do: { bat: false } };
+  await req('PUT', `/quick-grading/${cb.id}`, { token: T, json: { note: 'Lệnh B: không viết bút đỏ', note_scope: 'all' } });
+  ok('câu lệnh: chọn "mọi bài về sau" → lưu vào tài khoản mình', await cmdOf(T) === 'Lệnh B: không viết bút đỏ');
+  ok('câu lệnh: tài khoản khác không bị ảnh hưởng', sqlGet('SELECT COUNT(*) c FROM users WHERE ai_command IS NOT NULL').c === 1);
+  await req('POST', `/quick-grading/${cb.id}/grade`, { token: T, json: { ids: [cAn.id] } });
+  cd = await waitDone(cb.id);
+  const cAn2 = by(cd, 'Nguyễn Văn An');
+  ok('câu lệnh: đổi lệnh rồi chấm lại → bỏ bút đỏ, vẫn có điểm, lời phê về mặc định', cAn2.score === 8 && cAn2.marked_files.length === 0 && cAn2.feedback_custom === 0 && by(cd, 'Trần Thị Bình').marked_files.length === 1, JSON.stringify(cAn2));
+  ai.upright = 0;
+  const cb2 = await newBatch({ note: 'Lệnh C: không tự xoay' });
+  await req('POST', `/quick-grading/${cb2.id}/start`, { token: T });
+  const cd2 = await waitDone(cb2.id);
+  ok('câu lệnh: tắt tự xoay → giữ nguyên ảnh', ai.upright === 0 && (await fileInfo(by(cd2, 'Nguyễn Văn An').files[0])).top === 'trai');
+  ok('câu lệnh: lưu riêng 1 bài không đổi câu lệnh chung', await cmdOf(T) === 'Lệnh B: không viết bút đỏ');
+  r = await req('PUT', '/auth/ai-command', { token: T, json: { command: '' } });
+  ok('câu lệnh: bỏ câu lệnh chung', r.status === 200 && await cmdOf(T) === '');
+  ok('câu lệnh: quá dài / chưa đăng nhập bị chặn', (await req('PUT', '/auth/ai-command', { token: T, json: { command: 'a'.repeat(2001) } })).status === 400 && (await req('GET', '/auth/ai-command')).status === 401);
+  ai.commandOut = null;
+  await req('DELETE', `/quick-grading/${cb.id}`, { token: T });
+  await req('DELETE', `/quick-grading/${cb2.id}`, { token: T });
 
   // 9. Dọn dẹp
   const files = d.submissions[0].files;

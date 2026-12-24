@@ -1,10 +1,12 @@
 // Giáo viên cấu hình 4 kiểu nộp bài + nhập đáp án (key) khi tạo/sửa bài tập.
 // Đáp án để TRỐNG nghĩa là: AI tự đọc từ File đáp án (PDF) khi chấm.
 // Trả lời ngắn có thêm "Ghi chú cho học sinh cách điền" (vd: làm tròn 2 chữ số) — hiện cho HỌC SINH
-// khi làm bài, không liên quan chấm bài. Còn "Ghi chú cho AI chấm" ở khối Tự luận là hướng dẫn cho AI
+// khi làm bài, không liên quan chấm bài. Còn "Câu lệnh cho AI" ở khối Tự luận là hướng dẫn cho AI
 // (chấm phần nào, chia điểm thế nào) — Trắc nghiệm/Đúng-Sai/Trả lời ngắn tự chấm theo đáp án nên
 // không cần ghi chú loại này.
+import { useId } from 'react';
 import { Bot } from 'lucide-react';
+import AiCommandBox, { type NoteScope } from './AiCommandBox';
 import {
   type PartsConfig, type PartKey, type TfMode, MC_OPTIONS, TF_SUB_LABELS,
   resizeAnswers, resizeNotes, uniformPoints, pointPerOf, keyIsSet,
@@ -16,6 +18,11 @@ interface Props {
   onChange: (next: PartsConfig) => void;
   gradingNote: string;
   onGradingNoteChange: (next: string) => void;
+  noteScope: NoteScope;
+  onNoteScopeChange: (next: NoteScope) => void;
+  usingSaved?: boolean;
+  clearingSaved?: boolean;
+  onClearSaved?: () => void;
 }
 
 const PART_TITLES: Record<string, string> = {
@@ -25,7 +32,18 @@ const PART_TITLES: Record<string, string> = {
   essay: 'Tự luận (nộp ảnh, AI chấm theo file đáp án)',
 };
 
-export default function PartsEditor({ value, onChange, gradingNote, onGradingNoteChange }: Props) {
+export default function PartsEditor({
+  value,
+  onChange,
+  gradingNote,
+  onGradingNoteChange,
+  noteScope,
+  onNoteScopeChange,
+  usingSaved = false,
+  clearingSaved = false,
+  onClearSaved,
+}: Props) {
+  const aiCmdId = useId();
   const setPart = (key: PartKey, patch: any) => {
     onChange({ ...value, [key]: { ...(value as any)[key], ...patch } } as PartsConfig);
   };
@@ -221,15 +239,35 @@ export default function PartsEditor({ value, onChange, gradingNote, onGradingNot
               Học sinh chụp ảnh bài làm tự luận. AI chấm trên thang điểm này dựa vào <strong>File đáp án (PDF)</strong> ở phần bên dưới.
             </div>
             <div style={{ marginTop: 12 }}>
-              <label style={{ fontSize: '0.8rem', fontWeight: 700, color: '#424245', display: 'block', marginBottom: 6 }}>
-                Ghi chú cho AI chấm (tùy chọn)
+              <label htmlFor={aiCmdId} style={{ fontSize: '0.8rem', fontWeight: 700, color: '#424245', display: 'block', marginBottom: 6 }}>
+                Câu lệnh cho AI (tùy chọn)
               </label>
-              <textarea className="input" rows={3}
-                placeholder="vd: Câu 1 (2đ) chấm chặt từng bước lập luận; câu 2 (2đ) chỉ cần đúng kết quả cuối. Trừ 0,5đ nếu thiếu đơn vị."
-                value={gradingNote} onChange={(e) => onGradingNoteChange(e.target.value)} />
-              <div style={{ fontSize: '0.74rem', color: '#6E6E73', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                <Bot size={12} /> AI sẽ đọc và chấm đúng theo hướng dẫn này (chia điểm từng câu, cách chấm...). Học sinh không nhìn thấy ghi chú này.
-              </div>
+              {usingSaved && onClearSaved && (
+                <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: '0.78rem', color: '#1F5C68', background: '#EEF5F6', borderRadius: 8, padding: '6px 10px', marginBottom: 8 }}>
+                  <span>Đang lấy sẵn câu lệnh chung của bạn.</span>
+                  <button
+                    type="button"
+                    disabled={clearingSaved}
+                    onClick={onClearSaved}
+                    style={{ background: 'none', border: 'none', padding: 0, color: '#B04A2A', font: 'inherit', fontSize: '0.78rem', fontWeight: 600, cursor: clearingSaved ? 'default' : 'pointer', textDecoration: 'underline' }}
+                  >
+                    {clearingSaved ? 'Đang bỏ…' : 'Bỏ câu lệnh chung'}
+                  </button>
+                </div>
+              )}
+              <AiCommandBox
+                id={aiCmdId}
+                value={gradingNote}
+                onChange={onGradingNoteChange}
+                scope={noteScope}
+                onScopeChange={onNoteScopeChange}
+                rows={3}
+                hint={
+                  <span style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                    <Bot size={12} style={{ flexShrink: 0 }} /> Học sinh không nhìn thấy câu lệnh này.
+                  </span>
+                }
+              />
             </div>
           </div>
         )}

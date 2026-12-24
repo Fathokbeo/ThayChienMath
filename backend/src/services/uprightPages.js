@@ -13,7 +13,7 @@ const MAX_ROUNDS = 3;
 const THUMB_SIDE = 900;
 const isPdfName = (n) => /\.pdf$/i.test(String(n || ''));
 const ROT_BY_TOP = { tren: 0, trai: 90, duoi: 180, phai: 270 };
-const newName = () => `${crypto.randomUUID()}.jpg`;
+const newName = (deg) => `${crypto.randomUUID()}${deg ? `-r${deg}` : ''}.jpg`;
 
 // Hỏi AI 1 lô (tối đa 8 ảnh): phía trên chữ viết tay đang quay về cạnh nào của ảnh
 async function askUprightBatch(bufs) {
@@ -65,9 +65,15 @@ Chỉ trả về JSON THUẦN (không markdown, không giải thích):
   return out;
 }
 
+// Trang đã xoay theo lệnh góc cố định mang đuôi "-r90.jpg" → chấm lại / tải thêm trang không bị xoay chồng lần nữa
+const turnedBy = (name, deg) => String(name || '').endsWith(`-r${deg}.jpg`);
+
 // Xoay đứng thật danh sách file trong `dir`. Không tự xóa file cũ (trả về trong `replaced`).
-async function uprightFiles(dir, files) {
+// mode (câu lệnh của giáo viên, services/aiCommand.js): 'auto' = AI tự xem | 'off' = để nguyên | 90/180/270 = xoay mọi trang góc đó
+async function uprightFiles(dir, files, mode = 'auto') {
   const list = Array.isArray(files) ? files : [];
+  const fixed = typeof mode === 'number' ? mode : 0;
+  if (mode === 'off') return { files: [...list], replaced: [], checked: false };
   const outFiles = [...list];
   const replaced = [];
   if (!list.length) return { files: outFiles, replaced, checked: true };
@@ -76,7 +82,7 @@ async function uprightFiles(dir, files) {
   const items = [];
   for (let i = 0; i < list.length; i++) {
     const name = list[i];
-    if (!name || typeof name !== 'string' || isPdfName(name)) continue;
+    if (!name || typeof name !== 'string' || isPdfName(name) || (fixed && turnedBy(name, fixed))) continue;
     const fullPath = path.join(dir, name);
     if (!fs.existsSync(fullPath)) continue;
     try {
@@ -86,21 +92,21 @@ async function uprightFiles(dir, files) {
         .resize({ width: THUMB_SIDE, height: THUMB_SIDE, fit: 'inside', withoutEnlargement: true })
         .jpeg({ quality: 70 })
         .toBuffer();
-      items.push({ idx: i, name, fullPath, baseThumb, accRot: 0, confirmed: false, failed: false, rotFinal: 0 });
+      items.push({ idx: i, name, fullPath, baseThumb, accRot: 0, confirmed: !!fixed, failed: false, rotFinal: fixed });
     } catch {
       // Bỏ qua file hỏng, giữ nguyên
     }
   }
 
   if (!items.length) return { files: outFiles, replaced, checked: true };
-  if (!claudeReady()) {
+  if (!fixed && !claudeReady()) {
     console.warn('[page-upright] AI đang tắt, giữ nguyên ảnh');
     return { files: outFiles, replaced, checked: false };
   }
 
   let checked = true;
 
-  for (let round = 1; round <= MAX_ROUNDS; round++) {
+  for (let round = 1; !fixed && round <= MAX_ROUNDS; round++) {
     const pending = round === 1
       ? items
       : items.filter((it) => !it.confirmed && !it.failed && it.accRot !== 0);
@@ -164,7 +170,7 @@ async function uprightFiles(dir, files) {
     try {
       const origBuf = await sharp(it.fullPath, { failOn: 'none' }).rotate().toBuffer();
       const rotBuf = await sharp(origBuf).rotate(it.rotFinal).flatten({ background: '#ffffff' }).jpeg({ quality: 90 }).toBuffer();
-      const outName = newName();
+      const outName = newName(fixed);
       fs.writeFileSync(path.join(dir, outName), rotBuf);
       outFiles[it.idx] = outName;
       replaced.push(it.name);
@@ -188,7 +194,7 @@ function uprightLayout(files) {
 }
 
 // Đảm bảo ảnh của 1 trial_submissions đã được xoay đứng (dùng cho gradeOne và runGrading)
-async function ensureUprightSubmission(subId) {
+async function ensureUprightSubmission(subId, note = '') {
   const { TRIAL_DIR, rmTrialFiles, jsonNames } = require('./trialGrading');
   const { trialLayout, hasHandMarks } = require('./aiMarks');
   const db = getDb();
@@ -198,14 +204,19 @@ async function ensureUprightSubmission(subId) {
   const files = jsonNames(origFilesRaw);
   if (!files.length) return origFilesRaw;
 
-  // Đã có bố cục khớp danh sách file (AI đã kiểm hoặc GV tự xoay) → giữ nguyên, không gọi AI
-  if (trialLayout(row, files)) return origFilesRaw;
+  const mode = (await require('./aiCommand').readCommand(note)).rotate;
+  if (mode === 'off') return origFilesRaw;
+  // Đã có bố cục khớp danh sách file (AI đã kiểm hoặc GV tự xoay) → giữ nguyên, không gọi AI.
+  // Riêng lệnh "xoay mọi trang góc X" vẫn áp dụng cho trang chưa xoay theo lệnh đó, trừ khi GV đã tự xoay.
+  const fixed = typeof mode === 'number';
+  if (trialLayout(row, files) && (!fixed || JSON.parse(row.page_layout).by === 'manual')) return origFilesRaw;
+  if (fixed && files.every((f) => isPdfName(f) || turnedBy(f, mode))) return origFilesRaw;
   // Giáo viên đã chấm tay trên ảnh → giữ nguyên
   if (hasHandMarks(row)) return origFilesRaw;
 
   let created = [];
   try {
-    const { files: nextFiles, replaced, checked } = await uprightFiles(TRIAL_DIR, files);
+    const { files: nextFiles, replaced, checked } = await uprightFiles(TRIAL_DIR, files, mode);
     created = nextFiles.filter((f, i) => f !== files[i]);
     const nextFilesRaw = JSON.stringify(nextFiles);
     const nextLayout = checked ? uprightLayout(nextFiles) : row.page_layout;

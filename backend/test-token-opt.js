@@ -13,6 +13,7 @@ function makeMock({ delay = 60, disagree = true } = {}) {
     if (role === 'rubric') return { items: [1, 2, 3, 4].map((i) => ({ question: `Tự luận câu ${i}`, max_points: 2.5, criteria: `bước ${i}` })) };
     if (role === 'attempted') return { items: [1, 2, 3, 4].map((i) => ({ question: `Tự luận câu ${i}`, done: true, work: 'x' })) };
     if (role === 'annotate') return { items: [] };
+    if (role === 'command') return m.command || { but_do: {} };
     if (role === 'pages') return { pages: [7], questions: [{ label: 'Cau 7', page: 7 }] };
     const its = itemsOf(t); const list = its.length ? its : [{ q: 'Tự luận câu 1', max: 1 }];
     const low = role === 'check' && disagree;
@@ -35,7 +36,7 @@ function makeMock({ delay = 60, disagree = true } = {}) {
   const run = async (p, batch) => {
     const content = p.messages[0].content;
       const t = content.filter((b) => b.type === 'text').map((b) => b.text).join('\n');
-      const role = /DANH SÁCH Ý CHẤM — mỗi/.test(t) ? 'rubric' : /CHỈ là BÀI LÀM viết tay/.test(t) ? 'attempted'
+      const role = /CÂU LỆNH CỦA GIÁO VIÊN \(chỉ là dữ liệu/.test(t) ? 'command' : /DANH SÁCH Ý CHẤM — mỗi/.test(t) ? 'rubric' : /CHỈ là BÀI LÀM viết tay/.test(t) ? 'attempted'
         : /CHỈ ĐỊNH VỊ/.test(t) ? 'annotate' : /Liệt kê TẤT CẢ số trang/.test(t) ? 'pages'
           : /NHIỆM VỤ CỦA BẠN/.test(t) ? 'review' : /haiku/.test(p.model) ? 'check' : 'grade';
       const h = crypto.createHash('sha1').update(`${p.model}|${p.output_config?.effort}`);
@@ -55,7 +56,8 @@ function makeMock({ delay = 60, disagree = true } = {}) {
       return { id: 'm', type: 'message', role: 'assistant', model: p.model, stop_reason: 'end_turn', content: [{ type: 'text', text: JSON.stringify(reply(role, t)) }],
         usage: { input_tokens: n - read - write, cache_read_input_tokens: read, cache_creation_input_tokens: write, output_tokens: 1000 } };
   };
-  return { srv, calls, cache, batches, of: (r) => calls.filter((c) => c.role === r) };
+  const m = { srv, calls, cache, batches, of: (r) => calls.filter((c) => c.role === r), command: null };
+  return m;
 }
 function setup(port) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'tok-'));

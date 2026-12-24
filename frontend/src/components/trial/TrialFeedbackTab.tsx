@@ -53,6 +53,7 @@ export default function TrialFeedbackTab({ assignments, students, selectedId, on
         submission_id: sub?.id ?? null,
         score: sub?.score ?? null,
         feedback: sub?.feedback ?? null,
+        feedback_custom: sub?.feedback_custom ?? null,
         grading_details: sub?.grading_details ?? null,
       };
     });

@@ -1,7 +1,9 @@
-import { useRef, useState } from 'react';
+import { useEffect, useId, useRef, useState } from 'react';
 import { FileText, KeyRound, Trash2, Upload, Plus } from 'lucide-react';
 import api from '../../lib/api';
+import { useSavedCommand, type NoteScope } from '../../lib/aiCommand';
 import useIsMobile from '../../lib/useIsMobile';
+import AiCommandBox from '../AiCommandBox';
 import { toast } from '../Toast';
 import { ACCEPT_DOCS, errMsg, toastTrialError, trialFile, type TrialAssignment } from './shared';
 
@@ -32,13 +34,49 @@ function FilePick({ title, file, onPick }: { title: string; file: File | null; o
 // Tab "Đề chấm": tạo đề (file đề + file đáp án) và danh sách đề đã tạo
 export default function TrialAssignments({ assignments, reload }: Props) {
   const isMobile = useIsMobile();
+  const cmdId = useId();
   const [title, setTitle] = useState('');
   const [maxScore, setMaxScore] = useState('10');
   const [note, setNote] = useState('');
+  const [noteScope, setNoteScope] = useState<NoteScope>('this');
+  const [usingSaved, setUsingSaved] = useState(false);
+  const [clearingSaved, setClearingSaved] = useState(false);
+  const noteDirtyRef = useRef(false);
+  const { saved, clearSaved, reload: reloadSaved, setSaved } = useSavedCommand(false);
   const [pdf, setPdf] = useState<File | null>(null);
   const [answer, setAnswer] = useState<File | null>(null);
   const [busy, setBusy] = useState(false);
   const [formKey, setFormKey] = useState(0);
+
+  useEffect(() => {
+    let active = true;
+    reloadSaved().then((cmd) => {
+      if (!active) return;
+      if (cmd && !noteDirtyRef.current) {
+        setNote(cmd);
+        setUsingSaved(true);
+      }
+    });
+    return () => { active = false; };
+  }, [reloadSaved]);
+
+  const handleClearSaved = async () => {
+    if (clearingSaved) return;
+    const prevSaved = saved;
+    setClearingSaved(true);
+    try {
+      await clearSaved();
+      setUsingSaved(false);
+      if (note === prevSaved) {
+        setNote('');
+      }
+      toast.success('Đã bỏ câu lệnh chung');
+    } catch (err) {
+      toast.error(errMsg(err, 'Không bỏ được câu lệnh chung'));
+    } finally {
+      setClearingSaved(false);
+    }
+  };
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -46,17 +84,31 @@ export default function TrialAssignments({ assignments, reload }: Props) {
     if (!title.trim()) { toast.error('Nhập tên đề'); return; }
     if (!Number.isFinite(ms) || ms < 1 || ms > 100) { toast.error('Thang điểm từ 1 đến 100'); return; }
     if (!pdf || !answer) { toast.error('Chọn đủ file đề và file đáp án'); return; }
+    const trimmedNote = note.trim();
     const fd = new FormData();
     fd.append('title', title.trim());
     fd.append('max_score', String(ms));
-    if (note.trim()) fd.append('note', note.trim());
+    fd.append('note', trimmedNote);
+    fd.append('note_scope', noteScope);
     fd.append('pdf', pdf);
     fd.append('answer', answer);
     setBusy(true);
     try {
       await api.post('/trial/assignments', fd);
+      const nextSaved = noteScope === 'all' ? trimmedNote : saved;
+      if (noteScope === 'all') {
+        setSaved(trimmedNote);
+      }
       toast.success('Đã tạo đề chấm');
-      setTitle(''); setMaxScore('10'); setNote(''); setPdf(null); setAnswer(null); setFormKey((k) => k + 1);
+      setTitle('');
+      setMaxScore('10');
+      setNote(nextSaved);
+      setNoteScope('this');
+      noteDirtyRef.current = false;
+      setUsingSaved(Boolean(nextSaved));
+      setPdf(null);
+      setAnswer(null);
+      setFormKey((k) => k + 1);
       reload();
     } catch (err) { toastTrialError(err, 'Không tạo được đề'); } finally { setBusy(false); }
   };
@@ -78,11 +130,33 @@ export default function TrialAssignments({ assignments, reload }: Props) {
           Thang điểm
           <input className="input" type="number" min={1} max={100} step="any" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} style={{ maxWidth: 140 }} />
         </label>
-        <label style={label}>
-          Ghi chú cách chấm <span style={{ fontWeight: 400, color: '#86868B' }}>(tùy chọn)</span>
-          <textarea className="input" value={note} maxLength={2000} onChange={(e) => setNote(e.target.value)}
-            placeholder="VD: Sai đơn vị trừ 0,25đ; chấp nhận cách giải khác nếu đúng." />
-        </label>
+        <div style={label}>
+          <label htmlFor={cmdId}>
+            Câu lệnh cho AI <span style={{ fontWeight: 400, color: '#86868B' }}>(tùy chọn)</span>
+          </label>
+          {usingSaved && saved && (
+            <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8, fontSize: '0.78rem', fontWeight: 400, color: '#1F5C68', background: '#EEF5F6', borderRadius: 8, padding: '6px 10px' }}>
+              <span>Đang lấy sẵn câu lệnh chung của bạn.</span>
+              <button
+                type="button"
+                disabled={busy || clearingSaved}
+                onClick={handleClearSaved}
+                style={{ background: 'none', border: 'none', padding: 0, color: '#B04A2A', font: 'inherit', fontSize: '0.78rem', fontWeight: 600, cursor: busy || clearingSaved ? 'default' : 'pointer', textDecoration: 'underline' }}
+              >
+                {clearingSaved ? 'Đang bỏ…' : 'Bỏ câu lệnh chung'}
+              </button>
+            </div>
+          )}
+          <AiCommandBox
+            id={cmdId}
+            value={note}
+            onChange={(v) => { noteDirtyRef.current = true; setNote(v); }}
+            scope={noteScope}
+            onScopeChange={setNoteScope}
+            disabled={busy}
+            rows={3}
+          />
+        </div>
         <FilePick title="File đề" file={pdf} onPick={setPdf} />
         <FilePick title="File đáp án / barem" file={answer} onPick={setAnswer} />
         <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Đang tải lên…' : 'Tạo đề'}</button>

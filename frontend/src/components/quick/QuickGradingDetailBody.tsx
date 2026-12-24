@@ -6,7 +6,9 @@ import {
   Loader2, Lock, Pencil, RefreshCw, Search, Sparkles, X,
 } from 'lucide-react';
 import api from '../../lib/api';
+import type { NoteScope } from '../../lib/aiCommand';
 import { IS_NATIVE, saveWorkbook } from '../../lib/native';
+import AiCommandBox from '../AiCommandBox';
 import { EmptyState } from '../ui';
 import { toast } from '../Toast';
 import FileViewer from '../FileViewer';
@@ -50,9 +52,10 @@ export default function QuickGradingDetailBody({
   const [titleDraft, setTitleDraft] = useState('');
   const [savingTitle, setSavingTitle] = useState(false);
 
-  // Sửa ghi chú cho AI (yêu cầu chấm)
+  // Sửa câu lệnh cho AI
   const [editingNote, setEditingNote] = useState(false);
   const [noteDraft, setNoteDraft] = useState('');
+  const [noteScope, setNoteScope] = useState<NoteScope>('this');
   const [savingNote, setSavingNote] = useState(false);
 
   // Tìm kiếm, lọc, sắp xếp
@@ -161,6 +164,7 @@ export default function QuickGradingDetailBody({
       submission_id: sub.id,
       score: sub.score,
       feedback: sub.feedback,
+      feedback_custom: sub.feedback_custom ?? null,
       grading_details: sub.grading_details,
     })),
     [batch],
@@ -196,12 +200,16 @@ export default function QuickGradingDetailBody({
     setSavingNote(true);
     try {
       const note = noteDraft.trim();
-      await api.put(`/quick-grading/${batch.id}`, { note });
+      await api.put(`/quick-grading/${batch.id}`, { note, note_scope: noteScope });
       setBatch((prev) => (prev ? { ...prev, note: note || null } : prev));
       setEditingNote(false);
-      toast.success(batch.graded_count > 0 ? 'Đã lưu. Bấm Chấm lại ở bài cần chấm theo ghi chú mới' : 'Đã lưu ghi chú cho AI');
+      toast.success(
+        batch.graded_count > 0
+          ? 'Đã lưu. Bấm Chấm lại ở bài cần chấm theo câu lệnh mới'
+          : 'Đã lưu câu lệnh cho AI',
+      );
     } catch (err) {
-      toast.error(errMsg(err, 'Không lưu được ghi chú'));
+      toast.error(errMsg(err, 'Không lưu được câu lệnh'));
     } finally {
       setSavingNote(false);
     }
@@ -419,23 +427,21 @@ export default function QuickGradingDetailBody({
 
         {editingNote ? (
           <form className="quick-detail-note quick-note-form" onSubmit={saveNote}>
-            <label htmlFor="quick-note-edit"><strong>Ghi chú cho AI</strong></label>
-            <textarea
+            <label htmlFor="quick-note-edit"><strong>Câu lệnh cho AI</strong></label>
+            <AiCommandBox
               id="quick-note-edit"
-              className="input"
-              rows={4}
-              maxLength={2000}
-              autoFocus
               value={noteDraft}
-              onChange={(e) => setNoteDraft(e.target.value)}
-              placeholder="VD: Sai đơn vị trừ 0,25đ; chấp nhận cách giải khác nếu đúng."
+              onChange={setNoteDraft}
+              scope={noteScope}
+              onScopeChange={setNoteScope}
+              disabled={savingNote}
+              rows={4}
+              autoFocus
+              hint={`Điểm đã chấm giữ nguyên. Muốn chấm theo câu lệnh mới thì bấm Chấm lại ở dòng của học sinh đó${quotaInfo ? ' (mỗi bài tính 1 lượt)' : ''}.`}
             />
-            <span className="quick-note-hint">
-              Điểm đã chấm giữ nguyên. Muốn chấm theo ghi chú mới thì bấm Chấm lại ở dòng của học sinh đó{quotaInfo ? ' (mỗi bài tính 1 lượt)' : ''}.
-            </span>
             <div className="quick-note-actions">
               <button type="submit" className="btn btn-primary btn-sm" disabled={savingNote}>
-                <Check size={15} /> {savingNote ? 'Đang lưu…' : 'Lưu ghi chú'}
+                <Check size={15} /> {savingNote ? 'Đang lưu…' : 'Lưu câu lệnh'}
               </button>
               <button type="button" className="btn btn-ghost btn-sm" onClick={() => setEditingNote(false)}>
                 <X size={15} /> Hủy
@@ -444,14 +450,14 @@ export default function QuickGradingDetailBody({
           </form>
         ) : batch.note ? (
           <div className="quick-detail-note quick-note-view">
-            <span><strong>Ghi chú cho AI:</strong> {batch.note}</span>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setNoteDraft(batch.note || ''); setEditingNote(true); }}>
-              <Pencil size={14} /> Sửa ghi chú
+            <span><strong>Câu lệnh cho AI:</strong> {batch.note}</span>
+            <button type="button" className="btn btn-ghost btn-sm" onClick={() => { setNoteDraft(batch.note || ''); setNoteScope('this'); setEditingNote(true); }}>
+              <Pencil size={14} /> Sửa câu lệnh
             </button>
           </div>
         ) : (
-          <button type="button" className="quick-note-toggle" onClick={() => { setNoteDraft(''); setEditingNote(true); }}>
-            <Pencil size={14} /> Thêm ghi chú cho AI
+          <button type="button" className="quick-note-toggle" onClick={() => { setNoteDraft(''); setNoteScope('this'); setEditingNote(true); }}>
+            <Pencil size={14} /> Thêm câu lệnh cho AI
           </button>
         )}
       </div>

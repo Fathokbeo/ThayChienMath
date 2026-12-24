@@ -14,6 +14,7 @@ const { generateFeedbackRubric } = require('../services/aiGrading');
 const { redactSecrets } = require('../services/security');
 const { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf } = require('../services/submissionPdf');
 const supplement = require('../services/supplement');
+const { applyScope } = require('../services/aiCommand');
 const { archiveBeforeResubmit, settleBest, parseBest, bestFilenames, filenamesOf, jsonNames, rmFiles } = require('../services/bestAttempt');
 const { scheduleIntegrityCheck, stripIntegrity } = require('../services/integrityCheck');
 
@@ -185,6 +186,7 @@ router.post(
       partsJson, parseInt(hw_order) || 0, finalMaxAttempts, examType, hsaJson, finalTimeLimit,
       originalName(req.files?.pdf_file?.[0]), originalName(req.files?.answer_file?.[0])
     );
+    if (grading_note !== undefined) applyScope(req, grading_note);
     scheduleRubricGeneration(result.lastInsertRowid, req.files?.answer_file?.[0]?.filename || null, partsJson);
     res.status(201).json({ id: result.lastInsertRowid, title });
   }
@@ -267,6 +269,7 @@ router.put(
       rmHomeworkFile(hw.answer_file);
     }
 
+    if (grading_note !== undefined) applyScope(req, grading_note);
     if (sets.length > 0) { vals.push(req.params.id); db.prepare(`UPDATE homework SET ${sets.join(',')} WHERE id=?`).run(...vals); }
 
     // Đáp án (file hoặc key objective) vừa đổi → soạn lại "quy chuẩn nhận xét" (đọc file đáp án đúng 1 lần).
@@ -373,7 +376,7 @@ router.get('/homework/:id', (req, res) => {
   const roster = db.prepare(`
     SELECT u.id student_id, u.username, u.full_name, cs.sort_order,
            s.id submission_id, s.file_path, s.files, s.structured_answers, s.submitted_at,
-           s.score, s.feedback, s.graded_at, s.graded_by_ai, s.grading_details, s.grading_status, s.submit_count, s.best_score, s.submitted_by, s.marked_files,
+           s.score, s.feedback, s.feedback_custom, s.graded_at, s.graded_by_ai, s.grading_details, s.grading_status, s.submit_count, s.best_score, s.submitted_by, s.marked_files,
            s.integrity_status, s.integrity_kind, s.integrity_confidence, s.integrity_reason, s.integrity_details, s.integrity_reviewed_at
     FROM class_students cs JOIN users u ON cs.student_id=u.id
     LEFT JOIN submissions s ON s.homework_id=? AND s.student_id=u.id

@@ -4,6 +4,7 @@ const {
   CLAUDE_ROLES, claudeReady, fileBlock, text, cached, generate, parseError, aiStats,
 } = require('./claudeClient');
 const aiStore = require('./aiStore');
+const { readCommand } = require('./aiCommand');
 const { answerBlocks } = require('./answerKeyPages');
 
 // Mọi việc AI (chấm bài, đọc barem, đọc đáp án…) chạy bằng Claude — xem services/claudeClient.js (vai trò → model,
@@ -47,7 +48,7 @@ function resultsAgree(r1, r2, maxScore) {
 // Barem đọc xong lưu cả vào DB (aiStore) → server khởi động lại không phải trả tiền Opus đọc lại đề.
 const rubricCache = new Map(); // khóa (file đáp án + đề + thang điểm) → Promise<items>
 
-async function extractRubricItems(answerFilePath, maxScore, examFilePath = null) {
+async function extractRubricItems(answerFilePath, maxScore, examFilePath = null, change = '') {
   const prompt = `Đây là FILE ĐỀ + HƯỚNG DẪN CHẤM (barem) của một bài kiểm tra môn Toán, thang ${maxScore} điểm.
 NHIỆM VỤ: lập DANH SÁCH Ý CHẤM — mỗi phần tử là một ĐƠN VỊ CHO ĐIỂM nhỏ nhất theo barem, kèm điểm tối đa.
 Quy tắc:
@@ -57,7 +58,12 @@ Quy tắc:
 - criteria: tóm tắt NGẮN các bước được điểm theo barem (kèm điểm từng bước) và đáp số đúng; ghi cả các ghi chú trừ điểm của barem liên quan ý đó.
 - Chia điểm nhỏ đến 0,25. Barem KHÔNG ghi điểm chi tiết cho ý/bước nào thì TỰ CHIA theo các bước lời giải (mỗi bước 0,25) và ghi rõ trong criteria, mở đầu bằng "(tự chia) ".
 - max_points lấy ĐÚNG theo barem. TỔNG max_points của mọi phần tử PHẢI bằng ${maxScore}.
-Chỉ trả về JSON THUẦN: {"items": [{"question": "...", "max_points": <số>, "criteria": "..."}]}
+${change ? `YÊU CẦU CỦA GIÁO VIÊN VỀ CÁCH CHIA ĐIỂM — ƯU TIÊN HƠN BAREM, phần không nhắc tới vẫn theo barem:
+"""${change}"""
+- Đổi điểm một câu thì chia lại các ý của câu đó theo tỉ lệ trong barem; các câu còn lại chỉnh sao cho tổng vẫn bằng ${maxScore}, trừ khi yêu cầu nói khác.
+- Chỉ chấm một số câu thì CHỈ liệt kê các câu đó, giữ điểm theo barem (tổng được nhỏ hơn ${maxScore}).
+- Điểm cộng thêm là một ý riêng, tên bắt đầu bằng "Điểm cộng" (tổng được lớn hơn ${maxScore}).
+` : ''}Chỉ trả về JSON THUẦN: {"items": [{"question": "...", "max_points": <số>, "criteria": "..."}]}
 Viết công thức dạng chữ thường (vd 3/4, x^2), KHÔNG dùng LaTeX và KHÔNG dùng dấu \\ trong JSON.`;
   const { out, modelName } = await generate('rubric', [
     ...(examFilePath ? [text('ĐỀ BÀI (để đối chiếu số câu, điểm từng câu ghi trên đề):'), await fileBlock(examFilePath), text('ĐÁP ÁN / HƯỚNG DẪN CHẤM:')] : []),
@@ -68,7 +74,10 @@ Viết công thức dạng chữ thường (vd 3/4, x^2), KHÔNG dùng LaTeX và
     const total = round2(items.reduce((s, it) => s + it.max_points, 0));
     const names = new Set(items.map((it) => normQ(it.question)));
     // Tổng không khớp thang điểm / trùng tên ý → barem đọc sai, thử model khác
-    if (!items.length || Math.abs(total - maxScore) > 0.01 || names.size !== items.length) {
+    // Giáo viên ra lệnh chia điểm lại: chỉ chấm vài câu → tổng nhỏ hơn; phần vượt chỉ được là "Điểm cộng"
+    const base = round2(items.filter((it) => !isBonus(it.question)).reduce((s, it) => s + it.max_points, 0));
+    const badTotal = change ? base > maxScore + 0.01 : Math.abs(total - maxScore) > 0.01;
+    if (!items.length || badTotal || names.size !== items.length) {
       throw parseError(`barem đọc được tổng ${total}/${maxScore}, ${items.length} ý`);
     }
     return items;
@@ -78,12 +87,12 @@ Viết công thức dạng chữ thường (vd 3/4, x^2), KHÔNG dùng LaTeX và
 }
 
 // Lỗi (không đọc được barem hợp lệ) → null: chấm theo cách cũ, lần sau thử lại (không cache lỗi)
-async function getRubricItems(answerFilePath, maxScore, examFilePath = null) {
-  const key = aiStore.keyOf('rubric:v1', aiStore.fileStamp(answerFilePath), aiStore.fileStamp(examFilePath), maxScore);
+async function getRubricItems(answerFilePath, maxScore, examFilePath = null, change = '') {
+  const key = aiStore.keyOf('rubric:v1', aiStore.fileStamp(answerFilePath), aiStore.fileStamp(examFilePath), maxScore, ...(change ? [change] : []));
   // Lưu Promise (không phải kết quả) → nhiều bài cùng đề chấm song song chỉ đọc barem 1 lần
   if (!rubricCache.has(key)) {
     const saved = aiStore.getJson(key);
-    rubricCache.set(key, Array.isArray(saved) && saved.length ? Promise.resolve(saved) : extractRubricItems(answerFilePath, maxScore, examFilePath).then((items) => {
+    rubricCache.set(key, Array.isArray(saved) && saved.length ? Promise.resolve(saved) : extractRubricItems(answerFilePath, maxScore, examFilePath, change).then((items) => {
       aiStore.setJson(key, items);
       return items;
     }).catch((err) => {
@@ -97,11 +106,12 @@ async function getRubricItems(answerFilePath, maxScore, examFilePath = null) {
 }
 
 const normQ = (q) => String(q || '').toLowerCase().normalize('NFC').replace(/\s+/g, '').replace(/[–—:]/g, '-');
+const isBonus = (q) => /^điểm\s*cộng/i.test(String(q || '').normalize('NFC').trim());
 const NO_WORK_RE = /^\s*(không\s*(làm|có|thấy|trình\s*bày|tìm\s*thấy)|bỏ\s*trống|để\s*trống|trống|chưa\s*làm|n\/a|none)\b/i;
 
 // Ép kết quả AI về đúng khung barem: đúng danh sách ý, điểm ≤ điểm tối đa, ý không có bài làm = 0,
 // ý AI bỏ sót = 0 (ghi chú). Khớp quá ít ý → coi như trả lời hỏng để thử model khác.
-function conformToRubric(parsed, items) {
+function conformToRubric(parsed, items, creditBlank = false) {
   const byName = new Map(parsed.details.map((d) => [normQ(d.question), d]));
   let matched = 0;
   const details = items.map((it) => {
@@ -110,7 +120,7 @@ function conformToRubric(parsed, items) {
     matched++;
     let pts = Math.min(it.max_points, Math.max(0, d.points != null ? d.points : (d.status === 'correct' ? it.max_points : 0)));
     let comment = d.comment;
-    if (NO_WORK_RE.test(d.student_work || '') && pts > 0) { pts = 0; comment = `Không có bài làm cho ý này (0đ). ${comment}`.slice(0, 900); }
+    if (!creditBlank && !isBonus(it.question) && NO_WORK_RE.test(d.student_work || '') && pts > 0) { pts = 0; comment = `Không có bài làm cho ý này (0đ). ${comment}`.slice(0, 900); }
     pts = round2(pts);
     return { question: it.question, status: pts >= it.max_points ? 'correct' : pts <= 0 ? 'wrong' : 'partial', points: pts, max_points: it.max_points, comment };
   });
@@ -148,7 +158,7 @@ Không dùng LaTeX, không dùng dấu \\ trong JSON.`;
 // Ý mà lượt chép bài độc lập xác định "không làm" → 0 điểm (chấm lại tổng)
 function zeroNotAttempted(result, attempted) {
   if (!result || !attempted) return result;
-  result.details = result.details.map((d) => (attempted.get(normQ(d.question)) === false && d.points > 0
+  result.details = result.details.map((d) => (attempted.get(normQ(d.question)) === false && d.points > 0 && !isBonus(d.question)
     ? { ...d, points: 0, status: 'wrong', comment: `Học sinh không làm ý này (0đ). ${d.comment}`.slice(0, 900) }
     : d));
   result.score = round2(result.details.reduce((s, d) => s + (d.points || 0), 0));
@@ -188,9 +198,16 @@ Chỉ trả về JSON THUẦN: {"pages":[18,19],"questions":[{"label":"Câu 22",
   return out;
 }
 
+// Lời phê viết theo câu lệnh của giáo viên → feedback_custom (bảng Nhận xét hiện nguyên văn thay vì tự soạn 3 dòng)
 async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 10, gradingNote = '', opts = {}) {
+  const r = await gradeWithAi(answerFilePath, submissionFilePaths, maxScore, gradingNote, opts);
+  return { ...r, feedback_custom: !!(await readCommand(gradingNote)).feedback && !!String(r.feedback || '').trim() };
+}
+
+async function gradeWithAi(answerFilePath, submissionFilePaths, maxScore = 10, gradingNote = '', opts = {}) {
   const { partsConfig = null, scope = null, studentAnswers = null, examPath = null } = opts; // examPath: file ĐỀ riêng (khi file đáp án không kèm đề)
   const cfg = parsePartsConfig(partsConfig);
+  const command = await readCommand(gradingNote); // câu lệnh của giáo viên đã tách theo từng bước
 
   // Phần nào AI cần chấm (scope do hàng đợi truyền vào). Bài cũ (không cfg) → chấm toàn bộ kiểu tự luận.
   const gradePart = (k) => {
@@ -205,7 +222,7 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
   // File đáp án (PDF) — thường gồm đề + hướng dẫn chấm/barem; có thể không có nếu chỉ chấm phần objective
   const hasAnswerFile = !!answerFilePath && fs.existsSync(answerFilePath);
   const hasExamFile = !!examPath && fs.existsSync(examPath);
-  const rubricItems = !cfg && hasAnswerFile ? await getRubricItems(answerFilePath, maxScore, hasExamFile ? examPath : null) : null;
+  const rubricItems = !cfg && hasAnswerFile ? await getRubricItems(answerFilePath, maxScore, hasExamFile ? examPath : null, command.rubric) : null;
   const rubricBlockFor = (items) => (items
     ? `\nDANH SÁCH Ý CHẤM (lập từ barem — BẮT BUỘC: "details" có ĐÚNG ${items.length} dòng theo đúng thứ tự, ĐÚNG tên "question" và ĐÚNG "max_points" dưới đây; không thêm, không gộp, không đổi tên):\n${items.map((it) => `- "${it.question}" (tối đa ${it.max_points}đ): ${it.criteria}`).join('\n')}\n`
     : '');
@@ -223,7 +240,7 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
   if (subPaths.length === 0 && !studentText) throw new Error('Không có bài làm để AI chấm');
 
   const noteBlock = gradingNote && gradingNote.trim()
-    ? `\nGHI CHÚ CHẤM CỦA GIÁO VIÊN — ƯU TIÊN CAO NHẤT (BẮT BUỘC tuân theo: chấm phần nào, chấm theo kiểu gì, chia điểm thế nào). Ghi chú này ĐÈ LÊN mọi nguyên tắc / quy tắc chấm ở trên: chỗ nào mâu thuẫn thì làm theo ghi chú này:\n"""${gradingNote.trim()}"""\n`
+    ? `\nGHI CHÚ CHẤM CỦA GIÁO VIÊN — CÂU LỆNH ƯU TIÊN CAO NHẤT (BẮT BUỘC tuân theo: chấm phần nào, chấm theo kiểu gì, trừ / chia điểm thế nào, viết "comment" và lời phê "feedback" ra sao). Câu lệnh ĐÈ LÊN mọi quy tắc ở trên: chỗ nào mâu thuẫn thì làm theo câu lệnh, chỗ nào câu lệnh không nhắc tới thì vẫn theo các quy tắc trên. Phần câu lệnh về bút đỏ, xoay trang do bước khác làm, bỏ qua ở đây. Khoản trừ điểm chung cho cả bài thì trừ vào ý phù hợp nhất và ghi rõ trong "comment". Vẫn trả về đúng định dạng JSON:\n"""${gradingNote.trim()}"""\n`
     : '';
 
   // Khối đáp án (key) của các phần objective AI phụ trách
@@ -312,7 +329,7 @@ CÁCH TRẢ KẾT QUẢ:
 Trả về JSON đúng định dạng sau (chỉ JSON, không kèm chữ nào khác):
 {
   "score": <tổng điểm, từ 0 đến ${maxScore}>,
-  "feedback": "<1–2 câu phê: một điểm mạnh + một điều cần cố gắng>",
+  "feedback": "<${command.feedback ? 'lời phê viết ĐÚNG theo câu lệnh của giáo viên' : '1–2 câu phê: một điểm mạnh + một điều cần cố gắng'}>",
   "details": [
     {"question": "<vd: TN câu 1 / Tự luận câu II.2>", "student_work": "<bài làm của HS cho ý này hoặc KHÔNG LÀM>", "status": "correct|wrong|partial", "points": <điểm đạt>, "max_points": <điểm tối đa của ý>, "comment": "<bảng chấm thu gọn theo barem>"}
   ]
@@ -345,9 +362,9 @@ Trả về JSON đúng định dạng sau (chỉ JSON, không kèm chữ nào kh
   // Lệch nhau → Opus phân xử CHỈ các ý hai lượt cho điểm khác nhau (xem bên dưới).
   const baseContent = buildContent(promptBody + jsonFormatBlock);
   const [s1, s2, s3] = await Promise.allSettled([
-    callModelOnce(baseContent, maxScore, 'grade', rubricItems),
-    callModelOnce(baseContent, maxScore, 'check', rubricItems),
-    rubricItems && subBlocks.length ? detectAttempted(subBlocks, rubricItems) : Promise.resolve(null),
+    callModelOnce(baseContent, maxScore, 'grade', rubricItems, command.creditBlank),
+    callModelOnce(baseContent, maxScore, 'check', rubricItems, command.creditBlank),
+    rubricItems && subBlocks.length && !command.creditBlank ? detectAttempted(subBlocks, rubricItems) : Promise.resolve(null),
   ]);
   const attempted = s3.status === 'fulfilled' ? s3.value : null;
   if (s3.status === 'rejected') console.error(`[AI grading] lượt chép bài lỗi: ${s3.reason && s3.reason.message} → bỏ qua bước kiểm tra ý không làm`);
@@ -397,7 +414,7 @@ NHIỆM VỤ CỦA BẠN — PHÂN XỬ, CHỐT ĐIỂM CHÍNH THỨC CHO ĐÚNG
 - "details" CHỈ gồm ${disputed.length} ý này; "feedback" để chuỗi rỗng. Hãy quyết đoán, nhất quán.`;
     const disputedMax = round2(disputed.reduce((sum, it) => sum + it.max_points, 0));
     try {
-      const arb = await callModelOnce(buildContent(makePromptBody(rubricBlockFor(disputed)) + jsonFormatBlock, reviewText, false), disputedMax, 'review', disputed);
+      const arb = await callModelOnce(buildContent(makePromptBody(rubricBlockFor(disputed)) + jsonFormatBlock, reviewText, false), disputedMax, 'review', disputed, command.creditBlank);
       const byA = new Map(arb.details.map((d) => [normQ(d.question), d]));
       const details = rubricItems.map((it) => byA.get(normQ(it.question)) || by1.get(normQ(it.question)));
       const final = zeroNotAttempted({ ...result1, details, score: round2(details.reduce((sum, d) => sum + (d.points || 0), 0)) }, attempted);
@@ -437,7 +454,7 @@ const round2 = (n) => Math.round(n * 100) / 100;
 
 // Gọi AI 1 lần để chấm (tự chuyển model khi hết quota/quá tải). Trả về { score, feedback, details } đã chuẩn hóa.
 // Khi mọi dòng chi tiết có "points" → tổng điểm = tổng points (tránh AI cộng nhầm).
-async function callModelOnce(content, maxScore, role, rubricItems = null) {
+async function callModelOnce(content, maxScore, role, rubricItems = null, creditBlank = false) {
   const { out, modelName } = await generate(role, content, (text) => {
     const parsed = parseJsonLoose(text);
     if (!Array.isArray(parsed.details)) parsed.details = [];
@@ -461,7 +478,7 @@ async function callModelOnce(content, maxScore, role, rubricItems = null) {
     if (parsed.details.length && withPts.length === parsed.details.length) score = withPts.reduce((s, d) => s + d.points, 0);
     parsed.score = Math.max(0, Math.min(maxScore, round2(score)));
     parsed.feedback = String(parsed.feedback || '');
-    if (rubricItems) conformToRubric(parsed, rubricItems);
+    if (rubricItems) conformToRubric(parsed, rubricItems, creditBlank);
     // student_work chỉ dùng để kiểm tra "không làm = 0", không lưu vào kết quả
     parsed.details.forEach((d) => { delete d.student_work; });
     return parsed;

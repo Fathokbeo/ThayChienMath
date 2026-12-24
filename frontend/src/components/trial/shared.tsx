@@ -17,7 +17,7 @@ export type TrialStudent = { id: number; full_name: string; sort_order: number }
 
 export type TrialSubmission = {
   id: number; assignment_id: number; student_id: number; student_name: string; files: string[];
-  score: number | null; feedback: string | null; grading_details: string | null;
+  score: number | null; feedback: string | null; feedback_custom?: 0 | 1 | null; grading_details: string | null;
   // 'grading' kéo dài tới khi AI chấm XONG và vẽ bút đỏ xong; vẽ lỗi → 'done' nhưng marked_files rỗng
   grading_status: 'grading' | 'done' | 'failed' | null; grading_error: string | null; graded_at: string | null;
   // Ảnh JPEG bài làm đã được AI sửa bút đỏ (mỗi trang 1 file) — ghép URL bằng trialFile()
@@ -26,7 +26,7 @@ export type TrialSubmission = {
 
 export type TrialFeedback = {
   id: number; assignment_id: number; assignment_title: string; max_score: number; student_id: number; student_name: string;
-  score: number | null; feedback: string | null; grading_details: string | null; graded_at: string | null; marked_files: string[];
+  score: number | null; feedback: string | null; feedback_custom?: 0 | 1 | null; grading_details: string | null; graded_at: string | null; marked_files: string[];
 };
 
 // BT cá nhân hóa: AI tự soạn khi chấm bài đầu tiên của đề (miễn phí, dạng trộn, mỗi câu 3 câu)

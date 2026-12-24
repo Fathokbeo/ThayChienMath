@@ -232,7 +232,7 @@ export default function HomeworkDetail() {
           {hw.grading_note && (
             <div style={{ marginTop: 8, padding: '0.6rem 0.8rem', background: '#EFEBF5', borderRadius: 8, fontSize: '0.8rem', color: '#6E5A94', display: 'flex', gap: 6 }}>
               <Bot size={15} style={{ flexShrink: 0, marginTop: 1 }} />
-              <span><strong>Ghi chú cho AI:</strong> {hw.grading_note}</span>
+              <span><strong>Câu lệnh cho AI:</strong> {hw.grading_note}</span>
             </div>
           )}
         </div>

@@ -346,6 +346,10 @@ function initSchema() {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'notif_seen_at')) {
     db.exec('ALTER TABLE users ADD COLUMN notif_seen_at TEXT');
   }
+  // Câu lệnh chung cho AI của riêng từng tài khoản (điền sẵn vào bài mới) — services/aiCommand.js
+  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'ai_command')) {
+    db.exec('ALTER TABLE users ADD COLUMN ai_command TEXT');
+  }
   // Migration: ghi chú của giáo viên cho AI chấm bài
   const hwCols = db.prepare("PRAGMA table_info(homework)").all();
   if (!hwCols.some(c => c.name === 'grading_note')) {
@@ -836,6 +840,11 @@ function initSchema() {
   }
   if (!trialStuCols.some(c => c.name === 'class_read')) db.exec('ALTER TABLE trial_students ADD COLUMN class_read TEXT'); // lớp ghi trên bài
   if (!trialStuCols.some(c => c.name === 'name_conf')) db.exec('ALTER TABLE trial_students ADD COLUMN name_conf REAL'); // độ tự tin AI đọc tên (giáo viên sửa tên → 1)
+
+  // 1 = lời phê viết theo "câu lệnh cho AI" của giáo viên → bảng Nhận xét hiện nguyên văn
+  for (const t of ['submissions', 'trial_submissions']) {
+    if (!db.prepare(`PRAGMA table_info(${t})`).all().some(c => c.name === 'feedback_custom')) db.exec(`ALTER TABLE ${t} ADD COLUMN feedback_custom INTEGER`);
+  }
 
   // ── Giá VIP cho file đề + bán khóa học qua QR + tự xếp lớp ──
   const examCols2 = db.prepare('PRAGMA table_info(exam_papers)').all();

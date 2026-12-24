@@ -48,6 +48,7 @@ export type QuickSubmission = {
   files: string[];
   score: number | null;
   feedback: string | null;
+  feedback_custom?: 0 | 1 | null;
   grading_details: string | null;
   grading_status: GradingStatus;
   grading_error: string | null;
