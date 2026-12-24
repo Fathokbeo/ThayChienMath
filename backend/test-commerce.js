@@ -126,6 +126,24 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   ok('admin không lộ mật khẩu chữ', r.data.password.plain === null);
   ok('chưa đăng nhập → 401', (await req('GET', '/auth/account')).status === 401);
 
+  // ── Tải PDF không cần đăng nhập (Word và các quyền khác giữ nguyên) ──
+  const pdf = () => new File([Buffer.from('%PDF-1.4\n1 0 obj<<>>endobj\ntrailer<<>>\n%%EOF')], 'de.pdf', { type: 'application/pdf' });
+  const get = async (id, kind, token) => { const x = await fetch(`${BASE}/public/exams/${id}/file/${kind}`, token ? { headers: { Authorization: `Bearer ${token}` } } : {}); return { status: x.status, cd: x.headers.get('content-disposition') || '' }; };
+  const made = [];
+  const mkExam = async (pdf_access) => { const x = await req('POST', '/admin/site/exams', { token: admin, form: fd({ title: `Đề PDF [${pdf_access}] ${stamp}`, pdf: pdf(), docx: word(), pdf_access, docx_access: 'account', ...(pdf_access === 'buy' ? { pdf_price: '5000' } : {}) }) }); made.push(x.data.id); return x.data.id; };
+  const open = await mkExam('account');
+  let g = await get(open, 'pdf');
+  ok('chưa đăng nhập tải được PDF', g.status === 200 && /attachment/.test(g.cd), `${g.status}`);
+  r = await req('GET', `/public/exams/${open}`);
+  ok('trang đề báo khách được tải PDF, Word cần đăng nhập', r.data.access.pdf.allowed === true && r.data.access.docx.allowed === false && r.data.access.docx.need_login === true, JSON.stringify(r.data.access));
+  ok('chưa đăng nhập tải Word → 401', (await get(open, 'docx')).status === 401);
+  ok('đã đăng nhập vẫn tải được cả hai', (await get(open, 'pdf', C.token)).status === 200 && (await get(open, 'docx', C.token)).status === 200);
+  for (const [a, st] of [['', 403], ['student', 401], ['vip', 401], ['buy', 401]]) {
+    g = await get(await mkExam(a), 'pdf');
+    ok(`PDF quyền "${a || 'chỉ xem'}" vẫn chặn khách → ${st}`, g.status === st, `${g.status}`);
+  }
+  for (const id of made) await req('DELETE', `/admin/site/exams/${id}`, { token: admin });
+
   // dọn: trả cấu hình thanh toán như cũ, xóa đề thử
   await req('PUT', '/admin/site/payments/config', { token: admin, json: { payments_enabled: !!prevCfg.enabled, bank_bin: prevCfg.bank_bin, bank_name: prevCfg.bank_name, bank_account: prevCfg.bank_account, bank_account_name: prevCfg.bank_account_name, vip_plans: prevCfg.vip_plans } });
   await req('DELETE', `/admin/site/exams/${examId}`, { token: admin });

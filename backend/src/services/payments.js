@@ -113,6 +113,7 @@ function courseSaleInfo(course, viewerIsVip = false) {
   return { sale, price, sale_price: salePrice, discount_price: discountPrice, vip_price: vipPrice, sale_price_effective: salePriceEffective };
 }
 
+// Bản PDF tích "account" (mọi người): khách CHƯA đăng nhập cũng tải được. Bản Word vẫn cần tài khoản như cũ.
 // Trả về: { has_file, allowed, via, options } — options cho biết người dùng có thể làm gì để được tải
 function fileAccess(db, exam, kind, user) {
   const file = kind === 'pdf' ? exam.pdf_file : exam.docx_file;
@@ -137,6 +138,7 @@ function fileAccess(db, exam, kind, user) {
       return { ...base, allowed: false, via: null, vip_out_of_quota: true };
     }
   }
+  if (kind === 'pdf' && flags.includes('account')) return { ...base, allowed: true, via: 'public' };
   return { ...base, allowed: false, via: null, need_login: !u && flags.length > 0 };
 }
 
