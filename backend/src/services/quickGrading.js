@@ -232,6 +232,14 @@ async function startSplit(batchId) {
     const pages = await expandQuickPages(db, batchId, rawPages, isStaff(batch.role) ? MAX_SPLIT_PAGES : MAX_SPLIT_PAGES_TRIAL);
     db.prepare('UPDATE trial_assignments SET split_total=?, split_done=0 WHERE id=?').run(pages.length, batchId);
 
+    const { uprightFiles, uprightLayout } = require('./uprightPages');
+    const up = await uprightFiles(TRIAL_DIR, pages.map((p) => p.file));
+    if (up.replaced.length) {
+      for (let i = 0; i < pages.length; i++) pages[i] = { file: up.files[i], name: pages[i].name };
+      db.prepare('UPDATE trial_assignments SET quick_pages=? WHERE id=?').run(JSON.stringify(pages), batchId);
+      rmTrialFiles(up.replaced);
+    }
+
     // Các tên đã có trong đợt (để AI viết tên thống nhất qua nhiều lô / lần tải thêm)
     const seenNames = new Set();
     const existingRows = db.prepare('SELECT full_name FROM trial_students WHERE assignment_id=?').all(batchId);
@@ -355,9 +363,10 @@ Chỉ trả về JSON THUẦN (không markdown, không giải thích):
           const stId = db.prepare(
             'INSERT INTO trial_students (user_id, assignment_id, full_name, class_read, name_conf, created_at) VALUES (?,?,?,?,?,?)',
           ).run(curBatch.user_id, batchId, fullName, g.class || null, nameConf, now).lastInsertRowid;
+          const layout = up.checked ? uprightLayout(pageFiles) : null;
           const subId = db.prepare(
-            'INSERT INTO trial_submissions (assignment_id, student_id, user_id, files, created_at) VALUES (?,?,?,?,?)',
-          ).run(batchId, stId, curBatch.user_id, JSON.stringify(pageFiles), now).lastInsertRowid;
+            'INSERT INTO trial_submissions (assignment_id, student_id, user_id, files, page_layout, created_at) VALUES (?,?,?,?,?,?)',
+          ).run(batchId, stId, curBatch.user_id, JSON.stringify(pageFiles), layout, now).lastInsertRowid;
           existing.push({
             student_id: stId, full_name: fullName, class_read: g.class || null, name_conf: nameConf,
             sub_id: subId, files: JSON.stringify(pageFiles), marked_files: null, grading_status: null,
@@ -479,7 +488,7 @@ async function gradeOne(subId, batchId) {
   `).get(subId);
   if (!s || s.grading_status !== 'queued') return false;
 
-  const files = jsonNames(s.files);
+  let files = jsonNames(s.files);
   if (!files.length) {
     db.prepare("UPDATE trial_submissions SET grading_status='failed', grading_error=? WHERE id=?")
       .run('Bài chưa có file bài làm', subId);
@@ -491,6 +500,10 @@ async function gradeOne(subId, batchId) {
   db.prepare("UPDATE trial_submissions SET grading_status='grading', grading_error=NULL, marked_files=NULL, marks=NULL WHERE id=?")
     .run(subId);
   if (oldMarked.length) rmTrialFiles(oldMarked);
+
+  const { ensureUprightSubmission } = require('./uprightPages');
+  s.files = (await ensureUprightSubmission(subId)) || s.files;
+  files = jsonNames(s.files);
 
   const answerPath = s.answer_file ? path.join(TRIAL_DIR, s.answer_file) : null;
   const examPath = s.pdf_file ? path.join(TRIAL_DIR, s.pdf_file) : null;

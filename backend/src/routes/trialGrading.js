@@ -223,8 +223,16 @@ router.post('/submissions/:id/grade-ai', (req, res) => {
 // Chấm nền: lỗi → 'failed' + hoàn lượt. Chấm xong: lưu điểm (vẫn 'grading') → AI sửa bút đỏ lên ảnh → 'done'.
 // Vẽ bút đỏ lỗi không làm bài thành 'failed' và không hoàn lượt.
 async function runGrading(subId, userId, a, files) {
+  let curFiles = files;
+  try {
+    const { ensureUprightSubmission } = require('../services/uprightPages');
+    const upFiles = await ensureUprightSubmission(subId);
+    if (upFiles) curFiles = jsonNames(upFiles);
+  } catch (e) {
+    console.warn(`[trial] xoay trang bài thử #${subId} lỗi: ${e.message}`);
+  }
   const answerPath = a.answer_file ? path.join(TRIAL_DIR, a.answer_file) : null;
-  const subPaths = files.map((n) => path.join(TRIAL_DIR, n));
+  const subPaths = curFiles.map((n) => path.join(TRIAL_DIR, n));
   const max = a.max_score || 10;
   try {
     const r = await gradeSubmission(answerPath, subPaths, max, a.note || '', {});

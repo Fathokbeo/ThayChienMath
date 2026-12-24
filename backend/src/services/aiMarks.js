@@ -792,4 +792,4 @@ async function markOne({ kind, id }) {
   }
 }
 
-module.exports = { inkMapOf, annotatePages, renderMarkedPages, pagesFromFiles, trialLayout, aiMarkSubmission, toMarkPages, groupSummary };
+module.exports = { inkMapOf, annotatePages, renderMarkedPages, pagesFromFiles, trialLayout, aiMarkSubmission, toMarkPages, groupSummary, hasHandMarks };

@@ -31,19 +31,80 @@ const PAGES = {
   'cuong.jpg': ['Lê Cường', '9B', true, 0.92],
   'binh-2.jpg': ['Trần Thị Bình', '', true, 0.8],
 };
-const ai = { split: 0, grade: 0, exam: 0, rubric: 0, seen: [], gradeSeen: [], failGrade: false, cur: 0, max: 0 };
+const ai = {
+  split: 0, grade: 0, exam: 0, rubric: 0, upright: 0,
+  seen: [], gradeSeen: [], splitEdges: [],
+  failGrade: false, failUpright: false, wrongFirstUpright: false,
+  cur: 0, max: 0,
+};
+
+// Tạo ảnh trắng có dải đen ở 1 cạnh ('tren' | 'phai' | 'duoi' | 'trai')
+async function makeStripedJpg(width, height, edge) {
+  const band = Math.max(12, Math.round(Math.min(width, height) * 0.12));
+  const rect = edge === 'tren' ? { left: 0, top: 0, width, height: band }
+    : edge === 'duoi' ? { left: 0, top: height - band, width, height: band }
+      : edge === 'trai' ? { left: 0, top: 0, width: band, height }
+        : { left: width - band, top: 0, width: band, height };
+  const bar = await sharp({ create: { width: rect.width, height: rect.height, channels: 3, background: '#000' } }).png().toBuffer();
+  return sharp({ create: { width, height, channels: 3, background: '#fff' } })
+    .composite([{ input: bar, left: rect.left, top: rect.top }])
+    .jpeg({ quality: 90 }).toBuffer();
+}
+
+// Tìm cạnh tối nhất của ảnh (ảnh trắng hoàn toàn → 'tren')
+async function detectTopEdge(buf) {
+  const { data, info } = await sharp(buf).greyscale().raw().toBuffer({ resolveWithObject: true });
+  const W = info.width; const H = info.height; const ch = info.channels;
+  const avg = (x1, y1, x2, y2) => {
+    let s = 0; let c = 0;
+    for (let y = y1; y < y2; y++) for (let x = x1; x < x2; x++) { s += data[(y * W + x) * ch]; c++; }
+    return c ? s / c : 255;
+  };
+  const bw = Math.max(2, Math.floor(W * 0.08)); const bh = Math.max(2, Math.floor(H * 0.08));
+  const mx = Math.floor(W * 0.2); const my = Math.floor(H * 0.2);
+  const scores = [
+    ['tren', avg(mx, 0, W - mx, bh)],
+    ['duoi', avg(mx, H - bh, W - mx, H)],
+    ['trai', avg(0, my, bw, H - my)],
+    ['phai', avg(W - bw, my, W, H - my)],
+  ];
+  scores.sort((a, b) => a[1] - b[1]);
+  return scores[0][1] < 200 ? scores[0][0] : 'tren';
+}
+
 const mock = http.createServer((req, res) => {
   let raw = '';
   req.on('data', (c) => { raw += c; });
   req.on('end', async () => {
     const body = JSON.parse(raw || '{}');
-    const texts = (body.messages?.[0]?.content || []).filter((b) => b.type === 'text').map((b) => b.text);
+    const contentBlocks = body.messages?.[0]?.content || [];
+    const texts = contentBlocks.filter((b) => b.type === 'text').map((b) => b.text);
     const all = texts.join('\n');
     let out = '{}';
     const labels = [...all.matchAll(/^TRANG (\d+) \(tên file: (.+)\):$/gm)];
-    if (labels.length) {
+    if (all.includes('cạnh nào của ảnh')) {
+      ai.upright++;
+      if (ai.failUpright) {
+        res.writeHead(500, { 'content-type': 'application/json' });
+        return res.end(JSON.stringify({ type: 'error', error: { type: 'api_error', message: 'giả lỗi xoay' } }));
+      }
+      const imgs = contentBlocks.filter((b) => b.type === 'image' && b.source?.data);
+      const pagesOut = [];
+      for (let i = 0; i < imgs.length; i++) {
+        let top = await detectTopEdge(Buffer.from(imgs[i].source.data, 'base64'));
+        if (ai.wrongFirstUpright && top !== 'tren') {
+          top = top === 'trai' ? 'phai' : top === 'phai' ? 'trai' : 'trai';
+        }
+        pagesOut.push({ image: i + 1, top });
+      }
+      if (ai.wrongFirstUpright) ai.wrongFirstUpright = false;
+      out = JSON.stringify({ pages: pagesOut });
+    } else if (labels.length) {
       ai.split++;
       ai.seen.push(all);
+      for (const im of contentBlocks.filter((b) => b.type === 'image' && b.source?.data)) {
+        ai.splitEdges.push(await detectTopEdge(Buffer.from(im.source.data, 'base64')));
+      }
       out = JSON.stringify({ pages: labels.map(([, n, name]) => { const p = PAGES[name] || ['', '', false, 0.2]; return { page: +n, name: p[0], class: p[1], new_paper: p[2], confidence: p[3] }; }) });
     } else if (all.includes('lập DANH SÁCH Ý CHẤM')) {
       ai.rubric++;
@@ -260,6 +321,93 @@ async function main() {
   ok('chấm đủ 4 bài, đã dùng 4 lượt', gd.graded_count === 4 && gd.locked_count === 0 && (await quota()).used === 4);
   ok('quá 100 file → 400', (await (async () => { let last; for (let k = 0; k < 6; k++) last = await req('POST', `/quick-grading/${gb}/files`, { token: G, form: fd({ files: Array.from({ length: 20 }, (_, i) => jpg(`x${k}-${i}.jpg`)) }) }); return last; })()).status === 400);
   await req('DELETE', `/quick-grading/${gb}`, { token: G });
+
+  // 8c. Xoay đứng ảnh bài làm (chấm nhanh + bài cũ page_layout NULL + lỗi AI + tự sửa vòng 2)
+  const sqlGet = (q, ...a) => { const db = new Database(path.join(DATA_DIR, 'mathweb.db')); try { return db.prepare(q).get(...a); } finally { db.close(); } };
+  const fileInfo = async (f) => {
+    const buf = fs.readFileSync(path.join(TRIAL_DIR, f));
+    const m = await sharp(buf).metadata();
+    return { w: m.width, h: m.height, top: await detectTopEdge(buf) };
+  };
+  const imgLeft = await makeStripedJpg(420, 300, 'trai');
+  const imgRight = await makeStripedJpg(420, 300, 'phai');
+  const imgDown = await makeStripedJpg(300, 420, 'duoi');
+
+  r = await req('POST', '/quick-grading', { token: T, form: fd({ answer: jpg('da.jpg') }) });
+  const ub = r.data.id;
+  await req('POST', `/quick-grading/${ub}/files`, { token: T, form: fd({
+    files: [
+      new File([imgLeft], 'an-1.jpg', { type: 'image/jpeg' }),
+      new File([imgRight], 'binh-1.jpg', { type: 'image/jpeg' }),
+      new File([imgDown], 'cuong.jpg', { type: 'image/jpeg' }),
+    ],
+  }) });
+  const origUploaded = JSON.parse(sqlGet('SELECT quick_pages FROM trial_assignments WHERE id=?', ub).quick_pages).map((x) => x.file);
+  ai.splitEdges = [];
+  ai.upright = 0;
+  await req('POST', `/quick-grading/${ub}/start`, { token: T });
+  let ud = await waitDone(ub);
+  const fAn = await fileInfo(by(ud, 'Nguyễn Văn An').files[0]);
+  const fBinh = await fileInfo(by(ud, 'Trần Thị Bình').files[0]);
+  const fCuong = await fileInfo(by(ud, 'Lê Cường').files[0]);
+  ok('xoay ảnh (a): trái/phải/dưới đều thành đứng trên, đổi kích thước đúng',
+    fAn.top === 'tren' && fAn.w === 300 && fAn.h === 420
+    && fBinh.top === 'tren' && fBinh.w === 300 && fBinh.h === 420
+    && fCuong.top === 'tren' && fCuong.w === 300 && fCuong.h === 420,
+    JSON.stringify({ fAn, fBinh, fCuong }));
+  ok('xoay ảnh (b): file cũ đã bị xóa khỏi đĩa', origUploaded.every((f) => !onDisk(f)), JSON.stringify(origUploaded));
+  ok('xoay ảnh (c): lúc AI đọc tên ảnh đã đứng', ai.splitEdges.length === 3 && ai.splitEdges.every((e) => e === 'tren'), JSON.stringify(ai.splitEdges));
+
+  const uprightBeforeRegrade = ai.upright;
+  await req('POST', `/quick-grading/${ub}/grade`, { token: T, json: { ids: [by(ud, 'Nguyễn Văn An').id] } });
+  ud = await waitDone(ub);
+  ok('xoay ảnh (d): chấm lại không hỏi xoay lần nữa', ai.upright === uprightBeforeRegrade, `${uprightBeforeRegrade} -> ${ai.upright}`);
+
+  // (e) Bài cũ page_layout NULL với file nằm ngang → chấm lại thì được xoay
+  const legacyFile = `legacy-${Date.now()}.jpg`;
+  fs.writeFileSync(path.join(TRIAL_DIR, legacyFile), imgLeft);
+  const anOldFile = by(ud, 'Nguyễn Văn An').files[0];
+  sql('UPDATE trial_submissions SET files=?, page_layout=NULL, marks=NULL, marked_files=NULL WHERE id=?', JSON.stringify([legacyFile]), by(ud, 'Nguyễn Văn An').id);
+  try { fs.unlinkSync(path.join(TRIAL_DIR, anOldFile)); } catch { /* bỏ qua */ }
+  await req('POST', `/quick-grading/${ub}/grade`, { token: T, json: { ids: [by(ud, 'Nguyễn Văn An').id] } });
+  ud = await waitDone(ub);
+  const newAnFile = by(ud, 'Nguyễn Văn An').files[0];
+  const fLegacy = await fileInfo(newAnFile);
+  ok('xoay ảnh (e): bài cũ page_layout NULL được xoay khi chấm lại',
+    newAnFile !== legacyFile && !onDisk(legacyFile) && fLegacy.top === 'tren' && fLegacy.w === 300 && fLegacy.h === 420,
+    JSON.stringify({ legacyFile, newAnFile, fLegacy }));
+  await req('DELETE', `/quick-grading/${ub}`, { token: T });
+
+  // (f) AI xoay lỗi → vẫn chấm xong, ảnh giữ nguyên
+  r = await req('POST', '/quick-grading', { token: T, form: fd({ answer: jpg('da.jpg') }) });
+  const ubFail = r.data.id;
+  await req('POST', `/quick-grading/${ubFail}/files`, { token: T, form: fd({ files: [new File([imgLeft], 'an-1.jpg', { type: 'image/jpeg' })] }) });
+  const failOrigFile = JSON.parse(sqlGet('SELECT quick_pages FROM trial_assignments WHERE id=?', ubFail).quick_pages)[0].file;
+  ai.failUpright = true;
+  await req('POST', `/quick-grading/${ubFail}/start`, { token: T });
+  const udFail = await waitDone(ubFail);
+  ai.failUpright = false;
+  const fFail = await fileInfo(udFail.submissions[0].files[0]);
+  ok('xoay ảnh (f): AI xoay lỗi vẫn chấm xong và giữ nguyên ảnh gốc',
+    udFail.submissions[0].grading_status === 'done' && udFail.submissions[0].score === 8
+    && udFail.submissions[0].files[0] === failOrigFile && fFail.top === 'trai' && fFail.w === 420 && fFail.h === 300,
+    JSON.stringify({ file: udFail.submissions[0].files[0], failOrigFile, fFail }));
+  await req('DELETE', `/quick-grading/${ubFail}`, { token: T });
+
+  // (g) AI trả nhầm chiều ở vòng 1 → vòng 2 tự sửa đúng, vòng 3 xác nhận
+  r = await req('POST', '/quick-grading', { token: T, form: fd({ answer: jpg('da.jpg') }) });
+  const ubWrong = r.data.id;
+  await req('POST', `/quick-grading/${ubWrong}/files`, { token: T, form: fd({ files: [new File([imgLeft], 'an-1.jpg', { type: 'image/jpeg' })] }) });
+  ai.wrongFirstUpright = true;
+  ai.upright = 0;
+  await req('POST', `/quick-grading/${ubWrong}/start`, { token: T });
+  const udWrong = await waitDone(ubWrong);
+  ai.wrongFirstUpright = false;
+  const fWrong = await fileInfo(udWrong.submissions[0].files[0]);
+  ok('xoay ảnh (g): AI trả nhầm vòng 1 → vòng 2 tự sửa đúng',
+    ai.upright === 3 && fWrong.top === 'tren' && fWrong.w === 300 && fWrong.h === 420,
+    JSON.stringify({ uprightCalls: ai.upright, fWrong }));
+  await req('DELETE', `/quick-grading/${ubWrong}`, { token: T });
 
   // 9. Dọn dẹp
   const files = d.submissions[0].files;
