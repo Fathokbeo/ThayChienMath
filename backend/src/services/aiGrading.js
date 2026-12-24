@@ -3,6 +3,8 @@ const { parsePartsConfig, partEnabled, describeAnswerKey, describeStudentAnswers
 const {
   CLAUDE_ROLES, claudeReady, fileBlock, text, cached, generate, parseError, aiStats,
 } = require('./claudeClient');
+const aiStore = require('./aiStore');
+const { answerBlocks } = require('./answerKeyPages');
 
 // Mọi việc AI (chấm bài, đọc barem, đọc đáp án…) chạy bằng Claude — xem services/claudeClient.js (vai trò → model,
 // gom lô Batch API −50%, lưu cache đề + barem). Không còn dùng Gemini.
@@ -42,7 +44,8 @@ function resultsAgree(r1, r2, maxScore) {
 // Đo trên 12 bài thật (đề KT HK2 Toán 6, so với điểm GV chấm tay): AI tự đặt điểm tối đa sai (ý 0,5đ thành 1đ),
 // cho điểm cả ý học sinh không làm, chấm bài vẽ hình quá dễ → điểm cao hơn GV trung bình 0,5đ. Cố định khung
 // ý + điểm tối đa từ barem rồi ép mọi lượt chấm theo đúng khung đó (hệ thống tự kiểm, không tin con số AI tự đặt).
-const rubricCache = new Map(); // `${file}:${mtime}:${maxScore}` → items
+// Barem đọc xong lưu cả vào DB (aiStore) → server khởi động lại không phải trả tiền Opus đọc lại đề.
+const rubricCache = new Map(); // khóa (file đáp án + đề + thang điểm) → Promise<items>
 
 async function extractRubricItems(answerFilePath, maxScore, examFilePath = null) {
   const prompt = `Đây là FILE ĐỀ + HƯỚNG DẪN CHẤM (barem) của một bài kiểm tra môn Toán, thang ${maxScore} điểm.
@@ -76,10 +79,14 @@ Viết công thức dạng chữ thường (vd 3/4, x^2), KHÔNG dùng LaTeX và
 
 // Lỗi (không đọc được barem hợp lệ) → null: chấm theo cách cũ, lần sau thử lại (không cache lỗi)
 async function getRubricItems(answerFilePath, maxScore, examFilePath = null) {
-  const key = `${answerFilePath}:${fs.statSync(answerFilePath).mtimeMs}:${maxScore}`;
+  const key = aiStore.keyOf('rubric:v1', aiStore.fileStamp(answerFilePath), aiStore.fileStamp(examFilePath), maxScore);
   // Lưu Promise (không phải kết quả) → nhiều bài cùng đề chấm song song chỉ đọc barem 1 lần
   if (!rubricCache.has(key)) {
-    rubricCache.set(key, extractRubricItems(answerFilePath, maxScore, examFilePath).catch((err) => {
+    const saved = aiStore.getJson(key);
+    rubricCache.set(key, Array.isArray(saved) && saved.length ? Promise.resolve(saved) : extractRubricItems(answerFilePath, maxScore, examFilePath).then((items) => {
+      aiStore.setJson(key, items);
+      return items;
+    }).catch((err) => {
       rubricCache.delete(key); // không cache lỗi
       if (err.code === 'AI_OFF') throw err;
       console.error(`[aiGrading] không lập được barem có cấu trúc (${err.message}) → chấm theo barem tự do`);
@@ -161,6 +168,26 @@ function mergeConservative(r1, r2) {
   return { ...r1, details, score: round2(details.reduce((s, d) => s + d.points, 0)) };
 }
 
+// ── CHỈ GỬI CÁC TRANG ĐÁP ÁN CẦN CHẤM (cách của web APLUS Hoàng Mai) ────────────────────────────────
+// Bài chỉ nhờ AI chấm TỰ LUẬN (hoặc vài phần) mà file đáp án dài → model nhẹ chọn trang 1 lần cho cả lớp, các lượt chấm chỉ
+// gửi mấy trang đó. Chọn sai / lỗi / file ngắn → gửi cả file như cũ. Tắt: ANSWER_KEY_TRIM=off trong .env.
+async function chooseAnswerPages(file, contextText) {
+  const prompt = `Trên đây là file ĐÁP ÁN / HƯỚNG DẪN CHẤM (PDF) của một đề Toán.
+Phạm vi cần chấm và ghi chú của giáo viên:
+${contextText.trim()}
+
+Liệt kê TẤT CẢ số trang (đánh số từ 1, theo thứ tự trang trong file) chứa ĐỀ / ĐÁP ÁN / LỜI GIẢI / BIỂU ĐIỂM của ĐÚNG các câu cần chấm, kể cả trang lời giải viết tràn sang.
+KHÔNG lấy trang chỉ có câu ngoài phạm vi chấm, lý thuyết hay ví dụ.
+"questions": mọi câu cần chấm, "label" chép đúng như in trong file (vd "Câu 22", "Bài 3").
+Chỉ trả về JSON THUẦN: {"pages":[18,19],"questions":[{"label":"Câu 22","page":18}]}`;
+  const { out } = await generate('pages', [await fileBlock(file), text(prompt)], (raw) => {
+    const j = parseJsonLoose(raw);
+    if (!Array.isArray(j.pages)) throw parseError('không có danh sách trang');
+    return { pages: j.pages, labels: (Array.isArray(j.questions) ? j.questions : []).map((q) => String(q?.label || '').trim()).filter(Boolean) };
+  }, 'answer-pages', { maxTokens: 8000, forceRealtime: true });
+  return out;
+}
+
 async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 10, gradingNote = '', opts = {}) {
   const { partsConfig = null, scope = null, studentAnswers = null, examPath = null } = opts; // examPath: file ĐỀ riêng (khi file đáp án không kèm đề)
   const cfg = parsePartsConfig(partsConfig);
@@ -204,12 +231,12 @@ async function gradeSubmission(answerFilePath, submissionFilePaths, maxScore = 1
     ? `\nĐÁP ÁN CÁC PHẦN (key chính thức — dùng để so chấm):\n${describeAnswerKey(cfg, objOnly)}\n`
     : '';
 
-  // Thứ tự gửi Claude: [file đề/đáp án] [hướng dẫn chấm — giống nhau cho cả lớp, LƯU CACHE tới đây]
+  // Thứ tự gửi Claude: [file đáp án] [đề] [hướng dẫn chấm — giống nhau cho cả lớp, LƯU CACHE tới đây]
   // [ảnh bài làm] [phần riêng của bài này]. Các bài sau của cùng đề chỉ tính ~10% giá phần được cache.
   const answerDocNote = hasAnswerFile && hasExamFile
-    ? 'HAI TÀI LIỆU Ở ĐẦU (ngay trước đoạn hướng dẫn này): tài liệu 1 là ĐỀ BÀI, tài liệu 2 là ĐÁP ÁN / BAREM (hướng dẫn chấm) chính thức — dùng để lấy đáp án đúng và BAREM ĐIỂM TỪNG BƯỚC cho MỌI phần. TUYỆT ĐỐI không coi lời giải trong các tài liệu này là bài làm của học sinh.\n\n'
+    ? 'HAI TÀI LIỆU Ở ĐẦU (ngay trước đoạn hướng dẫn này): tài liệu 1 là ĐÁP ÁN / BAREM (hướng dẫn chấm) chính thức, tài liệu 2 là ĐỀ BÀI — dùng để lấy đáp án đúng và BAREM ĐIỂM TỪNG BƯỚC cho MỌI phần. TUYỆT ĐỐI không coi lời giải trong các tài liệu này là bài làm của học sinh.\n\n'
     : hasAnswerFile
-    ? 'TÀI LIỆU PDF Ở ĐẦU (ngay trước đoạn hướng dẫn này): ĐỀ BÀI / ĐÁP ÁN / BAREM (hướng dẫn chấm) chính thức — dùng để lấy đáp án đúng và BAREM ĐIỂM TỪNG BƯỚC cho MỌI phần. TUYỆT ĐỐI không coi lời giải trong tài liệu này là bài làm của học sinh.\n\n'
+    ? 'TÀI LIỆU Ở ĐẦU (ngay trước đoạn hướng dẫn này): ĐỀ BÀI / ĐÁP ÁN / BAREM (hướng dẫn chấm) chính thức — dùng để lấy đáp án đúng và BAREM ĐIỂM TỪNG BƯỚC cho MỌI phần. TUYỆT ĐỐI không coi lời giải trong tài liệu này là bài làm của học sinh.\n\n'
     : '';
   const subDocNote = subPaths.length > 1
     ? `CÁC TÀI LIỆU NGAY PHÍA TRÊN (sau phần hướng dẫn chấm): ${subPaths.length} ảnh/trang BÀI LÀM CỦA HỌC SINH — xem xét TẤT CẢ như một bài liền mạch.\n`
@@ -291,14 +318,19 @@ Trả về JSON đúng định dạng sau (chỉ JSON, không kèm chữ nào kh
   ]
 }`;
 
-  const answerBlock = hasAnswerFile ? await fileBlock(answerFilePath) : null;
+  const trimmed = hasAnswerFile && cfg && gradeEssay && process.env.ANSWER_KEY_TRIM !== 'off'
+    ? await answerBlocks(answerFilePath, { contextText: `${scopeBlock}${answerKeyBlock}${noteBlock}`, choose: chooseAnswerPages, store: aiStore }) : null;
+  if (trimmed) console.log(`[AI grading] đáp án: chỉ gửi trang ${trimmed.pages.join(', ')} / ${trimmed.total}`);
+  const answerDocs = trimmed ? trimmed.blocks : hasAnswerFile ? [await fileBlock(answerFilePath)] : [];
   const examBlock = hasExamFile ? await fileBlock(examPath) : null;
   const subBlocks = await Promise.all(subPaths.map(fileBlock));
   const dynamicText = `${subDocNote}${studentBlock}${imageScanNote}`.trim();
-  // staticText giống hệt nhau cho mọi bài nộp của cùng đề → cache=true lưu cache [đề + hướng dẫn chấm]
+  // Thứ tự [đáp án] [đề riêng nếu có] [hướng dẫn chấm] [bài làm], điểm cache đặt ở:
+  //  • lượt chấm: sau đáp án (lượt bút đỏ đọc lại — aiMarks.js) và sau hướng dẫn chấm (các bài khác cùng đề đọc lại)
+  //  • lượt phân xử (hướng dẫn mỗi bài một khác): sau tài liệu cuối → nhiều bài cùng đề phân xử liền nhau thì đọc lại
+  const markLast = (blocks) => blocks.map((b, i) => (i === blocks.length - 1 ? cached(b) : b));
   const buildContent = (staticText, extraText = '', cache = true) => [
-    ...(examBlock ? [examBlock] : []),
-    ...(answerBlock ? [answerBlock] : []),
+    ...(cache ? [...markLast(answerDocs), ...(examBlock ? [examBlock] : [])] : markLast([...answerDocs, ...(examBlock ? [examBlock] : [])])),
     cache ? cached(text(staticText)) : text(staticText),
     ...subBlocks,
     text([dynamicText, extraText].filter(Boolean).join('\n\n')),
@@ -433,7 +465,7 @@ async function callModelOnce(content, maxScore, role, rubricItems = null) {
     // student_work chỉ dùng để kiểm tra "không làm = 0", không lưu vào kết quả
     parsed.details.forEach((d) => { delete d.student_work; });
     return parsed;
-  }, 'grading');
+  }, 'grading', { autoCache: role === 'review' });
   console.log(`[AI grading] chấm bằng ${modelName} → ${out.score} điểm`);
   return out;
 }

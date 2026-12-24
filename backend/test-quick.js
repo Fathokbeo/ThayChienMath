@@ -52,7 +52,7 @@ const mock = http.createServer((req, res) => {
       out = JSON.stringify({ items: [{ question: 'Tự luận câu I.1', done: true, work: '1' }, { question: 'Tự luận câu I.2', done: true, work: '2' }] });
     } else if (all.includes('VAI TRÒ:')) {
       ai.grade++;
-      if (all.includes('tài liệu 1 là ĐỀ BÀI')) ai.exam++;
+      if (all.includes('tài liệu 2 là ĐỀ BÀI')) ai.exam++;
       ai.cur++; ai.max = Math.max(ai.max, ai.cur);
       await sleep(120);
       ai.cur--;

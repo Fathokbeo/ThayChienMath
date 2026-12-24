@@ -4,6 +4,7 @@
 const path = require('path');
 const { getDb } = require('../db/database');
 const { gradeSubmission, extractAnswerKey } = require('./aiGrading');
+const aiStore = require('./aiStore');
 const { claudeReady, runInBatchScope, batchEnabled, resumeBatches } = require('./claudeClient');
 const { needsAiGrading, hasAnswerKey, parsePartsConfig, partEnabled, missingKeyIndices, applyExtractedKeys, PART_LABELS, parseHsaConfig, hasHsaAnswerKey } = require('./homeworkParts');
 const { settleBest } = require('./bestAttempt');
@@ -39,7 +40,7 @@ const warmWindowMs = (ttl) => (ttl === '1h' ? 50 * 60e3 : 4 * 60e3);
 const hwState = new Map(); // homework id → { priming: submission id | null, warmUntil: ms }
 const stateOf = (hw) => { if (!hwState.has(hw)) hwState.set(hw, { priming: null, warmUntil: 0 }); return hwState.get(hw); };
 
-// Cache đáp án AI đọc được từ file đáp án, theo (homework_id : tên file đáp án).
+// Cache đáp án AI đọc được từ file đáp án (theo file + cấu trúc đề), lưu cả vào DB (aiStore).
 // Nhờ đó nhiều học sinh cùng bài chỉ tốn 1 lần đọc file; file đổi (tên mới) → tự đọc lại.
 const answerKeyCache = new Map();
 
@@ -208,11 +209,16 @@ async function gradeOne(submissionId, { force = false } = {}) {
         short_answer: missingKeyIndices(cfg, 'short_answer'),
       };
       if (missing.multiple_choice.length || missing.true_false.length || missing.short_answer.length) {
-        const cacheKey = `${sub.hw_id}:${sub.answer_file}`;
+        // Khóa gồm cả số câu từng phần + các câu để trống: giáo viên sửa cấu trúc đề thì AI đọc lại
+        const cacheKey = aiStore.keyOf('answerkey:v1', aiStore.fileStamp(answerPath), missing,
+          ['multiple_choice', 'true_false', 'short_answer'].map((k) => cfg[k]?.count || 0));
         // Lưu Promise → nhiều bài cùng đề chấm song song chỉ đọc file đáp án 1 lần
         if (!answerKeyCache.has(cacheKey)) {
-          answerKeyCache.set(cacheKey, extractAnswerKey(answerPath, cfg, missing).then((key) => {
+          const saved = aiStore.getJson(cacheKey);
+          answerKeyCache.set(cacheKey, saved ? Promise.resolve(saved) : extractAnswerKey(answerPath, cfg, missing).then((key) => {
             console.log(`[grading-queue] 📖 Đã đọc đáp án từ file cho bài #${sub.hw_id}`);
+            // Chỉ lưu lâu dài khi đọc được ĐỦ các câu cần (thiếu câu nào thì lần khởi động sau thử lại)
+            if (Object.entries(missing).every(([k, idx]) => idx.every((i) => key?.[k]?.[i] != null))) aiStore.setJson(cacheKey, key);
             return key;
           }).catch((e) => {
             answerKeyCache.delete(cacheKey); // không cache lỗi để lần sau thử lại

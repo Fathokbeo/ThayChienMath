@@ -10,7 +10,7 @@ const fs = require('fs');
 const path = require('path');
 const sharp = require('sharp');
 const { getDb } = require('../db/database');
-const { claudeReady, fileBlock, text, generate, parseError, runInBatchScope } = require('./claudeClient');
+const { claudeReady, fileBlock, text, cached, generate, parseError, runInBatchScope } = require('./claudeClient');
 const { jpegPage, pdfFilePages, submissionPages, filenamesOf } = require('./submissionPdf');
 const { redactSecrets } = require('./security');
 
@@ -552,11 +552,16 @@ async function annotatePages(pages, { details, maxScore, score, answerPath, feed
     content.push(text(`TRANG ${i + 1} (ảnh rộng ${d.w} × cao ${d.h} điểm ảnh):`));
     content.push({ type: 'image', source: { type: 'base64', media_type: 'image/jpeg', data: (await withGrid(p, d)).toString('base64') } });
   }
-  if (answerPath && fs.existsSync(answerPath)) {
-    content.push(text('FILE ĐÁP ÁN / BAREM CỦA ĐỀ:'), await fileBlock(answerPath));
+  // File đáp án đặt ĐẦU TIÊN, đúng y các khối lượt chấm vừa gửi (kể cả khi chỉ trích vài trang) → đọc lại cache của lượt
+  // chấm, phần này chỉ còn 5% giá. Đổi thứ tự hoặc chèn gì phía trước là mất cache.
+  const hasAnswer = !!answerPath && fs.existsSync(answerPath);
+  if (hasAnswer) {
+    const blocks = require('./answerKeyPages').recentAnswerBlocks(answerPath) || [await fileBlock(answerPath)];
+    content.unshift(...blocks.slice(0, -1), cached(blocks[blocks.length - 1]),
+      text(`(Hết FILE ĐÁP ÁN / BAREM CỦA ĐỀ.) Từ đây là ${pages.length} trang BÀI LÀM CỦA HỌC SINH:`));
   }
   const det = compactDetails(details);
-  content.push(text(`Trên đây là ${n} trang bài làm viết tay môn Toán của MỘT học sinh (đúng thứ tự trang), đã được chấm xong.
+  content.push(text(`Trên đây là ${hasAnswer ? 'file đáp án, rồi đến ' : ''}${n} trang bài làm viết tay môn Toán của MỘT học sinh (đúng thứ tự trang), đã được chấm xong.
 KẾT QUẢ CHẤM (JSON, mỗi mục là 1 câu/ý: ket_qua = correct đúng | wrong sai | partial đúng một phần):
 ${JSON.stringify(det)}
 
@@ -596,7 +601,7 @@ Chỉ trả về JSON THUẦN (không markdown, không giải thích):
   try {
     // Luôn gọi trực tiếp (kể cả khi được gọi từ hàng đợi chấm nền đang ở chế độ lô): realtime:true trong scope
     ({ out } = await runInBatchScope(
-      () => generate('annotate', content, parse, 'ai-marks', { maxTokens: 12000, forceRealtime: true }),
+      () => generate('annotate', content, parse, 'ai-marks', { maxTokens: 16000, forceRealtime: true, autoCache: true }),
       { realtime: true },
     ));
   } catch (err) {

@@ -9,6 +9,8 @@
 //  2. LƯU CACHE phần giống nhau cho cả lớp (đề + barem + hướng dẫn chấm): đánh dấu cache_control ở cuối phần đó,
 //     các bài sau của cùng đề chỉ tính ~5–10% giá phần này. Hàng đợi chấm "mồi cache" theo từng đề (1 bài ghi cache
 //     trước, các bài còn lại gửi sau để đọc được) và bỏ cache cho bài lẻ — xem gradingQueue.js + applyCachePolicy.
+//  3. DÙNG LẠI CACHE giữa các lượt khác nhau (chấm → bút đỏ, phân xử nhiều bài cùng đề): xem "SỔ CACHE" bên dưới.
+//  4. Chỉ gửi các trang đáp án cần chấm (answerKeyPages.js); barem / đáp án AI đọc được lưu vào DB (aiStore.js).
 const crypto = require('crypto');
 const fs = require('fs');
 const path = require('path');
@@ -33,10 +35,13 @@ const MODEL_GROUPS = {
   light:  { label: 'Việc nhỏ', hint: 'Tóm tắt chủ đề đề bài, gắn nhãn khóa học, kiểm tra ảnh bài nộp nghi gian lận', default: 'claude-haiku-5-5' },
 };
 // Việc → [nhóm model, mức suy nghĩ]
+// grade 'medium' (24/12/2026, theo số đo ở web APLUS Hoàng Mai: phần suy nghĩ ~60% tiền lượt chấm 1); ý lệch vẫn được phân xử
+// ở mức high. annotate PHẢI cùng nhóm model + cùng mức với grade thì mới đọc lại được cache file đáp án của lượt chấm.
 const ROLES = {
-  grade: ['grade', 'high'], check: ['check', 'medium'], attempted: ['check', 'medium'], review: ['review', 'high'],
+  grade: ['grade', 'medium'], check: ['check', 'medium'], attempted: ['check', 'medium'], review: ['review', 'high'],
   rubric: ['rubric', 'high'], extract: ['rubric', 'medium'], overview: ['light', 'low'], tagging: ['light', 'low'],
   integrity: ['light', 'low'], // kiểm tra ảnh bài nộp nghi gian lận (services/integrityCheck.js)
+  pages: ['light', 'low'],     // chọn trang đáp án cần chấm trong file PDF dài (services/answerKeyPages.js)
   annotate: ['grade', 'medium'], // AI sửa bút đỏ lên ảnh bài làm sau khi chấm (services/aiMarks.js)
 };
 const MODEL_IDS = new Set(MODEL_OPTIONS.map((m) => m.id));
@@ -188,6 +193,75 @@ function applyCachePolicy(content, scope) {
   return content.map((b) => (b.cache_control ? { ...b, cache_control: cc } : b));
 }
 
+// ── SỔ CACHE ───────────────────────────────────────────────────────────────────────────────────────
+// Ghi cache đắt hơn 25% (5 phút) / 100% (1 giờ), đọc cache chỉ 5–10% giá → chỉ lời khi có lượt sau đọc lại. Sổ này nhớ
+// phần đầu nào (theo model + mức suy nghĩ — khác 1 trong 2 là cache vô dụng) đã được gửi / đã có cache còn sống, để:
+//  • Lượt có opts.autoCache (bút đỏ, phân xử): cache còn sống → đọc; gặp lần đầu → gửi thường, không ghi; gặp lần 2
+//    trong 5 phút (nhiều bài cùng đề) → ghi. Đi đường lô thì chỉ đọc, không ghi (các yêu cầu trong lô chạy song song).
+//  • Nhiều bài cùng đề gọi trực tiếp một lúc (Chấm nhanh): bài đầu ghi cache, bài sau chờ nó xong rồi mới gửi để đọc.
+const FIVE_MIN = 5 * 60e3;
+const CACHE_WAIT_MS = 90e3;
+const ledger = new Map(); // khóa phần đầu → { seenAt, warmUntil, writing: Promise | null }
+const stripCache = (content) => content.map(({ cache_control, ...b }) => b); // eslint-disable-line no-unused-vars
+
+// Khóa của phần đầu kết thúc ở từng điểm cache → [{ key, ttl }]
+function prefixesOf({ model, output_config: oc, messages }) {
+  const h = crypto.createHash('sha256').update(`${model}|${oc?.effort}`);
+  const out = [];
+  for (const { cache_control: cc, ...b } of messages[0].content) {
+    h.update(JSON.stringify(b));
+    if (cc) out.push({ key: h.copy().digest('hex'), ttl: cc.ttl || '5m' });
+  }
+  return out;
+}
+function entryOf(key) {
+  if (!ledger.has(key)) {
+    if (ledger.size > 500) for (const [k, e] of ledger) if (!e.writing && Date.now() > Math.max(e.warmUntil, e.seenAt + FIVE_MIN)) ledger.delete(k);
+    ledger.set(key, { seenAt: 0, warmUntil: 0, writing: null });
+  }
+  return ledger.get(key);
+}
+// Lượt autoCache: giữ hay bỏ điểm cache (xem trên). Trả về params mới.
+function autoCache(params, viaBatch) {
+  const marks = prefixesOf(params);
+  if (!marks.length) return params;
+  const e = entryOf(marks[marks.length - 1].key);
+  const now = Date.now();
+  const keep = now < e.warmUntil || (!viaBatch && !e.writing && now - e.seenAt < FIVE_MIN);
+  e.seenAt = now;
+  return keep ? params : { ...params, messages: [{ ...params.messages[0], content: stripCache(params.messages[0].content) }] };
+}
+// Ghi sổ sau khi có kết quả: API báo có ghi / đọc cache → phần đầu đó còn sống thêm (thời hạn − lề an toàn) kể từ lúc gửi
+function noteCache(marks, usage, sentAt) {
+  if (!((usage?.cache_creation_input_tokens || 0) + (usage?.cache_read_input_tokens || 0))) return;
+  marks.forEach(({ key, ttl }) => {
+    const e = entryOf(key);
+    e.warmUntil = Math.max(e.warmUntil, sentAt + (ttl === '1h' ? 50 * 60e3 : 4 * 60e3));
+  });
+}
+// Gọi trực tiếp có điểm cache: phần đầu này đang được bài khác ghi → chờ (tối đa 90 giây); chưa ai ghi → mình ghi
+async function realtimeCached(params, label) {
+  const marks = prefixesOf(params);
+  if (!marks.length) return realtime(params, label);
+  const e = entryOf(marks[marks.length - 1].key);
+  // Haiku quá rẻ (chờ không bõ); cache còn sống thì đi luôn
+  if (e.writing && Date.now() >= e.warmUntil && !/haiku/.test(params.model)) {
+    let t;
+    await Promise.race([e.writing, new Promise((r) => { t = setTimeout(r, CACHE_WAIT_MS); })]);
+    clearTimeout(t);
+  }
+  let done = null;
+  if (!e.writing && Date.now() >= e.warmUntil) e.writing = new Promise((r) => { done = r; });
+  const sentAt = Date.now();
+  try {
+    const res = await realtime(params, label);
+    noteCache(marks, res.message.usage, sentAt);
+    return res;
+  } finally {
+    if (done) { e.writing = null; done(); }
+  }
+}
+
 // Admin bật/tắt ở trang Tổng quan (mặc định BẬT). Tắt → mọi lượt gọi trực tiếp (nhanh hơn, giá gấp đôi).
 function batchEnabled() {
   try {
@@ -213,7 +287,9 @@ function batchInfraError(msg) { const e = new Error(msg); e.batchInfra = true; r
 // Gửi 1 yêu cầu theo lô → Promise<{ message, cost }>. Yêu cầu GIỐNG HỆT nhau (cùng mã băm) chỉ gửi 1 lần.
 function batchCreate(params, label) {
   const body = JSON.stringify(params);
-  const id = crypto.createHash('sha256').update(body).digest('hex'); // 64 ký tự [0-9a-f] — đúng chuẩn custom_id
+  // Mã băm KHÔNG tính điểm cache: server khởi động lại, cách dùng cache đổi, thì vẫn nhận ra kết quả đã trả tiền
+  const plain = JSON.stringify({ ...params, messages: params.messages.map((m) => ({ ...m, content: stripCache(m.content) })) });
+  const id = crypto.createHash('sha256').update(plain).digest('hex'); // 64 ký tự [0-9a-f] — đúng chuẩn custom_id
   const db = getDb();
   return new Promise((resolve, reject) => {
     const row = db.prepare('SELECT status,batch_id,result,cost FROM ai_batch_requests WHERE custom_id=?').get(id);
@@ -348,7 +424,8 @@ async function realtime(params, label) {
 function parseError(msg) { const e = new Error(msg); e.isParseError = true; return e; }
 
 // content: mảng khối nội dung Claude. → { text, model, cost, batch }
-async function callClaude(role, content, label, { maxTokens = 16000, forceRealtime = false } = {}) {
+// maxTokens tính CẢ phần suy nghĩ: để dư, vì bị cắt cụt là phải gọi lại (trả tiền 2 lần); token không dùng thì không tính tiền.
+async function callClaude(role, content, label, { maxTokens = 32000, forceRealtime = false, autoCache: auto = false } = {}) {
   if (!claudeReady()) throw aiOffError();
   const { model, effort } = roleConfig(role);
   const scope = batchScope.getStore();
@@ -357,16 +434,21 @@ async function callClaude(role, content, label, { maxTokens = 16000, forceRealti
     max_tokens: maxTokens,
     thinking: { type: 'adaptive' },
     output_config: { effort },
-    messages: [{ role: 'user', content: applyCachePolicy(content, scope) }],
+    messages: [{ role: 'user', content: auto ? content : applyCachePolicy(content, scope) }],
   };
   let res; let batch = false;
   if (!forceRealtime && !scope?.realtime && inBatchMode()) {
-    try { res = await batchCreate(params, role); batch = true; } catch (err) {
+    try {
+      const p = auto ? autoCache(params, true) : params;
+      const sentAt = Date.now();
+      res = await batchCreate(p, role); batch = true;
+      if (res.cost) noteCache(prefixesOf(p), res.message.usage, sentAt); // cost 0 = kết quả cũ dùng lại, không nói gì về cache
+    } catch (err) {
       if (!err.batchInfra) throw err;
       console.warn(`[claude] ${label}: ${err.message} → gọi trực tiếp`);
     }
   }
-  if (!res) res = await realtime(params, role);
+  if (!res) res = await realtimeCached(auto ? autoCache(params, false) : params, role);
   const msg = res.message;
   if (msg.stop_reason === 'refusal') throw new Error(`Claude từ chối trả lời (${msg.stop_details?.category || 'không rõ'})`);
   if (msg.stop_reason === 'max_tokens') throw parseError('Claude trả lời bị cắt cụt (max_tokens)');
