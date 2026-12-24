@@ -142,7 +142,9 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   const byAcc = await mkExam('account');
   ok('tắt ô Khách, còn Mọi tài khoản: đã đăng nhập vẫn tải được', (await get(byAcc, 'pdf', C.token)).status === 200);
   await req('PUT', `/admin/site/exams/${byAcc}`, { token: admin, form: fd({ title: `Đề đổi quyền ${stamp}`, pdf_access: 'account', docx_access: 'guest' }) });
-  ok('Word không mở được cho khách dù gửi quyền guest', (await get(byAcc, 'docx')).status === 403, String((await get(byAcc, 'docx')).status));
+  ok('Word tích Khách: chưa đăng nhập vẫn tải được', (await get(byAcc, 'docx')).status === 200, String((await get(byAcc, 'docx')).status));
+  await req('PUT', `/admin/site/exams/${byAcc}`, { token: admin, form: fd({ docx_access: 'vip,buy', docx_price: '20000' }) });
+  ok('Word bỏ tích Khách, để bán: khách chưa đăng nhập bị chặn lại', (await get(byAcc, 'docx')).status === 401, String((await get(byAcc, 'docx')).status));
   for (const [a, st] of [['', 403], ['account', 401], ['student', 401], ['vip', 401], ['buy', 401]]) {
     g = await get(await mkExam(a), 'pdf');
     ok(`PDF quyền "${a || 'chỉ xem'}" vẫn chặn khách → ${st}`, g.status === st, `${g.status}`);

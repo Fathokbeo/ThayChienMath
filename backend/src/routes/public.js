@@ -319,7 +319,7 @@ router.get('/exams/:id', (req, res) => {
   res.json({ ...exam, related });
 });
 
-// Tải đề theo quyền admin tích cho từng bản: khách chưa đăng nhập (chỉ PDF) / mọi tài khoản / học sinh / VIP / đã mua lẻ (services/payments.js).
+// Tải đề theo quyền admin tích cho từng bản: khách chưa đăng nhập / mọi tài khoản / học sinh / VIP / đã mua lẻ (services/payments.js).
 // Dùng được với link thường (<a href>): web gửi kèm cookie phiên, app gắn vé ?t= (xem fileUrl ở frontend). Admin, giáo viên luôn tải được.
 router.get('/exams/:id/file/:kind', (req, res) => {
   const kind = req.params.kind;

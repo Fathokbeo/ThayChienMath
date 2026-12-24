@@ -31,7 +31,6 @@ const rmExamDoc = (name) => {
 };
 // Quyền tải từng bản: chuỗi các quyền admin tích (account,student,vip,buy); thiếu trong form → giữ giá trị cũ
 const accessOf = (v, fallback) => (v === undefined ? fallback : pay.accessString(v));
-const docxAccessOf = (v, fallback) => accessOf(v, fallback).split(',').filter((f) => f !== 'guest').join(','); // Word luôn cần đăng nhập
 const priceOf = (v, fallback) => (v === undefined ? fallback : pay.toPrice(v));
 const isIsoDate = (v) => typeof v === 'string' && !Number.isNaN(Date.parse(v));
 const optInt = (v) => (v === '' || v == null ? null : Math.max(0, parseInt(v, 10) || 0));
@@ -177,7 +176,7 @@ router.post('/exams', uploadExam, (req, res) => {
     VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?)`)
     .run(f.title, f.grade, f.category, f.description, f.published_at || new Date().toISOString().slice(0, 10),
       uploaded(req, 'thumbnail'), uploaded(req, 'pdf'), uploaded(req, 'docx'),
-      accessOf(req.body.pdf_access, 'guest,account'), docxAccessOf(req.body.docx_access, 'account'),
+      accessOf(req.body.pdf_access, 'guest,account'), accessOf(req.body.docx_access, 'account'),
       pdfPrice, docxPrice, pdfVipPrice, docxVipPrice, req.body.active === '0' ? 0 : 1, req.user.id);
   res.status(201).json({ id: r.lastInsertRowid });
 });
@@ -209,7 +208,7 @@ router.put('/exams/:id', uploadExam, (req, res) => {
   db.prepare(`UPDATE exam_papers SET title=?, grade=?, category=?, description=?, published_at=?, thumbnail=?, pdf_file=?, docx_file=?,
     pdf_access=?, docx_access=?, pdf_price=?, docx_price=?, pdf_vip_price=?, docx_vip_price=?, active=? WHERE id=?`).run(
     f.title, f.grade, f.category, f.description, f.published_at || cur.published_at, nextThumb, nextPdf, nextDocx,
-    accessOf(req.body.pdf_access, cur.pdf_access ?? 'account'), docxAccessOf(req.body.docx_access, cur.docx_access ?? 'account'),
+    accessOf(req.body.pdf_access, cur.pdf_access ?? 'account'), accessOf(req.body.docx_access, cur.docx_access ?? 'account'),
     nextPdfPrice, nextDocxPrice, nextPdfVipPrice, nextDocxVipPrice,
     req.body.active === undefined ? cur.active : (req.body.active === '0' || req.body.active === false ? 0 : 1), cur.id,
   );

@@ -23,8 +23,8 @@ const accessSummary = (flags: AccessFlag[], price: number | null, vipPrice?: num
   : flags.map((f) => (f === 'buy' ? `mua lẻ ${vnd(price)}${vipPrice ? ` (VIP ${vnd(vipPrice)})` : ''}` : ACCESS_OPTIONS.find((o) => o.value === f)?.label.toLowerCase())).join(', ');
 
 // Ô tích quyền tải 1 bản đề: "Chỉ xem" (không tích gì) hoặc tích nhiều quyền cùng lúc; tích "Mua lẻ" thì nhập giá
-function AccessPicker({ kind, title, flags, price, vipPrice, onChange, onPrice, onVipPrice }: {
-  kind: 'pdf' | 'docx'; title: string; flags: AccessFlag[]; price: string; vipPrice: string;
+function AccessPicker({ title, flags, price, vipPrice, onChange, onPrice, onVipPrice }: {
+  title: string; flags: AccessFlag[]; price: string; vipPrice: string;
   onChange: (f: AccessFlag[]) => void; onPrice: (p: string) => void; onVipPrice: (p: string) => void;
 }) {
   const toggle = (f: AccessFlag) => onChange(flags.includes(f) ? flags.filter((x) => x !== f) : [...flags, f]);
@@ -35,12 +35,17 @@ function AccessPicker({ kind, title, flags, price, vipPrice, onChange, onPrice, 
         <input type="checkbox" checked={!flags.length} onChange={() => onChange([])} />
         <span><b>Chỉ xem</b><small>Không cho tải về</small></span>
       </label>
-      {ACCESS_OPTIONS.filter((o) => kind === 'pdf' || !o.pdfOnly).map((o) => (
+      {ACCESS_OPTIONS.map((o) => (
         <label key={o.value} className={`access-opt ${flags.includes(o.value) ? 'on' : ''}`}>
           <input type="checkbox" checked={flags.includes(o.value)} onChange={() => toggle(o.value)} />
           <span><b>{o.label}</b><small>{o.hint}</small></span>
         </label>
       ))}
+      {flags.includes('guest') && flags.some((f) => f === 'vip' || f === 'buy') && (
+        <small style={{ display: 'block', margin: '6px 4px', color: '#B04A2A', lineHeight: 1.45 }}>
+          Đang mở cho khách: ai cũng tải miễn phí, nên không còn ai cần mua lẻ hay VIP để tải bản này.
+        </small>
+      )}
       {flags.includes('buy') && (
         <div className="access-prices">
           <label className="access-price-col">
@@ -286,9 +291,9 @@ export default function ExamManagement() {
           </div>
           {/* Quyền tải từng bản: tích nhiều quyền cùng lúc (vd vừa miễn phí cho học sinh, vừa bán lẻ cho khách) */}
           <div className="access-grid">
-            <AccessPicker kind="pdf" title="Ai được tải bản PDF" flags={form.pdf_access} price={form.pdf_price} vipPrice={form.pdf_vip_price}
+            <AccessPicker title="Ai được tải bản PDF" flags={form.pdf_access} price={form.pdf_price} vipPrice={form.pdf_vip_price}
               onChange={(f) => setForm({ ...form, pdf_access: f })} onPrice={(p) => setForm({ ...form, pdf_price: p })} onVipPrice={(p) => setForm({ ...form, pdf_vip_price: p })} />
-            <AccessPicker kind="docx" title="Ai được tải bản Word" flags={form.docx_access} price={form.docx_price} vipPrice={form.docx_vip_price}
+            <AccessPicker title="Ai được tải bản Word" flags={form.docx_access} price={form.docx_price} vipPrice={form.docx_vip_price}
               onChange={(f) => setForm({ ...form, docx_access: f })} onPrice={(p) => setForm({ ...form, docx_price: p })} onVipPrice={(p) => setForm({ ...form, docx_vip_price: p })} />
           </div>
           <div style={{ fontSize: '0.78rem', color: '#86868B', marginTop: -4 }}>
