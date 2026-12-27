@@ -267,6 +267,10 @@ export default function StudentClassDetail() {
     return next;
   });
 
+  // Chương được chỉ trong phần Hướng dẫn: ưu tiên chương có cả bài giảng và bài tập
+  const tourGroups = contentSections.flatMap((sec) => sec.groups);
+  const tourKey = (tourGroups.find((g) => g.lessons.length && g.homework.length) || tourGroups.find((g) => g.homework.length) || tourGroups[0])?.key;
+
   const renderLessonCard = (l: any, i: number) => {
     const atts = parseAttachments(l.attachments);
     const docCount = atts.filter((a) => a.kind !== 'answer').length;
@@ -528,25 +532,26 @@ export default function StudentClassDetail() {
     const lc = group.lessons.length, hc = group.homework.length;
     const lessonsKey = `${group.key}-lessons`, hwKey = `${group.key}-homework`;
     const lessonsOpen = expandedSections.has(lessonsKey), hwOpen = expandedSections.has(hwKey);
+    const mark = (name: string) => (group.key === tourKey ? name : undefined);
     return (
       // Điện thoại: lề trong mỏng hơn để thẻ bài tập lồng bên trong không bị hẹp
       <div style={{ padding: standalone ? (isMobile ? '0.85rem' : '1.25rem') : (isMobile ? '0 0.7rem 0.85rem' : '0 1.25rem 1.25rem'), display: 'flex', flexDirection: 'column', gap: 16, borderTop: standalone ? 'none' : '1px solid #EDEDF0' }}>
         <div style={{ marginTop: standalone ? 0 : 14 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: lc > 0 ? 'pointer' : 'default' }} onClick={() => lc > 0 && toggleSection(lessonsKey)}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: lc > 0 ? 'pointer' : 'default' }} data-tour={mark('sc-lessons')} data-open={lessonsOpen} onClick={() => lc > 0 && toggleSection(lessonsKey)}>
             {lc > 0 && (lessonsOpen ? <ChevronDown size={14} color="#A1A1A6" /> : <ChevronRight size={14} color="#A1A1A6" />)}
             <BookOpen size={14} color="#2F6F82" /><span style={{ fontWeight: 700, fontSize: '0.85rem' }}>Bài giảng ({lc})</span>
           </div>
           {lc === 0 ? <div style={{ fontSize: '0.8rem', color: '#A1A1A6' }}>Chưa có bài giảng</div> : lessonsOpen && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{group.lessons.map((l: any, i: number) => renderLessonCard(l, i))}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-tour={mark('sc-lesson-list')}>{group.lessons.map((l: any, i: number) => renderLessonCard(l, i))}</div>
           )}
         </div>
         <div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: hc > 0 ? 'pointer' : 'default' }} onClick={() => hc > 0 && toggleSection(hwKey)}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: hc > 0 ? 'pointer' : 'default' }} data-tour={mark('sc-homeworks')} data-open={hwOpen} onClick={() => hc > 0 && toggleSection(hwKey)}>
             {hc > 0 && (hwOpen ? <ChevronDown size={14} color="#A1A1A6" /> : <ChevronRight size={14} color="#A1A1A6" />)}
             <ClipboardList size={14} color="#6E5A94" /><span style={{ fontWeight: 700, fontSize: '0.85rem' }}>Bài tập ({hc})</span>
           </div>
           {hc === 0 ? <div style={{ fontSize: '0.8rem', color: '#A1A1A6' }}>Chưa có bài tập</div> : hwOpen && (
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{group.homework.map((hw: any, i: number) => renderHomeworkCard(hw, i))}</div>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-tour={mark('sc-homework-list')}>{group.homework.map((hw: any, i: number) => renderHomeworkCard(hw, i))}</div>
           )}
         </div>
       </div>
@@ -557,8 +562,8 @@ export default function StudentClassDetail() {
     const open = expandedChapters.has(group.key);
     const lc = group.lessons.length, hc = group.homework.length;
     return (
-      <div key={group.key} data-tour="sc-group" className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div onClick={() => toggleChapter(group.key)} style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 10 : 12, padding: isMobile ? '0.9rem 0.95rem' : '1rem 1.25rem', cursor: 'pointer' }}>
+      <div key={group.key} className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div data-tour={group.key === tourKey ? 'sc-group' : undefined} data-open={open} onClick={() => toggleChapter(group.key)} style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 10 : 12, padding: isMobile ? '0.9rem 0.95rem' : '1rem 1.25rem', cursor: 'pointer' }}>
           {open ? <ChevronDown size={18} color="#6E6E73" /> : <ChevronRight size={18} color="#6E6E73" />}
           <div style={{ width: 36, height: 36, background: '#E6F0F3', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <span style={{ fontWeight: 700, color: '#2F6F82', fontSize: '0.9rem' }}>{idx + 1}</span>

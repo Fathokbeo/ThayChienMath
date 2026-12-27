@@ -65,7 +65,7 @@ export default function QuickGradingDetailBody({
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
 
   // Hộp thoại phụ
-  const [viewing, setViewing] = useState<string[] | null>(null);
+  const [viewing, setViewing] = useState<{ files: string[]; graded: boolean } | null>(null);
   const [viewingAllPdf, setViewingAllPdf] = useState(false);
   const [marking, setMarking] = useState<QuickSubmission | null>(null);
   const [moving, setMoving] = useState<QuickSubmission | null>(null);
@@ -405,6 +405,7 @@ export default function QuickGradingDetailBody({
               type="button"
               className="btn btn-ghost btn-icon"
               onClick={() => { setTitleDraft(batch.title); setEditingTitle(true); }}
+              data-tour="pg-qd-rename"
               aria-label="Đổi tên đợt"
             >
               <Pencil size={15} />
@@ -601,6 +602,7 @@ export default function QuickGradingDetailBody({
               type="button"
               className="btn btn-secondary btn-sm"
               disabled={isSplitting}
+              data-tour="pg-qd-add"
               onClick={() => setAddingPages(true)}
             >
               <ImagePlus size={14} /> Thêm ảnh bài làm
@@ -676,7 +678,7 @@ export default function QuickGradingDetailBody({
                   maxScore={batch.max_score}
                   expanded={expanded.has(sub.id)}
                   onToggle={() => toggleExpand(sub.id)}
-                  onView={(files) => setViewing(files.map(trialFile))}
+                  onView={(files) => setViewing({ files: files.map(trialFile), graded: batch.submissions.some((s) => s.marked_files === files) })}
                   onMark={() => setMarking(sub)}
                   onRename={(name) => renameSub(sub, name)}
                   onMove={() => setMoving(sub)}
@@ -734,11 +736,11 @@ export default function QuickGradingDetailBody({
       )}
 
       {/* Xem bài chấm / bài gốc */}
-      {viewing && <FileViewer files={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <FileViewer files={viewing.files} graded={viewing.graded} onClose={() => setViewing(null)} />}
 
       {/* Xem file PDF gộp bài của cả đợt */}
       {viewingAllPdf && (
-        <AllPapersViewer batchId={batch.id} title={batch.title} onClose={() => setViewingAllPdf(false)} />
+        <AllPapersViewer batchId={batch.id} title={batch.title} graded={batch.submissions.some((s) => s.marked_files.length > 0)} onClose={() => setViewingAllPdf(false)} />
       )}
 
       {/* Chấm bút đỏ / sửa điểm */}

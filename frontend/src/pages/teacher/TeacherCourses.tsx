@@ -7,7 +7,7 @@ import { PageHeader, SectionHeader, EmptyState } from '../../components/ui';
 import { toast } from '../../components/Toast';
 
 // Trang "Khóa học" của giáo viên: danh sách khóa học (tìm theo tên), tạo / sửa / xóa, ảnh đại diện.
-// embedded: nhúng ở cuối trang Tổng quát — tiêu đề mục nhỏ thay cho tiêu đề trang, không có ô tìm.
+// embedded: nhúng ở cuối trang Tổng quan — tiêu đề mục nhỏ thay cho tiêu đề trang, không có ô tìm.
 export default function TeacherCourses({ embedded = false }: { embedded?: boolean }) {
   const [q, setQ] = useState('');
   const [courses, setCourses] = useState<any[]>([]);

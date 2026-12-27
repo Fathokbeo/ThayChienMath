@@ -1,11 +1,12 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { X, ZoomIn } from 'lucide-react';
+import { MousePointerClick, X } from 'lucide-react';
 import type { TourStep } from '../../lib/tours';
-import { shotFor, shotSrc } from '../../lib/tourShots';
+import { tryFor } from '../../lib/tourTry';
 
 // Hướng dẫn dùng web: phủ tối cả trang, chỉ "khoét" sáng ô/nút đang giới thiệu, kèm hộp chú thích.
+// Bấm vào ô đang sáng (hoặc nút Bấm thử): web mở thật cho xem, bấm Tiếp tục thì trả trang về như cũ rồi sang bước kế.
 // Dùng <dialog> showModal(): nằm trên mọi lớp khác, giữ focus bên trong, Esc = bỏ qua.
 
 // shown: đã hiện được ít nhất một bước; form: đã chỉ tới các ô trong hộp thoại
@@ -26,6 +27,7 @@ function isVisible(el: Element) {
   return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
 }
 
+const histIdx = () => (window.history.state as { idx?: number } | null)?.idx ?? 0; // react-router đặt sẵn
 const isOn = (tab: Element) => tab.getAttribute('aria-pressed') === 'true' || tab.getAttribute('aria-selected') === 'true' || tab.classList.contains('active');
 
 // Phần tử đích HIỂN THỊ đầu tiên (bỏ qua chính hộp hướng dẫn)
@@ -53,9 +55,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   const [activeKey, setActiveKey] = useState(0); // tăng mỗi lần một bước vừa hiện → cuộn + focus
   const [view, setView] = useState<View>({ hole: null, vw: window.innerWidth, vh: window.innerHeight });
   const [cardH, setCardH] = useState(0);
-  const [shotH, setShotH] = useState(0); // phần cao của ảnh minh họa trong hộp
-  const [zoom, setZoom] = useState(false); // đang xem ảnh minh họa cỡ lớn
-  const [badShot, setBadShot] = useState(''); // ảnh tải lỗi (mất mạng) → ẩn
+  const [canTry, setCanTry] = useState(false); // ô của bước này bấm thử được
+  const [trying, setTrying] = useState(false); // đang xem thử thứ vừa mở ra (tạm bỏ phần phủ tối)
 
   // Ref cho các xử lý bất đồng bộ (không bị giá trị cũ của closure)
   const listRef = useRef<TourStep[]>([]);
@@ -65,6 +66,9 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   const formRef = useRef<string | null>(null); // nút đã bấm để mở hộp thoại cho hướng dẫn (null: không mở gì)
   const resultRef = useRef<TourResult>({ shown: false, form: false });
   const tabRef = useRef<HTMLElement | null>(null); // tab người dùng đang mở trước khi hướng dẫn bấm sang tab khác → xong thì trả lại
+  const undoRef = useRef<(() => void) | null>(null); // trả trang về như trước khi bấm thử
+  const openedRef = useRef<HTMLElement[]>([]); // các phần hướng dẫn đã mở ra → xong thì gập lại
+  const slowRef = useRef(false); // vừa trả trang về → chờ dữ liệu tải lại lâu hơn
   const locRef = useRef(location);
   const navRef = useRef(navigate);
   const onCloseRef = useRef(onClose);
@@ -82,10 +86,12 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
 
   // Chuẩn bị trang cho bước: đóng/mở hộp thoại, chuyển trang, bấm tab. Trả false nếu lượt này đã bị hủy.
   const prepare = async (step: TourStep, op: number) => {
-    let changed = false;
+    let changed = slowRef.current;
+    slowRef.current = false;
     if (formRef.current && formRef.current !== step.form) { closeForm(); await sleep(POLL); changed = true; }
     if (op !== opRef.current) return false;
-    if (step.to && step.to !== locRef.current.pathname) { go2(step.to); changed = true; }
+    const here = locRef.current;
+    if (step.to && step.to !== here.pathname + (/\?/.test(step.to) || /\?lop=/.test(here.search) ? here.search : '')) { go2(step.to); changed = true; }
     if (step.press && await waitFor(step.press, changed ? 3000 : 400, op)) {
       const tab = findTarget(step.press, dialogRef.current);
       if (tab && !isOn(tab)) {
@@ -94,6 +100,18 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       }
     }
     if (op !== opRef.current) return false;
+    // Mở phần đang gập (chương → danh sách bài) chứa ô cần chỉ
+    if (step.open && !findTarget(step.target, dialogRef.current)) {
+      if (changed) await waitFor([step.open[0], step.open[0].replace('"false"', '"true"')], 3000, op);
+      for (const sel of step.open) {
+        const box = findTarget(sel, dialogRef.current);
+        if (!box) continue;
+        box.click();
+        openedRef.current.push(box);
+        await sleep(POLL);
+        if (op !== opRef.current) return false;
+      }
+    }
     if (step.form && !formRef.current && await waitFor(step.form, changed ? 3000 : 400, op)) {
       formRef.current = step.form;
       findTarget(step.form, dialogRef.current)?.click();
@@ -102,12 +120,63 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
     return op === opRef.current && { wait: changed ? 3000 : 400 };
   };
 
+  // Bấm thử ô đang giới thiệu
+  const tryIt = () => {
+    const step = listRef.current[idxRef.current];
+    const loc = locRef.current;
+    const act = tryFor(step, step ? findTarget(step.target, dialogRef.current) : null, loc.pathname);
+    if (!act || pending || trying) return;
+    const addr = loc.pathname + loc.search + loc.hash;
+    const at = histIdx();
+    const keep = !!act.toggle && !!listRef.current[idxRef.current + 1]?.open; // bước sau chỉ vào bên trong → để mở luôn
+    const el = act.el;
+    const tab = el && !act.toggle && !el.matches('a') ? Array.from(el.parentElement?.children || []).find(isOn) as HTMLElement | undefined : undefined;
+    undoRef.current = () => {
+      const box = document.querySelector<HTMLElement>('.modal-overlay, .palette-overlay');
+      const now = locRef.current;
+      if (box?.matches('.palette-overlay')) box.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
+      else if (box) (box.querySelector<HTMLElement>('.modal-close') || box).click();
+      if (now.pathname + now.search + now.hash !== addr) {
+        if (histIdx() === at + 1) void navRef.current(-1); // lùi đúng một trang, không để lại trang thừa trong lịch sử
+        else go2(addr);
+      } else if (!box && act.toggle && el?.isConnected) { if (keep) openedRef.current.push(el); else el.click(); }
+      else if (!box && tab?.isConnected && !isOn(tab)) tab.click();
+    };
+    setTrying(true);
+    if (act.go) void navRef.current(act.go);
+    else el?.click();
+    // Mở ngay trong trang (đổi tab, bung danh sách) → kéo phần vừa mở lên cho thấy
+    setTimeout(() => {
+      const now = locRef.current;
+      if (undoRef.current && el?.isConnected && now.pathname === loc.pathname && !document.querySelector('.modal-overlay, .palette-overlay')) {
+        window.scrollBy({ top: el.getBoundingClientRect().top - 84, behavior: 'smooth' });
+      }
+    }, 250);
+  };
+  const undoTry = () => {
+    if (!undoRef.current) return false;
+    undoRef.current();
+    undoRef.current = null;
+    slowRef.current = true;
+    setTrying(false);
+    return true;
+  };
+  const resume = async () => {
+    if (!undoTry()) return;
+    setPending(true);
+    await sleep(POLL); // chờ hộp thoại đóng / trang đổi xong
+    if (!closedRef.current) void move(1);
+  };
+
   const finish = () => {
     if (closedRef.current) return;
+    undoTry();
     closedRef.current = true;
     opRef.current++;
     closeForm();
+    for (const box of openedRef.current.reverse()) if (box.isConnected && box.dataset.open === 'true') box.click();
     if (locRef.current.pathname !== startAddr.split(/[?#]/)[0]) go2(startAddr);
+    else if (/[?]lop=/.test(startAddr + locRef.current.search) && startAddr !== locRef.current.pathname + locRef.current.search + locRef.current.hash) go2(startAddr);
     else if (tabRef.current?.isConnected && !isOn(tabRef.current)) tabRef.current.click();
     onCloseRef.current(resultRef.current);
   };
@@ -124,7 +193,6 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
 
   // Đi tới bước kế (dir 1) hoặc bước trước (dir -1); bước nào không tìm thấy đích thì bỏ hẳn
   const move = async (dir: 1 | -1) => {
-    setZoom(false);
     const op = ++opRef.current;
     setPending(true);
     let i = idxRef.current + dir;
@@ -195,6 +263,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
     let raf = 0;
     const tick = () => {
       if (step?.target && !(el && el.isConnected && isVisible(el))) el = findTarget(step.target, dialogRef.current);
+      setCanTry(!!tryFor(step, el, locRef.current.pathname));
       const vw = window.innerWidth, vh = window.innerHeight;
       let hole: Hole | null = null;
       if (el) {
@@ -218,8 +287,6 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   useLayoutEffect(() => {
     const h = cardRef.current?.offsetHeight ?? 0;
     if (h !== cardH) setCardH(h);
-    const s = cardRef.current?.querySelector<HTMLElement>('.tour-shot img')?.offsetHeight ?? 0;
-    if (s !== shotH) setShotH(s);
   });
 
   // Bước vừa hiện: cuộn đích vào tầm nhìn (luôn 'instant') rồi focus nút "Tiếp"
@@ -235,8 +302,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
         const top = 76, bottom = window.innerHeight - 90;
         if (r.left < 0 || r.right > window.innerWidth) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); // dải tab vuốt ngang
         if (r.top < top || r.bottom > bottom) {
-          if (r.height > bottom - top || shotFor(step)) {
-            // Đích cao hơn vùng nhìn, hoặc hộp có ảnh (cần nhiều chỗ bên dưới): mép trên cách đỉnh 84px
+          if (r.height > bottom - top) {
+            // Đích cao hơn vùng nhìn: mép trên cách đỉnh 84px
             const old = el.style.scrollMarginTop;
             el.style.scrollMarginTop = '84px';
             el.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
@@ -253,7 +320,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   // Bàn phím: Esc = bỏ qua, → = tiếp, ← = lùi
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
-    if (zoom) { if (e.key === 'Escape') { e.preventDefault(); setZoom(false); } return; }
+    if (trying) { if (e.key === 'Escape' || e.key === 'ArrowRight') { e.preventDefault(); void resume(); } return; }
     if (e.key === 'Escape') { e.preventDefault(); finish(); }
     else if (e.key === 'ArrowRight' && !pending && idx >= 0) { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowLeft' && !pending && idx > 0) { e.preventDefault(); move(-1); }
@@ -269,15 +336,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   let hole = found;
   const step = idx >= 0 ? list[idx] : undefined;
   const last = idx === list.length - 1;
-  const narrow = vw < 768;
-  const found2 = shotFor(step);
-  const shot = found2 && shotSrc(found2, narrow) !== badShot ? found2 : null;
-  const next = shotFor(list[idx + 1]);
-  const W = Math.min(shot ? 380 : 340, vw - 24);
+  const W = Math.min(340, vw - 24);
   const H = cardH;
-  // Ảnh co lại vừa khoảng trống lớn hơn ở trên / dưới đích, để hộp không che lên nút đang giới thiệu
-  const spare = (hole ? Math.max(vh - hole.y - hole.h, hole.y) : vh) - GAP * 2 - (H - shotH);
-  const imgMax = Math.round(Math.max(96, Math.min(narrow ? 230 : 210, spare)));
   const clampX = (x: number) => Math.max(GAP, Math.min(x, vw - GAP - W));
   let left: number, top: number;
   if (!hole) {
@@ -305,19 +365,17 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
 
   return createPortal(
     <dialog ref={dialogRef} className="tour" aria-labelledby={titleId}
-      onCancel={(e) => { e.preventDefault(); if (zoom) setZoom(false); else finish(); }}>
-      <div className={`tour-hole ${hole ? '' : 'is-empty'}`} style={holeStyle} />
-      <div ref={cardRef} className="tour-card"
+      onCancel={(e) => { e.preventDefault(); if (trying) void resume(); else finish(); }}>
+      {!trying && <div className={`tour-hole ${hole ? '' : 'is-empty'}${canTry ? ' is-try' : ''}`} style={holeStyle} onClick={canTry ? tryIt : undefined} />}
+      <div ref={cardRef} className="tour-card" hidden={trying}
         style={{ width: W, left: Math.round(left), top: topCss, visibility: step ? 'visible' : 'hidden' }}>
         <button type="button" className="tour-x" aria-label="Bỏ qua hướng dẫn" title="Bỏ qua hướng dẫn" onClick={finish}><X size={18} /></button>
         <div className="tour-count">{idx + 1}/{list.length}</div>
         <h2 id={titleId} className="tour-title">{step?.title}</h2>
         <p className="tour-text" aria-live="polite">{step?.text}</p>
-        {shot && (
-          <button type="button" className="tour-shot" onClick={() => setZoom(true)} aria-label={`Phóng to ảnh: ${shot.cap}`}>
-            <span className="tour-shot-cap">{shot.cap} <ZoomIn size={14} /></span>
-            <img key={shot.img} src={shotSrc(shot, narrow)} alt={shot.cap} style={{ maxHeight: imgMax, aspectRatio: narrow ? '390 / 420' : '16 / 9' }}
-              onError={() => setBadShot(shotSrc(shot, narrow))} />
+        {canTry && (
+          <button type="button" className="tour-try" disabled={pending} onClick={tryIt}>
+            <MousePointerClick size={18} /> <span>Bấm thử để xem mở ra gì</span>
           </button>
         )}
         <div className="tour-actions">
@@ -330,12 +388,14 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
           </div>
         </div>
       </div>
-      {next && <link rel="preload" as="image" href={shotSrc(next, narrow)} />}
-      {zoom && shot && (
-        <button type="button" className="tour-zoom" onClick={() => setZoom(false)} aria-label="Đóng ảnh" autoFocus>
-          <span>{shot.cap} · bấm để đóng</span>
-          <img src={shotSrc(shot, narrow)} alt={shot.cap} />
-        </button>
+      {trying && (
+        <div className="tour-bar" role="status">
+          <span>Đang xem thử: <b>{step?.title}</b></span>
+          <div className="tour-actions">
+            <button type="button" className="btn btn-secondary tour-skip" onClick={finish}>Bỏ qua hướng dẫn</button>
+            <button type="button" className="btn btn-primary" autoFocus onClick={resume}>{last ? 'Quay lại, xong' : 'Tiếp tục hướng dẫn'}</button>
+          </div>
+        </div>
       )}
     </dialog>,
     document.body,

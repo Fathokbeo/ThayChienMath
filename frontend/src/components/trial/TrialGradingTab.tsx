@@ -37,7 +37,7 @@ export default function TrialGradingTab({
   const [uploadingFor, setUploadingFor] = useState<number | null>(null);
   const [gradingFor, setGradingFor] = useState<number | null>(null);
   const [expanded, setExpanded] = useState<Set<number>>(new Set());
-  const [viewing, setViewing] = useState<string[] | null>(null);
+  const [viewing, setViewing] = useState<{ files: string[]; graded: boolean } | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const uploadTargetRef = useRef<number | null>(null);
   const prevGradingRef = useRef(false);
@@ -196,14 +196,14 @@ export default function TrialGradingTab({
   const viewButton = (sub: TrialSubmission) => {
     if (sub.marked_files.length > 0) {
       return (
-        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewing(sub.marked_files.map(trialFile))}>
+        <button type="button" className="btn btn-secondary btn-sm" onClick={() => setViewing({ files: sub.marked_files.map(trialFile), graded: true })}>
           <Eye size={13} /> Xem bài chấm
         </button>
       );
     }
     if (noMarks(sub) && sub.files.length > 0) {
       return (
-        <button type="button" className="btn btn-outline btn-sm" onClick={() => setViewing(sub.files.map(trialFile))}>
+        <button type="button" className="btn btn-outline btn-sm" onClick={() => setViewing({ files: sub.files.map(trialFile), graded: false })}>
           <FileText size={13} /> Xem bài làm
         </button>
       );
@@ -372,7 +372,7 @@ export default function TrialGradingTab({
         )}
       </div>
 
-      {viewing && <FileViewer files={viewing} onClose={() => setViewing(null)} />}
+      {viewing && <FileViewer files={viewing.files} graded={viewing.graded} onClose={() => setViewing(null)} />}
     </div>
   );
 }

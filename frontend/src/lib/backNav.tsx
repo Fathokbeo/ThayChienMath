@@ -2,8 +2,8 @@ import { useEffect } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { ChevronLeft } from 'lucide-react';
 
-// Nút "Quay lại" thông minh: nhớ các trang đã đi qua TRONG web để quay về ĐÚNG trang vừa xem — vd đang ở Tổng quát
-// bấm vào 1 bài tập thì nút là "← Tổng quát" và về lại Tổng quát (giữ nguyên bộ lọc, vị trí cuộn vì dùng lịch sử
+// Nút "Quay lại" thông minh: nhớ các trang đã đi qua TRONG web để quay về ĐÚNG trang vừa xem — vd đang ở Tổng quan
+// bấm vào 1 bài tập thì nút là "← Tổng quan" và về lại Tổng quan (giữ nguyên bộ lọc, vị trí cuộn vì dùng lịch sử
 // trình duyệt). Mở thẳng từ link / tab mới (không có trang trước) → về trang cha như trước.
 //
 // Mỗi trang ghi theo VỊ TRÍ của nó trong lịch sử trình duyệt (history.state.idx do react-router đặt) → biết chính xác
@@ -22,7 +22,7 @@ const currentIdx = () => ((window.history.state as { idx?: number } | null)?.idx
 
 // Tên mặc định của trang theo đường dẫn (trang chi tiết tự đặt tên cụ thể bằng useBackLabel)
 const LABELS: [RegExp, string][] = [
-  [/^\/teacher\/?$/, 'Tổng quát'], [/^\/teacher\/homework\/?$/, 'Chấm bài'], [/^\/teacher\/homework\/\d+/, 'Bài tập'],
+  [/^\/teacher\/?$/, 'Tổng quan'], [/^\/teacher\/homework\/?$/, 'Chấm bài'], [/^\/teacher\/homework\/\d+/, 'Bài tập'],
   [/^\/teacher\/courses\/?$/, 'Khóa học'], [/^\/teacher\/courses\/\d+/, 'Khóa học'], [/^\/teacher\/classes\/\d+/, 'Lớp học'],
   [/^\/teacher\/students/, 'Học sinh'],
   [/^\/admin\/?$/, 'Tổng quan'], [/^\/admin\/courses\/?$/, 'Khóa học'], [/^\/admin\/courses\/\d+/, 'Khóa học'], [/^\/admin\/classes/, 'Lớp học'],

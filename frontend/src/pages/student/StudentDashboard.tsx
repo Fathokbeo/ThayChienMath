@@ -39,7 +39,7 @@ export default function StudentDashboard() {
 
       {/* Số liệu nhanh */}
       {stats && (
-        <div className="stat-grid" style={{ marginBottom: '2.25rem' }}>
+        <div className="stat-grid" data-tour="stu-stats" style={{ marginBottom: '2.25rem' }}>
           {[
             { label: 'Điểm TB tháng', value: stats.avgScore ?? '—', icon: Star, color: '#B8673E' },
             { label: 'Bài đã nộp', value: stats.submittedCount, icon: ClipboardCheck, color: '#2F6F82' },
@@ -149,7 +149,7 @@ export default function StudentDashboard() {
 
       {/* Khóa học */}
       {courses.length > 0 && (
-        <section style={{ marginTop: '2.25rem' }}>
+        <section data-tour="stu-courses" style={{ marginTop: '2.25rem' }}>
           <SectionHeader title="Khóa học" />
           <div className="list">
             {courses.map((co) => (

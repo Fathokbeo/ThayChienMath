@@ -90,7 +90,7 @@ export default function ParentDashboard() {
 
           {/* Cần chú ý */}
           {ov.attention.length > 0 && (
-            <section style={{ marginBottom: '2rem' }}>
+            <section data-tour="ph-attention" style={{ marginBottom: '2rem' }}>
               <SectionHeader title="Cần chú ý" count={ov.attention.length} />
               <div className="list">
                 {ov.attention.map((a: any, i: number) => {
@@ -169,7 +169,7 @@ export default function ParentDashboard() {
           </div>
 
           {/* Điểm số */}
-          <section style={{ marginBottom: '2rem' }}>
+          <section data-tour="ph-scores" style={{ marginBottom: '2rem' }}>
             <SectionHeader title="Điểm số các bài gần đây" />
             <div className="card" style={{ padding: '1.1rem 1.25rem' }}>
               <ScoreTrendChart points={ov.trend} />
@@ -192,7 +192,7 @@ export default function ParentDashboard() {
 
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'minmax(0,1fr) minmax(0,1fr)', gap: 28, alignItems: 'start', marginBottom: '2rem' }}>
             {/* Thông báo hoạt động */}
-            <section>
+            <section data-tour="ph-news">
               <SectionHeader title="Thông báo mới" count={ov.unread || undefined}
                 action={<Link to={withChild('/parent/thong-bao', cid)} className="link">Tất cả <ChevronRight size={15} /></Link>} />
               {ov.activity.length === 0 ? <EmptyState icon={<Bell size={30} />} title="Chưa có hoạt động nào trong 30 ngày qua" /> : (
@@ -212,7 +212,7 @@ export default function ParentDashboard() {
             </section>
 
             {/* Nhận xét bài tập gần đây */}
-            <section>
+            <section data-tour="ph-hw-comments">
               <SectionHeader title="Nhận xét bài tập gần đây" />
               {ov.recent_feedback.length === 0 ? (
                 <EmptyState title="Chưa có nhận xét" text="Nhận xét hiện sau khi bài được chấm và tới giờ mở đáp án." />

@@ -488,6 +488,9 @@ export default function ClassDetail() {
   const lessonsAll: any[] = cls.lessons || [];
   const homeworkAll: any[] = cls.homework || [];
   const { sections: contentSections, orphan: orphanGroup } = buildContentSections(chapters, lessonsAll, homeworkAll);
+  // Chương được chỉ trong phần Hướng dẫn: ưu tiên chương có cả bài giảng và bài tập
+  const tourGroups = [...contentSections.flatMap((sec) => sec.groups), ...(orphanGroup ? [orphanGroup] : [])];
+  const tourKey = (tourGroups.find((g) => g.lessons.length && g.homework.length) || tourGroups.find((g) => g.homework.length) || tourGroups[0])?.key;
   const sectionTitleSuggestions = existingSectionTitles(chapters);
   // Ô chọn chương (khi thêm bài giảng/bài tập): kèm tên phần để khỏi nhầm chương trùng tên giữa các phần.
   const chapterOptions = contentSections.flatMap((sec) =>
@@ -574,9 +577,10 @@ export default function ClassDetail() {
   const renderChapterAccordion = (group: any, idx: number) => {
     const open = expandedChapters.has(group.key);
     const lc = group.lessons.length, hc = group.homework.length;
+    const mark = (name: string) => (group.key === tourKey ? name : undefined);
     return (
-      <div key={group.key} data-tour="cc-group" className="card" style={{ padding: 0, overflow: 'hidden' }}>
-        <div onClick={() => toggleChapter(group.key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '1rem 1.25rem', cursor: 'pointer' }}>
+      <div key={group.key} className="card" style={{ padding: 0, overflow: 'hidden' }}>
+        <div data-tour={mark('cc-group')} data-open={open} onClick={() => toggleChapter(group.key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '1rem 1.25rem', cursor: 'pointer' }}>
           {open ? <ChevronDown size={18} color="#6E6E73" /> : <ChevronRight size={18} color="#6E6E73" />}
           <div style={{ width: 36, height: 36, background: group.chapter ? '#E6F0F3' : '#F2F2F4', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             {group.chapter ? <span style={{ fontWeight: 700, color: '#2F6F82', fontSize: '0.9rem' }}>{idx + 1}</span> : <Layers size={16} color="#86868B" />}
@@ -598,31 +602,31 @@ export default function ClassDetail() {
           return (
           <div style={{ padding: '0 1.25rem 1.25rem', display: 'flex', flexDirection: 'column', gap: 16, borderTop: '1px solid #EDEDF0' }}>
             <div style={{ marginTop: 14 }}>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: lc > 0 ? 'pointer' : 'default' }} onClick={() => lc > 0 && toggleSection(lessonsKey)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: lc > 0 ? 'pointer' : 'default' }} data-tour={mark('cc-lessons')} data-open={lessonsOpen} onClick={() => lc > 0 && toggleSection(lessonsKey)}>
                 {lc > 0 && (lessonsOpen ? <ChevronDown size={14} color="#A1A1A6" /> : <ChevronRight size={14} color="#A1A1A6" />)}
                 <BookOpen size={14} color="#2F6F82" /><span style={{ fontWeight: 700, fontSize: '0.85rem' }}>Bài giảng ({lc})</span>
-                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#2F6F82', border: '1px dashed #A7CAD5' }}
+                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#2F6F82', border: '1px dashed #A7CAD5' }} data-tour={mark('cc-plus-lesson')}
                   title={group.chapter ? `Thêm bài giảng vào "${group.chapter.title}"` : 'Thêm bài giảng (chưa phân chương)'}
                   onClick={(e) => { e.stopPropagation(); openCreateLesson(group.chapter?.id); }}>
                   <Plus size={14} />
                 </button>
               </div>
               {lc === 0 ? <div style={{ fontSize: '0.8rem', color: '#A1A1A6' }}>Chưa có bài giảng</div> : lessonsOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{group.lessons.map((l: any, i: number) => renderLessonCard(l, i))}</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-tour={mark('cc-lesson-list')}>{group.lessons.map((l: any, i: number) => renderLessonCard(l, i))}</div>
               )}
             </div>
             <div>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: hc > 0 ? 'pointer' : 'default' }} onClick={() => hc > 0 && toggleSection(hwKey)}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, marginBottom: 10, cursor: hc > 0 ? 'pointer' : 'default' }} data-tour={mark('cc-homeworks')} data-open={hwOpen} onClick={() => hc > 0 && toggleSection(hwKey)}>
                 {hc > 0 && (hwOpen ? <ChevronDown size={14} color="#A1A1A6" /> : <ChevronRight size={14} color="#A1A1A6" />)}
                 <ClipboardList size={14} color="#6E5A94" /><span style={{ fontWeight: 700, fontSize: '0.85rem' }}>Bài tập ({hc})</span>
-                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#6E5A94', border: '1px dashed #B9ACD4' }}
+                <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#6E5A94', border: '1px dashed #B9ACD4' }} data-tour={mark('cc-plus-homework')}
                   title={group.chapter ? `Thêm bài tập vào "${group.chapter.title}"` : 'Thêm bài tập (chưa phân chương)'}
                   onClick={(e) => { e.stopPropagation(); openCreateHw(group.chapter?.id); }}>
                   <Plus size={14} />
                 </button>
               </div>
               {hc === 0 ? <div style={{ fontSize: '0.8rem', color: '#A1A1A6' }}>Chưa có bài tập</div> : hwOpen && (
-                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>{group.homework.map((h: any, i: number) => renderHomeworkCard(h, i))}</div>
+                <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }} data-tour={mark('cc-homework-list')}>{group.homework.map((h: any, i: number) => renderHomeworkCard(h, i))}</div>
               )}
             </div>
           </div>
@@ -666,7 +670,7 @@ export default function ClassDetail() {
       {activeTab === 'students' && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
-            <div style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 360 }}>
+            <div data-tour="cs-search" style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 360 }}>
               <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#86868B' }} />
               <input
                 className="input"
@@ -717,7 +721,7 @@ export default function ClassDetail() {
                 {visibleStudents.map((s: any, i: number) => {
                   const pwRevealed = showStudentPw || revealedStudentPw.has(s.id);
                   return (
-                  <tr key={s.id}
+                  <tr key={s.id} data-tour={i === 0 ? 'cs-row' : undefined}
                     draggable={!studentSearch}
                     onDragStart={() => { draggedStudentId.current = s.id; }}
                     onDragOver={(e) => { if (!studentSearch) e.preventDefault(); }}

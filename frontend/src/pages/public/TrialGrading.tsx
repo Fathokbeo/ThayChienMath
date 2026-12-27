@@ -128,7 +128,7 @@ export default function TrialGrading() {
           </div>
 
           {user && activeStatus && (
-            <div className="card" style={{ padding: '10px 14px', minWidth: isMobile ? '100%' : 240, display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="card" data-tour="trial-quota" style={{ padding: '10px 14px', minWidth: isMobile ? '100%' : 240, display: 'flex', flexDirection: 'column', gap: 4 }}>
               <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <span style={{ fontWeight: 700, fontSize: '0.95rem', color: '#1F5C68' }}>
                   {activeStatus.is_admin || activeStatus.quota == null

@@ -224,7 +224,7 @@ export default function TrialSupplementTab({
       ) : (
         <div className="card" style={{ color: '#6E6E73', textAlign: 'center', padding: '2rem', fontSize: '0.92rem', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 12 }}>
           <div>Đề này đã có bài được chấm nhưng chưa có BT cá nhân hóa.</div>
-          <button type="button" className="btn btn-primary" disabled={submitting} onClick={generate}>
+          <button type="button" className="btn btn-primary" data-tour="pg-ts-make" disabled={submitting} onClick={generate}>
             {submitting ? <Loader2 size={15} style={{ animation: 'spin 0.8s linear infinite' }} /> : <Sparkles size={15} />} AI soạn BT cá nhân hóa
           </button>
         </div>

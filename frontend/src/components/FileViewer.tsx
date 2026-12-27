@@ -1,14 +1,17 @@
-import { useState } from 'react';
-import { ChevronLeft, ChevronRight, Download, FileText, ZoomIn, ZoomOut } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ChevronLeft, ChevronRight, CircleHelp, Download, FileText, ZoomIn, ZoomOut } from 'lucide-react';
 import PdfCanvasViewer from './PdfCanvasViewer';
+import { openGuide } from '../lib/guideEvent';
 import { IS_NATIVE } from '../lib/native';
 
 const isPdf = (url: string) => url.split('?')[0].toLowerCase().endsWith('.pdf');
 
 // Xem 1 hoặc nhiều tài liệu (ảnh / PDF). Có điều hướng + dải thumbnail khi nhiều file.
-export default function FileViewer({ files, onClose }: { files: string[]; onClose: () => void }) {
+// graded: đang xem bài đã chấm bút đỏ → có hướng dẫn (tự hiện lần đầu + nút xem lại)
+export default function FileViewer({ files, onClose, graded }: { files: string[]; onClose: () => void; graded?: boolean }) {
   const [idx, setIdx] = useState(0);
   const [zoom, setZoom] = useState(1);
+  useEffect(() => { if (graded) openGuide('graded', true); }, [graded]);
   if (!files || files.length === 0) return null;
 
   const i = Math.min(idx, files.length - 1);
@@ -23,19 +26,20 @@ export default function FileViewer({ files, onClose }: { files: string[]; onClos
         <div style={{ padding: '0.75rem 1rem', borderBottom: '1px solid #E8E8ED', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <span style={{ fontWeight: 600 }}>Xem tài liệu {multi && <span style={{ color: '#6E6E73', fontWeight: 400 }}>({i + 1}/{files.length})</span>}</span>
           <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-            <a className="btn btn-ghost btn-sm" href={url} target="_blank" rel="noreferrer"><Download size={13} /> Tải về</a>
-            <button className="btn btn-ghost btn-sm" onClick={onClose}>Đóng</button>
+            {graded && <button type="button" className="modal-guide" aria-label="Hướng dẫn" onClick={() => openGuide('graded')}><CircleHelp size={16} /> <span className="guide-label">Hướng dẫn</span></button>}
+            <a className="btn btn-ghost btn-sm" data-tour="fv-save" href={url} target="_blank" rel="noreferrer"><Download size={13} /> Tải về</a>
+            <button className="btn btn-ghost btn-sm" data-tour="fv-close" onClick={onClose}>Đóng</button>
           </div>
         </div>
 
-        <div style={{ flex: 1, position: 'relative', overflow: 'auto', background: '#26343A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+        <div data-tour="fv-page" style={{ flex: 1, position: 'relative', overflow: 'auto', background: '#26343A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {isPdf(url)
             // App Android: WebView không tự hiển thị PDF trong iframe → vẽ bằng pdf.js (kèm nút phóng to/nhỏ)
             ? IS_NATIVE
               ? (
                 <>
                   <PdfCanvasViewer url={url} zoom={zoom} onZoomChange={setZoom} />
-                  <div style={{ position: 'absolute', bottom: 14, right: 14, display: 'flex', gap: 4, background: 'rgba(32,32,40,0.72)', borderRadius: 99, padding: 3 }}>
+                  <div data-tour="fv-zoom" style={{ position: 'absolute', bottom: 14, right: 14, display: 'flex', gap: 4, background: 'rgba(32,32,40,0.72)', borderRadius: 99, padding: 3 }}>
                     <button type="button" className="zoom-pill-btn" onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} disabled={zoom <= 0.5} aria-label="Thu nhỏ"><ZoomOut size={17} /></button>
                     <button type="button" className="zoom-pill-btn" onClick={() => setZoom((z) => Math.min(3, z + 0.25))} disabled={zoom >= 3} aria-label="Phóng to"><ZoomIn size={17} /></button>
                   </div>
@@ -53,7 +57,7 @@ export default function FileViewer({ files, onClose }: { files: string[]; onClos
         </div>
 
         {multi && (
-          <div style={{ display: 'flex', gap: 6, padding: 8, overflowX: 'auto', borderTop: '1px solid #E8E8ED', background: '#FAFAFC' }}>
+          <div data-tour="fv-thumbs" style={{ display: 'flex', gap: 6, padding: 8, overflowX: 'auto', borderTop: '1px solid #E8E8ED', background: '#FAFAFC' }}>
             {files.map((f, k) => (
               <button key={k} onClick={() => setIdx(k)} title={`Trang ${k + 1}`}
                 style={{

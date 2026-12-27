@@ -46,7 +46,7 @@ export default function AccountMenu({ open, onClose, showNav }: { open: boolean;
           <div className="menu-sep" />
         </>
       )}
-      <Link to="/tai-khoan" className="menu-item" onClick={onClose}><UserCog size={17} /> Quản lý tài khoản</Link>
+      <Link to="/tai-khoan" className="menu-item" onClick={onClose}><UserCog size={17} /> {user?.role === 'guest' ? 'Tài khoản' : 'Quản lý tài khoản'}</Link>
       <button className="menu-item" onClick={() => { onClose(); openPalette(); }}><Search size={17} /> Tìm nhanh</button>
       <button className="menu-item" onClick={() => { onClose(); openGoogleLink(); }}>
         <Link2 size={17} /> {user.google ? 'Tài khoản Google đã liên kết' : 'Liên kết Google'}

@@ -448,6 +448,11 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .pay-copy code { flex: 1; min-width: 0; padding: 8px 10px; }
 .pay-test { display: flex; gap: 12px; align-items: center; background: #F7F7F9; border-radius: 12px; padding: 10px; font-size: 0.82rem; color: #515154; line-height: 1.5; }
 .pay-test img { width: 112px; height: 112px; border-radius: 8px; background: #fff; flex-shrink: 0; }
+.plan-quick { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: 8px 12px; max-width: 560px; min-width: 0; margin: 0 0 10px; padding: 8px 12px 12px; border: 1px solid #F0E6DA; border-radius: 12px; background: #FFFCF8; }
+.plan-quick legend { padding: 0 6px; font-size: 0.88rem; font-weight: 700; }
+.plan-quick legend span { font-weight: 400; color: #6E6E73; }
+.plan-quick label { display: flex; flex-direction: column; gap: 3px; font-size: 0.78rem; color: #6E6E73; }
+.plan-quick .input { min-height: 40px; }
 .vip-plan-edit { position: relative; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 8px; align-items: end; background: #FFFCF8; border: 1px solid #F0E6DA; border-radius: 12px; padding: 10px; }
 .vip-plan-edit > .input { grid-column: 1 / -1; width: calc(100% - 42px); }
 .vip-plan-edit > .btn { position: absolute; top: 14px; right: 10px; }
@@ -470,6 +475,14 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .access-price .input { flex: 1; min-width: 0; height: 36px; }
 .access-price span { font-weight: 500; color: #6E6E73; white-space: nowrap; }
 .vip-btn { background: linear-gradient(135deg, #F6D48F, #E9A57E); color: #5A3410; font-weight: 700; }
+.acc-invite {
+  display: flex; align-items: center; flex-wrap: wrap; gap: 12px 16px; margin-top: 16px; padding: 18px 20px; border-radius: 20px;
+  background: linear-gradient(120deg, #FFF6E3, #FBE3D3); border: 1px solid #F0CFA8;
+}
+.acc-invite-text { flex: 1 1 240px; min-width: 0; }
+.acc-invite h2 { margin: 0 0 2px; font-size: 1.08rem; font-weight: 800; color: #5A3410; }
+.acc-invite p { margin: 0; font-size: 0.9rem; line-height: 1.5; color: #7A4B25; }
+.acc-invite .btn { min-height: 44px; }
 .vip-btn:hover:not(:disabled) { filter: brightness(1.04); }
 .vip-current { display: flex; align-items: center; gap: 8px; background: #FCF0E8; color: #8A4B2A; border-radius: 12px; padding: 10px 12px; font-size: 0.86rem; margin-bottom: 12px; }
 .vip-current svg { flex-shrink: 0; }
@@ -1016,7 +1029,7 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 
 /* ── Thanh menu đề (giống các trang kho đề): mục trên thanh tối, thả xuống danh sách loại đề / lớp ── */
 /* Thanh đen dính ngay dưới thanh điều hướng trên cùng khi kéo trang xuống (cao 52px + viền 1px + vùng tai thỏ) */
-.exam-menu { position: sticky; top: calc(53px + var(--sa-top, 0px)); z-index: 90; margin-bottom: 18px; }
+.exam-menu { position: sticky; top: calc(53px + var(--sa-top, 0px)); z-index: 60; /* dưới thanh trên cùng (80) để menu tài khoản không bị che */ margin-bottom: 18px; }
 /* Trang xem đề: đề bên trái chiếm phần lớn, cột phải là tùy chọn tải */
 .exam-detail-grid { display: grid; grid-template-columns: minmax(0, 1fr) 320px; gap: 20px; align-items: start; }
 .exam-detail-side { position: sticky; top: calc(120px + var(--sa-top, 0px)); }
@@ -1609,16 +1622,21 @@ body:has(.modal-overlay, .safe-screen, .palette-overlay, .xs-sheet, .menu-panel)
 }
 .tour-x:hover { background: rgba(0, 0, 0, 0.06); }
 .tour-title { padding-right: 28px; }
-/* Ảnh demo: bấm nút đang giới thiệu thì mở ra gì */
-.tour-shot { display: block; width: 100%; margin: 0 0 14px; padding: 0; border: none; background: none; font-family: inherit; text-align: left; cursor: zoom-in; }
-.tour-shot-cap { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: 0.8rem; font-weight: 600; color: var(--tc-primary, #1F5C68); }
-.tour-shot-cap svg { flex-shrink: 0; }
-.tour-shot img { display: block; width: 100%; box-sizing: border-box; object-fit: cover; object-position: top; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 10px; background: #F5F5F7; }
-.tour-zoom {
-  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
-  padding: calc(16px + var(--sa-top, 0px)) 16px calc(16px + var(--sa-bottom, 0px)); border: none; background: rgba(10, 18, 22, 0.88); cursor: zoom-out;
-  font-family: inherit; font-size: 0.9rem; color: #fff;
+/* Bấm thử: ô đang sáng bấm được; đang xem thử thì chỉ còn thanh nhỏ ở đáy */
+.tour-hole.is-try { cursor: pointer; pointer-events: auto; }
+.tour-hole.is-try::after { content: ''; position: absolute; inset: 0; border-radius: inherit; animation: tour-pulse 1.6s ease-out infinite; }
+@keyframes tour-pulse { from { box-shadow: 0 0 0 0 rgba(255, 255, 255, 0.55); } to { box-shadow: 0 0 0 12px rgba(255, 255, 255, 0); } }
+@media (prefers-reduced-motion: reduce) { .tour-hole.is-try::after { animation: none; } }
+.tour-try {
+  display: flex; align-items: center; justify-content: center; gap: 8px; width: 100%; min-height: 42px; margin: 0 0 12px; padding: 0 12px; border-radius: 12px; cursor: pointer;
+  border: 1.5px dashed var(--tc-accent); background: var(--tc-accent-tint); color: var(--tc-accent); font-family: inherit; font-size: 0.88rem; font-weight: 600;
 }
-.tour-zoom img { max-width: min(100%, 1024px); max-height: calc(100% - 40px); min-height: 0; object-fit: contain; border-radius: 12px; }
+.tour-try svg { flex-shrink: 0; }
+.tour-bar {
+  position: absolute; left: 50%; bottom: calc(16px + var(--sa-bottom, 0px)); transform: translateX(-50%); box-sizing: border-box;
+  display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px 18px; width: max-content; max-width: calc(100vw - 24px); padding: 12px 16px;
+  background: #fff; border: 1px solid var(--tc-line); border-radius: 18px; box-shadow: 0 14px 44px rgba(0, 0, 0, 0.34); font-size: 0.9rem;
+}
+.tour-bar .btn { min-height: 40px; padding: 0 14px; font-size: 0.88rem; }
 .tour-nav { display: flex; gap: 6px; margin-left: auto; }
 .tour-nav .btn { min-height: 40px; padding: 0 14px; font-size: 0.88rem; }

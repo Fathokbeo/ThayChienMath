@@ -131,7 +131,7 @@ export default function Registrations() {
                     </div>
                   )}
                   {r.note && <div style={{ fontSize: '0.85rem', color: '#515154', marginTop: 6 }}>Ghi chú của phụ huynh: {r.note}</div>}
-                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }}>
+                  <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap', marginTop: 10 }} data-tour={i === 0 ? 'ad-reg-status' : undefined}>
                     <select className="input" value={r.status} onChange={(e) => updateReg(r, { status: e.target.value })} style={{ width: 'auto', minHeight: 38, padding: '0 10px' }}>
                       {Object.entries(STATUS).map(([k, v]) => <option key={k} value={k}>{v.label}</option>)}
                     </select>
@@ -150,10 +150,10 @@ export default function Registrations() {
           action={<button className="btn btn-primary" onClick={() => openSlot('new')}><Plus size={16} /> Thêm ca thi</button>} />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {slots.map((s) => {
+          {slots.map((s, i) => {
             const past = new Date(s.start_at).getTime() < now;
             return (
-              <div key={s.id} className="card" style={{ padding: '0.9rem 1.1rem', opacity: past || !s.active ? 0.6 : 1 }}>
+              <div key={s.id} data-tour={i === 0 ? 'ad-reg-slot-first' : undefined} className="card" style={{ padding: '0.9rem 1.1rem', opacity: past || !s.active ? 0.6 : 1 }}>
                 <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
                   <div style={{ flex: '1 1 220px', minWidth: 0 }}>
                     <div style={{ fontWeight: 700 }}>{fmtSlotTime(s.start_at)} {past && <span className="badge badge-gray">Đã qua</span>} {!s.active && <span className="badge badge-gray">Đang ẩn</span>}</div>

@@ -232,7 +232,7 @@ export default function TeacherHomework() {
             <span className="hw-chapter-title">{g.chapter ? g.chapter.title : 'Chưa phân chương'}</span>
             <span className="hw-chapter-count">{g.homework.length}</span>
           </button>
-          <button type="button" className="btn btn-ghost btn-sm" onClick={() => setCreating({ open: true, chapterId: g.chapter?.id ?? null })}
+          <button type="button" className="btn btn-ghost btn-sm" data-tour="th-chapter-add" onClick={() => setCreating({ open: true, chapterId: g.chapter?.id ?? null })}
             title={g.chapter ? `Giao BTVN vào chương "${g.chapter.title}"` : 'Giao BTVN chưa phân chương'}>
             <Plus size={14} /> BTVN
           </button>
@@ -266,7 +266,7 @@ export default function TeacherHomework() {
             </h2>
             {current && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
-                <Link to={`/teacher/classes/${current.id}`} className="link" style={{ whiteSpace: 'nowrap', fontSize: '0.86rem' }}>Mở lớp</Link>
+                <Link to={`/teacher/classes/${current.id}`} data-tour="th-open-class" className="link" style={{ whiteSpace: 'nowrap', fontSize: '0.86rem' }}>Mở lớp</Link>
                 <button type="button" className="btn btn-primary btn-sm" data-tour="th-create" onClick={() => setCreating({ open: true, chapterId: null })}>
                   <Plus size={14} /> Giao BTVN
                 </button>
@@ -279,7 +279,7 @@ export default function TeacherHomework() {
                 <button key={s.id} type="button" className={status === s.id ? 'active' : ''} onClick={() => setParam('loc', s.id === 'all' ? '' : s.id)}>{s.label}</button>
               ))}
             </div>
-            <label className="hw-search">
+            <label className="hw-search" data-tour="th-search">
               <Search size={15} />
               <input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Tìm bài tập, chương…" />
             </label>

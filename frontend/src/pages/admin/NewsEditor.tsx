@@ -145,7 +145,7 @@ export default function NewsEditor() {
         <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.85rem', color: '#6E6E73' }}>
           Ngày đăng <input className="input" type="date" value={form.published_at} onChange={(e) => set({ published_at: e.target.value })} style={{ width: 'auto', minHeight: 36 }} />
         </label>
-        <button type="button" className="btn btn-ghost btn-sm" onClick={() => set({ active: !form.active })} title={form.active ? 'Bài đang hiện ngoài trang — bấm để ẩn' : 'Bài đang ẩn — bấm để hiện'}>
+        <button type="button" className="btn btn-ghost btn-sm" data-tour="ad-news-active" onClick={() => set({ active: !form.active })} title={form.active ? 'Bài đang hiện ngoài trang — bấm để ẩn' : 'Bài đang ẩn — bấm để hiện'}>
           {form.active ? <><Eye size={15} /> Đang hiện</> : <><EyeOff size={15} /> Đang ẩn</>}
         </button>
         {post && post.active ? <a href={`/tin-tuc/${post.id}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><ExternalLink size={15} /> Xem bài</a> : null}

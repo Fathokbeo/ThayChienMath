@@ -5,7 +5,7 @@ import TeachingOverview from '../../components/TeachingOverview';
 import TeacherCourses from './TeacherCourses';
 import { PageHeader, greeting, todayLabel } from '../../components/ui';
 
-// Trang "Tổng quát" của giáo viên: bài đến hạn hôm nay, hạn sắp tới, danh sách lớp, và khóa học ở cuối trang.
+// Trang "Tổng quan" của giáo viên: bài đến hạn hôm nay, hạn sắp tới, danh sách lớp, và khóa học ở cuối trang.
 // Trang riêng "Khóa học" (/teacher/courses) có thêm ô tìm khóa học.
 export default function TeacherDashboard() {
   const { user } = useAuth();
@@ -19,7 +19,7 @@ export default function TeacherDashboard() {
   return (
     <div>
       <PageHeader
-        eyebrow={`Tổng quát · ${todayLabel()}`}
+        eyebrow={`Tổng quan · ${todayLabel()}`}
         title={`${greeting()}, ${user?.full_name}`}
         subtitle={`${courses.length} khóa học · ${totalClasses} lớp · ${totalStudents} học sinh`}
       />

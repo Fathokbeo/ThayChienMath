@@ -3,7 +3,7 @@ import QRCode from 'qrcode';
 import { CheckCircle2, Download, Loader2, Smartphone } from 'lucide-react';
 import api from '../lib/api';
 import Modal from './Modal';
-import { vnd, type OrderRequest, type PaymentOrder } from '../lib/payments';
+import { VIP_CHANGED, vnd, type OrderRequest, type PaymentOrder } from '../lib/payments';
 
 const POLL_MS = 3000;
 
@@ -37,7 +37,7 @@ export default function PaymentModal({ request, onClose, onPaid }: { request: Or
       api.get(`/payments/orders/${order.code}`).then((r) => {
         const o: PaymentOrder = r.data;
         if (o.status !== 'pending') setOrder(o);
-        if (o.status === 'paid' && !paidRef.current) { paidRef.current = true; onPaid?.(o); }
+        if (o.status === 'paid' && !paidRef.current) { paidRef.current = true; onPaid?.(o); window.dispatchEvent(new Event(VIP_CHANGED)); }
       }).catch(() => {});
     }, POLL_MS);
     return () => clearInterval(t);

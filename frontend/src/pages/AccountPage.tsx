@@ -120,6 +120,8 @@ export default function AccountPage() {
     return () => { cancelled = true; };
   }, []);
 
+  const canBuyVip = !IS_NATIVE && !!payCfg?.enabled && payCfg.vip_plans.length > 0;
+
   const saveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = fullName.trim();
@@ -171,6 +173,7 @@ export default function AccountPage() {
   const [avBg, avFg] = roleColors(u.role);
   const roleLabel = ROLE_LABEL[u.role] || u.role;
   const isStaff = u.role === 'teacher' || u.role === 'admin'; // không mua file, không học khóa nào → ẩn VIP, file, khóa học, thanh toán
+  const inviteVip = u.role === 'guest' && canBuyVip && !!data && !data.vip.vip; // ô mời nâng cấp ở đầu trang của khách
   const nameChanged = fullName.trim() !== (data?.user.full_name || user.full_name || '');
 
   return (
@@ -208,6 +211,17 @@ export default function AccountPage() {
             </button>
           </div>
         </div>
+
+        {inviteVip && (
+          <div className="acc-invite" data-tour="acc-upgrade">
+            <span className="myvip-icon"><Crown size={24} /></span>
+            <div className="acc-invite-text">
+              <h2>Nâng cấp tài khoản VIP</h2>
+              <p>Tải các đề dành cho VIP, thêm lượt tải file Word và lượt AI chấm bài. Chỉ từ {vnd(Math.min(...payCfg!.vip_plans.map((p) => p.price)))}.</p>
+            </div>
+            <button type="button" className="btn vip-btn" onClick={() => setChoosingVip(true)}><Crown size={16} /> Xem các gói VIP</button>
+          </div>
+        )}
 
         {loading ? (
           <div className="acc-card" style={{ marginTop: 16, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 10, color: '#6E6E73', minHeight: 160 }}>
@@ -304,7 +318,7 @@ export default function AccountPage() {
                   </div>
                 </div>
               </div>
-              {!IS_NATIVE && payCfg?.enabled && payCfg.vip_plans.length > 0 && (
+              {canBuyVip && !inviteVip && (
                 <button type="button" className="btn vip-btn" style={{ marginTop: 14, minHeight: 42 }} onClick={() => setChoosingVip(true)}>
                   <Crown size={16} /> {data.vip.vip ? 'Gia hạn / thêm lượt' : 'Nâng cấp VIP'}
                 </button>

@@ -1,17 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { ChevronDown, CircleHelp, Phone } from 'lucide-react';
+import { ChevronDown, CircleHelp, Crown, Phone } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../lib/api';
-import { AUTO_ROLES, formTour, guideMenu, needsIds, pageTour, withIds, type Tour, type TourIds, type TourStep } from '../../lib/tours';
+import { canAuto, formTour, guideMenu, inAutoArea, needsIds, pageTour, withIds, type Tour, type TourIds, type TourStep } from '../../lib/tours';
 import { GUIDE_EVENT, type GuideRequest } from '../../lib/guideEvent';
+import { IS_NATIVE } from '../../lib/native';
+import { VIP_CHANGED, type VipPlan, type VipStatus } from '../../lib/payments';
 import { homeTitlesFrom } from '../../lib/publicSite';
 import { toast } from '../Toast';
 import TourOverlay, { type TourResult } from './TourOverlay';
 
 // Nút nổi góc phải dưới: "Hướng dẫn" + số điện thoại hỗ trợ (lấy ở Thông tin trang).
+// Tài khoản khách chưa có VIP: thêm nút "Nâng cấp VIP" (chọn gói và thanh toán ngay tại trang đang xem).
 // Bấm Hướng dẫn = chỉ dẫn đúng trang đang mở; ở trang Tổng quan / trang chủ thì hiện danh sách theo thanh menu.
-// Giáo viên / học sinh / phụ huynh: mở trang (hoặc hộp thoại điền) nào lần đầu thì hướng dẫn của trang đó tự hiện một lần.
+// Mở trang (hoặc hộp thoại) nào lần đầu thì hướng dẫn của trang đó tự hiện một lần (vai trò nào, trang nào: canAuto, inAutoArea).
 
 const SAMPLE_PHONE = '0123456789'; // số mẫu khi admin chưa nhập số thật → không hiện
 
@@ -28,6 +31,9 @@ function parsePhone(raw: unknown): { display: string; tel: string } | null {
 }
 
 const autoShown = new Set<string>(); // "tài khoản|trang" đã tự mở trong phiên này (phòng khi máy chủ chưa kịp ghi nhớ)
+// Chưa đăng nhập: nhớ "đã xem" ngay trên máy này
+const GUEST_KEY = 'tours_seen';
+const localSeen = (): string[] => { try { return JSON.parse(localStorage.getItem(GUEST_KEY) || '[]'); } catch { return []; } };
 const BUSY = '.modal-overlay, .safe-screen, .palette-overlay';
 
 // Số bước đang có ô để chỉ (trang tải xong dữ liệu chưa)
@@ -58,6 +64,8 @@ async function findIds(role: string | undefined, pathname: string): Promise<Tour
   return ids;
 }
 
+const QuickVipModal = lazy(() => import('../quick/QuickVipModal'));
+
 export default function GuideDock() {
   const { user, loading, updateUser } = useAuth();
   const { pathname } = useLocation();
@@ -76,6 +84,23 @@ export default function GuideDock() {
     api.get('/public/settings').then((r) => { setSettings(r.data || {}); setPhone(parsePhone(r.data?.contact_phone)); }).catch(() => {});
   }, []);
 
+  // Mời nâng cấp VIP: chỉ tài khoản khách, trên web (app không được mời mua), khi trung tâm đã bật thanh toán và có gói
+  const guestId = !IS_NATIVE && user?.role === 'guest' ? user.id : null;
+  const [vipFor, setVipFor] = useState<number | null>(null); // tài khoản đang được mời
+  const [vipOpen, setVipOpen] = useState<boolean | null>(null); // null: chưa bấm lần nào → chưa tải hộp gói VIP
+  useEffect(() => {
+    if (guestId == null) return;
+    let off = false;
+    const load = () => {
+      Promise.all([api.get<{ enabled: boolean; vip_plans: VipPlan[] }>('/payments/config'), api.get<VipStatus>('/payments/me')])
+        .then(([c, me]) => { if (!off) setVipFor(c.data.enabled && c.data.vip_plans.length > 0 && !me.data.vip ? guestId : null); })
+        .catch(() => {});
+    };
+    load();
+    window.addEventListener(VIP_CHANGED, load);
+    return () => { off = true; window.removeEventListener(VIP_CHANGED, load); };
+  }, [guestId]);
+
   const start = async (t: Tour) => {
     setMenuAt(null);
     const ready = needsIds(t) ? withIds(t, await findIds(user?.role, pathname)) : t;
@@ -86,24 +111,27 @@ export default function GuideDock() {
     setOpened({ tour: ready, userId: user?.id });
   };
 
-  const autoFor = (id: string) => !!user && AUTO_ROLES.includes(user.role) && !!user.tours_seen
-    && !user.tours_seen.includes(id) && !autoShown.has(`${user.id}|${id}`);
+  const autoFor = (id: string) => {
+    const seen = user ? user.tours_seen : localSeen();
+    return canAuto(user?.role, id) && !!seen && !seen.includes(id) && !autoShown.has(`${user?.id}|${id}`);
+  };
 
   // Tự hiện ở lần đầu mở mỗi trang trong khu của vai trò và trang Tài khoản. Chờ dữ liệu trang tải xong (số ô chỉ được không đổi nữa),
   // đang có hộp thoại / màn hình khác thì chờ đóng rồi mới mở.
   useEffect(() => {
-    if (loading || !user || tour) return;
-    const inArea = pathname === `/${user.role}` || pathname.startsWith(`/${user.role}/`) || pathname === '/tai-khoan';
-    const page = pageTour(user.role, pathname);
-    if (!inArea || page.id === 'other' || !autoFor(page.id)) return;
+    if (loading || tour || !inAutoArea(user?.role, pathname)) return;
+    const first = pageTour(user?.role, pathname);
+    if (first.id === 'other' || (first.id !== 'trial-gate' && !autoFor(first.id))) return;
     let last = 0;
     const t = setInterval(() => {
       if (document.querySelector(BUSY)) return;
+      const page = pageTour(user?.role, pathname); // tính lại mỗi lượt: phần Chấm bài có thể vừa mở khóa
+      if (!autoFor(page.id) || (page.ready && !document.querySelector(page.ready))) return;
       const n = readyCount(page.steps);
       if (!n || n !== last) { last = n; return; }
       clearInterval(t);
-      autoShown.add(`${user.id}|${page.id}`);
-      setOpened({ tour: page, userId: user.id });
+      autoShown.add(`${user?.id}|${page.id}`);
+      void start(page);
     }, 500);
     return () => clearInterval(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps -- autoFor chỉ đọc user
@@ -117,7 +145,7 @@ export default function GuideDock() {
       if (!t || document.querySelector('dialog.tour')) return; // hộp do chính hướng dẫn mở ra
       if (auto) {
         if (!autoFor(t.id)) return;
-        autoShown.add(`${user!.id}|${t.id}`);
+        autoShown.add(`${user?.id}|${t.id}`);
       }
       setOpened({ tour: t, userId: user?.id });
     };
@@ -137,12 +165,15 @@ export default function GuideDock() {
 
   const close = ({ shown, form }: TourResult) => {
     if (tour && !shown) toast.info('Trang này chưa có dữ liệu để hướng dẫn. Có dữ liệu rồi hãy bấm lại nhé.');
-    if (tour && shown && user && AUTO_ROLES.includes(user.role)) {
+    if (tour && shown && canAuto(user?.role, tour.id)) {
       const ids = [tour.id, ...(form && tour.form ? [`form:${tour.form}`] : [])];
-      const seen = user.tours_seen || [];
-      if (ids.some((id) => !seen.includes(id))) {
-        updateUser({ ...user, tours_seen: [...new Set([...seen, ...ids])] });
-        api.post('/auth/tour-done', { ids }).catch(() => {});
+      const seen = (user ? user.tours_seen : localSeen()) || [];
+      const all = [...new Set([...seen, ...ids])];
+      if (all.length > seen.length) {
+        if (user) {
+          updateUser({ ...user, tours_seen: all });
+          api.post('/auth/tour-done', { ids }).catch(() => {});
+        } else try { localStorage.setItem(GUEST_KEY, JSON.stringify(all)); } catch { /* trình duyệt chặn lưu → chỉ nhớ trong phiên này */ }
       }
     }
     setOpened(null);
@@ -183,6 +214,12 @@ export default function GuideDock() {
             )))}
           </div>
         )}
+        {guestId != null && vipFor === guestId && (
+          <button type="button" className="guide-btn vip-btn" aria-label="Nâng cấp VIP" title="Nâng cấp VIP" onClick={() => setVipOpen(true)}>
+            <Crown size={18} />
+            <span className="guide-label">Nâng cấp VIP</span>
+          </button>
+        )}
         <button ref={helpRef} type="button" className="guide-btn guide-help" data-tour="guide-help" aria-label="Xem hướng dẫn dùng web"
           title="Hướng dẫn" aria-expanded={menu ? menuOpen : undefined} onClick={onHelp}>
           <CircleHelp size={18} />
@@ -196,6 +233,9 @@ export default function GuideDock() {
         )}
       </div>
       {tour && <TourOverlay key={tour.id} steps={tour.steps} onClose={close} />}
+      {guestId != null && vipOpen !== null && (
+        <Suspense fallback={null}><QuickVipModal open={vipOpen} onClose={() => setVipOpen(false)} onPaid={() => {}} /></Suspense>
+      )}
     </>
   );
 }

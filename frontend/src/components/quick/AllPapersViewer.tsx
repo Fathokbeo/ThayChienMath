@@ -1,12 +1,14 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
+import { CircleHelp, Download, Loader2, ZoomIn, ZoomOut } from 'lucide-react';
 import { fetchFileFromApi, saveBlob } from '../../lib/download';
+import { openGuide } from '../../lib/guideEvent';
 import PdfCanvasViewer from '../PdfCanvasViewer';
 
 type Props = {
   batchId: number;
   title: string;
   onClose: () => void;
+  graded?: boolean; // đợt đã có bài chấm → có hướng dẫn xem bài đã chấm
 };
 
 type LoadedFile = { blob: Blob; name: string };
@@ -25,7 +27,7 @@ function fetchBatchPdfOnce(batchId: number, fallbackName: string): Promise<Loade
 }
 
 // Xem 1 file PDF gộp bài làm của mọi học sinh trong đợt (vẽ bằng pdf.js vì CSP chặn iframe blob:)
-export default function AllPapersViewer({ batchId, title, onClose }: Props) {
+export default function AllPapersViewer({ batchId, title, onClose, graded }: Props) {
   const [loaded, setLoaded] = useState<LoadedView | null>(null);
   const [zoom, setZoom] = useState(1);
   const [saving, setSaving] = useState(false);
@@ -38,7 +40,7 @@ export default function AllPapersViewer({ batchId, title, onClose }: Props) {
   // Đóng bằng phím Esc
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onCloseRef.current();
+      if (e.key === 'Escape' && !e.defaultPrevented) onCloseRef.current();
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
@@ -64,6 +66,9 @@ export default function AllPapersViewer({ batchId, title, onClose }: Props) {
     };
   }, [batchId, title]);
 
+  const ready = !!loaded;
+  useEffect(() => { if (graded && ready) openGuide('graded', true); }, [graded, ready]);
+
   const handleDownload = async () => {
     if (!loaded || saving) return;
     setSaving(true);
@@ -80,21 +85,23 @@ export default function AllPapersViewer({ batchId, title, onClose }: Props) {
         <div className="quick-pdf-head">
           <span className="quick-pdf-title" title={title}>{title}</span>
           <div className="quick-pdf-actions">
+            {graded && ready && <button type="button" className="modal-guide" aria-label="Hướng dẫn" onClick={() => openGuide('graded')}><CircleHelp size={16} /> <span className="guide-label">Hướng dẫn</span></button>}
             <button
               type="button"
+              data-tour="fv-save"
               className="btn btn-ghost btn-sm"
               disabled={!loaded || saving}
               onClick={handleDownload}
             >
               <Download size={13} /> Tải về
             </button>
-            <button type="button" className="btn btn-ghost btn-sm" onClick={onClose}>
+            <button type="button" className="btn btn-ghost btn-sm" data-tour="fv-close" onClick={onClose}>
               Đóng
             </button>
           </div>
         </div>
 
-        <div className="quick-pdf-body">
+        <div className="quick-pdf-body" data-tour="fv-page">
           {!loaded ? (
             <div className="quick-pdf-loading" role="status" aria-live="polite">
               <Loader2 size={24} className="spin" />
@@ -103,7 +110,7 @@ export default function AllPapersViewer({ batchId, title, onClose }: Props) {
           ) : (
             <>
               <PdfCanvasViewer url={loaded.url} zoom={zoom} onZoomChange={setZoom} />
-              <div className="quick-pdf-zoom">
+              <div className="quick-pdf-zoom" data-tour="fv-zoom">
                 <button
                   type="button"
                   className="zoom-pill-btn"

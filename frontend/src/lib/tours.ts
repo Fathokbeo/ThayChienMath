@@ -1,5 +1,5 @@
 import { ADMIN_PAGES } from './toursAdmin';
-import { COURSE_PUBLIC, NEWS_DETAIL, NEWS_LIST, PRIVACY, QUICK_DETAIL, STUDENT_COURSE, TEACHER_HOME, TRIAL_TABS } from './toursPages';
+import { COURSE_PUBLIC, GRADED_VIEW, NEWS_DETAIL, NEWS_LIST, PRIVACY, QUICK_DETAIL, STUDENT_COURSE, TEACHER_HOME, TRIAL_TABS } from './toursPages';
 import { navItemsFor } from './navigation';
 import type { HomeTitles } from './publicSite';
 
@@ -10,16 +10,23 @@ import type { HomeTitles } from './publicSite';
 // to: trang phải mở trước khi hiện bước (chỉ dùng khi xem từ danh sách). ":class", ":course", ":hw" = lớp / khóa / bài đầu tiên của tài khoản.
 // press: nút tab phải bấm trước (đang mở sẵn thì thôi).
 // form: nút mở hộp thoại; các bước liền nhau cùng `form` thì hộp thoại mở sẵn, sang bước khác thì tự đóng (không lưu gì).
-export type TourStep = { target?: string | string[]; to?: string; title: string; text: string; press?: string; form?: string };
+export type TourStep = { target?: string | string[]; to?: string; title: string; text: string; press?: string; form?: string; open?: string[] };
+// open: các phần đang gập phải mở ra trước (theo thứ tự) thì mới thấy ô cần chỉ; hướng dẫn xong tự gập lại
 // id: mã trang, dùng để nhớ "đã xem" theo tài khoản; form: mã hộp thoại mà hướng dẫn này đã chỉ luôn các ô (xem rồi thì mở hộp không tự hiện nữa)
-export type Tour = { id: string; label: string; steps: TourStep[]; form?: string };
+// ready: chỉ tự hiện khi đã có phần tử này (vd trang kết quả chấm: chờ có điểm mới hướng dẫn)
+export type Tour = { id: string; label: string; steps: TourStep[]; form?: string; ready?: string };
 export type TourIds = { course?: number | string; class?: number | string; hw?: number | string };
 
-// Vai trò mà hướng dẫn tự hiện ở lần đầu mở mỗi trang
-export const AUTO_ROLES = ['teacher', 'student', 'parent'];
+// Hướng dẫn nào được TỰ HIỆN ở lần đầu: giáo viên, học sinh, phụ huynh: mọi trang trong khu của mình;
+// khách và người chưa đăng nhập: chỉ phần Chấm bài và khi mở bài đã chấm; admin: không tự hiện.
+export const canAuto = (role: string | undefined, id: string) =>
+  role === 'teacher' || role === 'student' || role === 'parent' || (role !== 'admin' && /^(trial|form:graded$)/.test(id));
+export const inAutoArea = (role: string | undefined, pathname: string) => pathname.startsWith('/cham-thu/')
+  || (!!role && role !== 'guest' && (pathname === `/${role}` || pathname.startsWith(`/${role}/`) || pathname === '/tai-khoan'));
 
 const T = (x: string) => `[data-tour="${x}"]`;
 
+const closed = (x: string) => `${T(x)}[data-open="false"]`; // phần đang gập
 const DOCK: TourStep = {
   target: T('guide-dock'),
   title: 'Cần xem lại hoặc cần hỗ trợ?',
@@ -33,12 +40,14 @@ const QUICK: TourStep[] = [
   { target: T('quick-answer'), title: 'Tải đáp án', text: 'Chọn file PDF, Word, PowerPoint hoặc ảnh chụp đáp án. Đề bài có thì thêm, không có vẫn chấm được.' },
   { target: T('quick-pages'), title: 'Tải bài làm của cả lớp', text: 'Chọn nhiều ảnh hoặc 1 file PDF chung cả lớp. AI đọc tên trên bài và tự chia theo từng học sinh.' },
   { target: T('quick-command'), title: 'Câu lệnh cho AI', text: 'Dặn AI cách trừ điểm, cách sửa bút đỏ hay giọng văn nhận xét. Dùng cho bài này hoặc cho mọi bài về sau.' },
+  { target: '.quick-options-row', title: 'Tên đợt và thang điểm', text: 'Để trống tên thì web tự đặt theo ngày. Thang điểm mặc định là 10.' },
   { target: T('quick-submit'), title: 'Bắt đầu chấm', text: 'Chấm xong sẽ có điểm từng em, bài đã sửa bút đỏ, lời nhận xét và bảng thống kê để thầy cô xem lại, sửa và tải về.' },
+  { target: '.quick-batches-section', title: 'Các đợt đã chấm', text: 'Mọi đợt chấm trước đều lưu ở đây. Bấm vào một đợt để xem lại điểm và bài đã chấm.' },
 ];
 
 // ── Trang Tổng quan của từng vai trò: các mục trên thanh menu có gì bên trong, rồi tới nội dung của trang ──
 const TEACHER: TourStep[] = [
-  { title: 'Chào mừng thầy cô!', text: 'Đây là trang Tổng quát. Xem nhanh từng mục trên thanh menu có gì, rồi tới các ô trong trang.' },
+  { title: 'Chào mừng thầy cô!', text: 'Đây là trang Tổng quan. Xem nhanh từng mục trên thanh menu có gì, rồi tới các ô trong trang.' },
   { target: T('nav:/teacher/homework'), title: 'Chấm bài', text: 'Gồm Theo lớp (bài đã giao cho lớp), Chấm nhanh (chỉ cần đáp án và bài làm) và trang xem điểm từng bài tập.' },
   { target: T('nav:/teacher/courses'), title: 'Khóa học', text: 'Gồm các khóa học, lớp trong từng khóa, và trong mỗi lớp có học sinh, bài giảng, bài tập, xếp hạng.' },
   { target: [T('nav:/teacher/students'), T('more')], title: 'Học sinh', text: 'Danh sách học sinh các lớp đang dạy: tìm, thêm em mới, chỉ định hoặc chuyển lớp.' },
@@ -50,9 +59,11 @@ const TEACHER: TourStep[] = [
 const STUDENT: TourStep[] = [
   { title: 'Chào mừng em!', text: 'Đây là trang Tổng quan. Xem nhanh các mục để biết chỗ làm bài và xem điểm nhé.' },
   { target: T('nav:/student/classes'), title: 'Lớp học của tôi', text: 'Gồm các lớp em đang học. Trong mỗi lớp có bài giảng, bài cần làm và bảng xếp hạng.' },
+  { target: T('stu-stats'), title: 'Số liệu của em', text: 'Điểm trung bình tháng này, số bài đã nộp, đã chấm và số lớp đang học.' },
   { target: T('stu-todo'), title: 'Việc cần làm', text: 'Bài chưa nộp nằm ở đây, bài gần hết hạn đứng trên cùng. Bấm vào bài để làm và nộp.' },
   { target: T('stu-results'), title: 'Kết quả mới', text: 'Bài vừa chấm xong hiện ở đây. Bấm vào để xem điểm, lỗi sai và lời nhận xét.' },
   { target: T('stu-classes'), title: 'Lớp của em', text: 'Bấm Vào học để xem bài giảng, bài tập và xếp hạng trong lớp.' },
+  { target: T('stu-courses'), title: 'Khóa học', text: 'Khóa em đang theo học. Bấm vào để xem các lớp của em trong khóa đó.' },
   { target: [T('account'), T('more')], title: 'Tài khoản', text: 'Đổi mật khẩu hoặc liên kết Google để lần sau đăng nhập nhanh hơn.' },
   DOCK_LIST,
 ];
@@ -61,8 +72,12 @@ const PARENT: TourStep[] = [
   { title: 'Chào mừng anh/chị!', text: 'Đây là trang Tổng quan. Xem nhanh các mục để biết kết quả học tập của con ở đâu.' },
   { target: T('nav:/parent/thong-bao'), title: 'Thông báo', text: 'Bài mới giao, bài con đã nộp và điểm mới đều được ghi lại ở đây.' },
   { target: '.ph-hero', title: 'Kết quả tháng này', text: 'Điểm trung bình, thứ hạng trong lớp và số bài con đã nộp.' },
+  { target: T('ph-attention'), title: 'Cần chú ý', text: 'Bài con không nộp hoặc điểm thấp. Bấm vào để xem đúng bài đó.' },
   { target: T('ph-comments'), title: 'Nhận xét về con', text: 'Lời nhận xét của thầy cô và phần tổng hợp từ các bài con đã làm.' },
   { target: T('ph-upcoming'), title: 'Bài sắp đến hạn', text: 'Các bài con chưa nộp và thời gian còn lại, để anh/chị tiện nhắc con.' },
+  { target: T('ph-scores'), title: 'Điểm số gần đây', text: 'So điểm của con với trung bình cả lớp qua từng bài. Bấm Xem dạng bảng nếu thích xem số.' },
+  { target: T('ph-news'), title: 'Thông báo mới', text: 'Bài mới giao, bài con vừa nộp và điểm mới. Bấm Tất cả để xem đầy đủ.' },
+  { target: T('ph-hw-comments'), title: 'Nhận xét từng bài', text: 'Lời nhận xét ở các bài vừa chấm: con làm tốt gì, còn sai ở đâu.' },
   { target: T('ph-classes'), title: 'Lớp học của con', text: 'Bấm vào lớp để xem từng bài, điểm và nhận xét chi tiết.' },
   DOCK_LIST,
 ];
@@ -90,18 +105,27 @@ const COURSE_NEW: TourStep[] = [
 const CLASS_NEW: TourStep[] = [
   { target: T('class-create'), title: 'Thêm lớp', text: 'Bấm nút này và đặt tên lớp. Ô cần điền ở bước sau.' },
   { form: T('class-create'), target: T('lf-title'), title: 'Tên lớp học', text: 'Bắt buộc. Ví dụ: Lớp Toán 7A. Điền xong bấm Tạo lớp.' },
-  { target: T('class-card'), title: 'Vào lớp', text: 'Bấm Quản lý để thêm học sinh, bài giảng và bài tập cho lớp này.' },
+  { target: `${T('class-card')} a`, title: 'Nút Quản lý', text: 'Vào lớp để thêm học sinh, bài giảng và bài tập. Bút chì để sửa tên lớp, thùng rác để xóa.' },
 ];
 const CLASS: TourStep[] = [
   { target: T('class-tabs'), title: 'Ba mục của lớp', text: 'Học sinh, Nội dung (chương, bài giảng, bài tập) và Xếp hạng theo tháng.' },
   { press: T('class-tab:students'), target: T('cs-add'), title: 'Thêm học sinh', text: 'Tạo tài khoản mới cho từng em, hoặc chọn em đã có tài khoản.' },
   { press: T('class-tab:students'), target: T('cs-excel'), title: 'Nhập Excel', text: 'Tạo tài khoản cho cả lớp một lượt từ file Excel.' },
+  { press: T('class-tab:students'), target: T('cs-search'), title: 'Tìm học sinh', text: 'Gõ tên đệm hoặc tên riêng, có dấu hay không dấu đều được.' },
   { press: T('class-tab:students'), target: T('cs-password'), title: 'Xem mật khẩu', text: 'Hiện mật khẩu của các em để gửi cho học sinh đăng nhập.' },
+  { press: T('class-tab:students'), target: T('cs-row'), title: 'Một học sinh', text: 'Tích ô để chọn nhiều em cùng lúc. Nút cuối hàng để gỡ em khỏi lớp.' },
   { press: T('class-tab:students'), target: T('cs-parent'), title: 'Tài khoản phụ huynh', text: 'Lấy tài khoản để gửi phụ huynh, và viết nhận xét chung về học sinh.' },
   { press: T('class-tab:content'), target: T('cc-chapter'), title: 'Thêm chương', text: 'Tạo chương trước để bài giảng và bài tập được xếp gọn theo từng phần.' },
   { press: T('class-tab:content'), target: T('cc-lesson'), title: 'Thêm bài giảng', text: 'Đăng video, tài liệu và đáp án bài tập trên lớp cho học sinh xem.' },
   { press: T('class-tab:content'), target: T('cc-homework'), title: 'Thêm bài tập', text: 'Giao bài về nhà cho cả lớp. Mở hộp này lên sẽ có hướng dẫn từng ô.' },
-  { press: T('class-tab:content'), target: T('cc-group'), title: 'Một chương', text: 'Bấm vào chương để mở danh sách bài giảng và bài tập, rồi xem, sửa hoặc xóa từng bài.' },
+  { press: T('class-tab:content'), target: T('cc-group'), title: 'Chi tiết từng chương', text: 'Bấm vào tên chương để mở các bài giảng và bài tập bên trong.' },
+  { press: T('class-tab:content'), open: [closed('cc-group')], target: T('cc-plus-lesson'), title: 'Dấu + thêm nhanh bài giảng', text: 'Tạo bài giảng ngay trong chương này, không phải chọn lại chương.' },
+  { press: T('class-tab:content'), open: [closed('cc-group')], target: T('cc-plus-homework'), title: 'Dấu + thêm nhanh bài tập', text: 'Giao bài tập ngay trong chương này, không phải chọn lại chương.' },
+  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-lessons')], target: `${T('cc-lesson-list')} > :first-child .btn-secondary`, title: 'Nút Xem bài giảng', text: 'Mở bài giảng để xem video và tài liệu, giống như học sinh nhìn thấy.' },
+  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-lessons')], target: `${T('cc-lesson-list')} > :first-child > :last-child`, title: 'Sửa, xóa bài giảng', text: 'Cây bút để sửa nội dung, thùng rác để xóa.' },
+  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child`, title: 'Từng bài tập', text: 'Thang điểm, hạn nộp, và bài đã có đề, đáp án hay chưa.' },
+  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child .btn-secondary`, title: 'Nút Xem bài', text: 'Mở bài tập này: ai đã nộp, bài làm, điểm, nhận xét và thống kê của cả lớp.' },
+  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child [aria-label="Sửa bài tập"]`, title: 'Sửa bài tập', text: 'Đổi đề, đáp án, hạn nộp hoặc thang điểm. Thùng rác bên cạnh để xóa bài.' },
   { target: T('class-tab:ranking'), title: 'Xếp hạng', text: 'Bảng xếp hạng cả lớp theo điểm trung bình từng tháng.' },
 ];
 const HW_FORM: TourStep[] = [
@@ -124,6 +148,7 @@ const HW_NEW: TourStep[] = [
 ];
 const HW_DETAIL: TourStep[] = [
   { target: T('hd-files'), title: 'Đề bài và đáp án', text: 'Mở nhanh file đề và file đáp án của bài tập này.' },
+  { target: T('hd-stats'), title: 'Tình hình nộp bài', text: 'Số em đã nộp, chưa nộp, đã chấm và điểm trung bình của bài này.' },
   { target: T('hd-tab:all'), title: 'Tất cả', text: 'Danh sách cả lớp với trạng thái nộp, điểm và các nút thao tác từng em.' },
   { target: T('hd-tab:submitted'), title: 'Đã nộp', text: 'Chỉ hiện các em đã nộp bài.' },
   { target: T('hd-tab:missing'), title: 'Chưa nộp', text: 'Xem em nào còn thiếu bài để nhắc.' },
@@ -135,19 +160,25 @@ const HW_DETAIL: TourStep[] = [
   { target: T('hd-classpdf'), title: 'Nộp cả lớp (PDF)', text: 'Quét bài cả lớp thành 1 file PDF, AI đọc tên và chia cho từng em.' },
   { target: T('hd-pdf'), title: 'Tải PDF', text: 'Tải bài làm cả lớp về 1 file, bài đã chấm có sẵn nét bút đỏ.' },
   { target: T('hd-excel'), title: 'Xuất Excel', text: 'Tải bảng điểm của cả lớp.' },
-  { press: T('hd-tab:all'), target: T('hd-row'), title: 'Một học sinh', text: 'Xem bài làm, sửa bút đỏ, sửa điểm hoặc cho AI chấm lại từng em ở hàng này.' },
+  { press: T('hd-tab:all'), target: T('hd-row'), title: 'Một học sinh', text: 'Mỗi hàng một em: giờ nộp, số lần nộp, bài làm, điểm và người chấm.' },
+  { press: T('hd-tab:all'), target: '.hd-files button', title: 'Nút Xem bài', text: 'Mở bài làm của em. Đã chấm thì có Xem bài chấm (nét bút đỏ) và Bài gốc.' },
+  { press: T('hd-tab:all'), target: '.hd-c6 .btn-secondary', title: 'Chấm, sửa điểm', text: 'Nhập điểm, nhận xét hoặc chấm bút đỏ thẳng lên ảnh. Nút AI bên cạnh để AI chấm lại.' },
 ];
 const HOMEWORK: TourStep[] = [
   { target: '.quick-tabs', title: 'Hai cách chấm', text: 'Theo lớp: bài đã giao trên web. Chấm nhanh: chỉ cần đáp án và bài làm, không phải tạo lớp.' },
-  { target: T('th-classes'), title: 'Chọn lớp', text: 'Chọn một lớp để xem bài tập của lớp đó. Chọn lớp xong sẽ có nút Giao BTVN.' },
-  { target: T('th-create'), title: 'Giao BTVN', text: 'Tạo bài tập mới cho lớp đang chọn.' },
-  { target: T('th-status'), title: 'Lọc bài tập', text: 'Chỉ xem các bài theo trạng thái cần quan tâm.' },
-  { target: '.hw-row', title: 'Mở bài tập', text: 'Mỗi hàng ghi số em đã nộp và số bài chờ chấm. Bấm vào để xem bài làm và điểm.' },
+  { to: '/teacher/homework', target: T('th-classes'), title: 'Chọn lớp', text: 'Bấm tên lớp để chỉ xem bài tập của lớp đó. Bước sau chọn thử một lớp cho thầy cô xem.' },
+  { to: '/teacher/homework?lop=:class', target: T('th-create'), title: 'Giao bài trực tiếp', text: 'Chọn lớp xong là có nút Giao BTVN, giao bài cho lớp ngay tại đây, không phải vào Khóa học.' },
+  { to: '/teacher/homework?lop=:class', target: T('th-chapter-add'), title: 'Giao bài vào từng chương', text: 'Bấm + BTVN ở chương nào thì bài mới nằm luôn trong chương đó.' },
+  { to: '/teacher/homework?lop=:class', target: T('th-open-class'), title: 'Mở lớp', text: 'Sang trang của lớp để thêm học sinh, bài giảng hoặc xem xếp hạng.' },
+  { to: '/teacher/homework', target: T('th-search'), title: 'Tìm bài tập', text: 'Gõ tên bài hoặc tên chương để tìm nhanh.' },
+  { to: '/teacher/homework', target: T('th-status'), title: 'Lọc bài tập', text: 'Chỉ xem các bài còn hạn, đã hết hạn hoặc đang chờ chấm.' },
+  { to: '/teacher/homework', target: '.hw-row', title: 'Mở bài tập', text: 'Mỗi hàng ghi số em đã nộp và số bài chờ chấm. Bấm vào để xem bài làm và điểm.' },
 ];
 const TEACHER_STUDENTS: TourStep[] = [
   { target: T('ts-add'), title: 'Thêm học sinh', text: 'Tạo tài khoản mới cho học sinh.' },
   { target: T('ts-search'), title: 'Tìm học sinh', text: 'Gõ tên hoặc tên đăng nhập để tìm nhanh.' },
-  { target: T('ts-row'), title: 'Một học sinh', text: 'Xem lớp đang học, số điện thoại, và chỉ định hoặc chuyển lớp cho em.' },
+  { target: T('ts-row'), title: 'Một học sinh', text: 'Tên đăng nhập, lớp đang học và số điện thoại phụ huynh.' },
+  { target: `${T('ts-row')} button`, title: 'Nút đổi lớp', text: 'Chuyển em sang lớp khác, hoặc chỉ định lớp nếu em chưa có lớp nào.' },
 ];
 const EXAMS_TEACHER = adminSteps('/admin/exams');
 
@@ -155,7 +186,10 @@ const EXAMS_TEACHER = adminSteps('/admin/exams');
 const STUDENT_CLASS: TourStep[] = [
   { target: T('sc-score'), title: 'Điểm và xếp hạng', text: 'Điểm trung bình và thứ hạng của em trong tháng này. Sang tháng mới sẽ tính lại từ đầu.' },
   { target: T('sc-tabs'), title: 'Ba mục của lớp', text: 'Nội dung bài học, bài tập cần làm và bảng xếp hạng.' },
-  { press: T('sc-tab:content'), target: T('sc-group'), title: 'Chương học', text: 'Bấm vào chương để xem bài giảng và bài tập, kể cả bài đã có điểm.' },
+  { press: T('sc-tab:content'), target: T('sc-group'), title: 'Chương học', text: 'Bấm vào tên chương để mở các bài giảng và bài tập bên trong.' },
+  { press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-lessons')], target: `${T('sc-lesson-list')} > :first-child button`, title: 'Nút Xem bài', text: 'Bấm Xem bài để xem video và tài liệu thầy cô đăng.' },
+  { press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-homeworks')], target: `${T('sc-homework-list')} > :first-child`, title: 'Xem từng bài tập', text: 'Tên bài, hạn nộp, điểm và lời nhận xét sau khi chấm.' },
+  { press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-homeworks')], target: `${T('sc-homework-list')} > :first-child ${T('sc-actions')}`, title: 'Các nút của bài', text: 'Xem đề, xem lại bài đã nộp, bài thầy chấm và đáp án. Bài còn hạn thì có nút Nộp bài.' },
   { press: T('sc-tab:todo'), target: T('sc-hw'), title: 'Bài cần làm', text: 'Ghi rõ hạn nộp và các phần phải làm. Quá hạn mà chưa nộp thì tính 0 điểm.' },
   { press: T('sc-tab:todo'), target: T('sc-submit'), title: 'Nộp bài', text: 'Điền đáp án, chụp ảnh hoặc chọn file bài làm rồi nộp. AI chấm và trả điểm sau ít phút.' },
   { target: T('sc-tab:ranking'), title: 'Xếp hạng', text: 'Xem thứ hạng của cả lớp theo từng tháng.' },
@@ -186,6 +220,7 @@ function homeSteps(role: string | undefined): TourStep[] {
     { target: ['.xs-bar', '.xs-icon-btn'], title: 'Tìm đề', text: 'Gõ tên đề, lớp hoặc chủ đề để tìm nhanh trong kho đề.' },
     { target: '.exam-menu-bar', title: 'Kho đề theo lớp', text: 'Chọn lớp rồi chọn loại đề để xem và tải về.' },
     { target: T('exam-grading'), title: 'Chấm thử bằng AI', text: 'Tải đáp án và bài làm lên, AI chấm điểm, sửa bút đỏ và viết nhận xét.' },
+    { target: '#tin-tuc', title: 'Tin mới', text: 'Thông báo và bài viết của trung tâm. Bấm vào tiêu đề để đọc.' },
     { target: '#khoa-hoc h2', title: 'Khóa học', text: 'Xem các khóa đang mở và gửi đăng ký học.' },
     ...(isStaff(role) ? [] : [CONTACT]),
   ];
@@ -212,6 +247,7 @@ const REGISTER: TourStep[] = [
 // Trang Tài khoản dùng chung cho mọi vai trò; ô nào vai trò đó không có (VIP, file, khóa học, xóa tài khoản…) thì tự bỏ qua
 const ACCOUNT: TourStep[] = [
   { target: '.acc-hero', title: 'Tài khoản của bạn', text: 'Tên, vai trò và tên đăng nhập của tài khoản đang dùng.' },
+  { target: T('acc-upgrade'), title: 'Nâng cấp VIP', text: 'Bấm để xem từng gói: giá, số ngày dùng và quyền lợi đi kèm.' },
   { target: T('acc-enter'), title: 'Vào khu làm việc', text: 'Bấm để về trang Tổng quan của tài khoản này.' },
   { target: T('acc-name'), title: 'Đổi họ tên', text: 'Sửa lại họ tên rồi bấm Lưu. Tên mới hiện ngay ở mọi trang.' },
   { target: T('acc-info'), title: 'Thông tin đăng nhập', text: 'Email, tên đăng nhập và vai trò của tài khoản này.' },
@@ -234,6 +270,7 @@ const EXAM: TourStep[] = [
   { target: T('ed-download'), title: 'Tải đề', text: 'Các bản tải về của đề này và ai được tải.' },
   { target: '.zoom-pill-btn', title: 'Phóng to đề', text: 'Phóng to, thu nhỏ hoặc xem toàn màn hình.' },
 ];
+const QUOTA: TourStep = { target: T('trial-quota'), title: 'Lượt chấm còn lại', text: 'Mỗi học sinh tính 1 lượt AI chấm bài. Xem ở đây trước khi chấm cả lớp.' };
 const TRIAL_GATE: TourStep = { target: T('trial-gate'), title: 'Mở khóa phần chấm thử', text: 'Đăng nhập và liên kết Google xong thì mục này tự mở ra để dùng.' };
 const TRIAL: [slug: string, label: string, text: string][] = [
   ['cham-nhanh', 'Chấm nhanh', 'Tải đáp án và bài làm của cả lớp một lượt, AI tự chia bài theo từng em rồi chấm.'],
@@ -249,10 +286,10 @@ const PUBLIC_PAGES: Page[] = [
   { id: 'account', label: 'Tài khoản', at: is('/tai-khoan'), steps: ACCOUNT, menu: 'account', open: '/tai-khoan' },
   { id: 'exam-list', label: 'Kho đề', at: is('/de-thi'), steps: EXAM_LIST, menu: 'exams', open: '/de-thi' },
   { id: 'exam', label: 'Xem đề', at: (p) => /^\/de-thi\/\d+$/.test(p), steps: EXAM },
-  { id: 'trial-detail', label: 'Kết quả chấm nhanh', at: (p) => p.startsWith('/cham-thu/cham-nhanh/'), steps: [TRIAL_GATE, ...QUICK_DETAIL] },
+  { id: 'trial-detail', label: 'Kết quả chấm nhanh', at: (p) => p.startsWith('/cham-thu/cham-nhanh/'), steps: [TRIAL_GATE, QUOTA, ...QUICK_DETAIL], ready: '.quick-score-pill, ' + T('trial-gate') },
   ...TRIAL.map(([slug, label, text]): Page => ({
     id: 'trial:' + slug, label, at: is('/cham-thu/' + slug), menu: 'trial', open: '/cham-thu/' + slug,
-    steps: [{ target: '.trial-tabs .active', title: label, text }, TRIAL_GATE, ...(slug === 'cham-nhanh' ? QUICK : TRIAL_TABS[slug] || [])],
+    steps: [{ target: '.trial-tabs .active', title: label, text }, TRIAL_GATE, QUOTA, ...(slug === 'cham-nhanh' ? QUICK : TRIAL_TABS[slug] || [])],
   })),
   { id: 'news-list', label: 'Tin tức', at: is('/tin-tuc'), steps: NEWS_LIST, menu: 'news', open: '/tin-tuc' },
   { id: 'news', label: 'Đọc tin', at: (p) => p.startsWith('/tin-tuc/'), steps: NEWS_DETAIL },
@@ -265,11 +302,11 @@ const PUBLIC_PAGES: Page[] = [
 ];
 
 const TEACHER_PAGES: Page[] = [
-  { id: 'home', label: 'Tổng quát', at: is('/teacher'), steps: TEACHER, menu: '/teacher', open: '/teacher' },
+  { id: 'home', label: 'Tổng quan', at: is('/teacher'), steps: TEACHER, menu: '/teacher', open: '/teacher' },
   { id: 'homework', label: 'Chấm bài theo lớp', at: is('/teacher/homework'), steps: HOMEWORK, menu: '/teacher/homework', open: '/teacher/homework' },
   { id: 'hw-detail', label: 'Trong một bài tập', at: (p) => /^\/teacher\/homework\/\d+$/.test(p), steps: HW_DETAIL, menu: '/teacher/homework', open: '/teacher/homework/:hw' },
-  { id: 'quick', label: 'Chấm nhanh', at: is('/teacher/homework/cham-nhanh'), steps: QUICK, menu: '/teacher/homework', open: '/teacher/homework/cham-nhanh' },
-  { id: 'quick-detail', label: 'Kết quả chấm nhanh', at: (p) => p.startsWith('/teacher/homework/cham-nhanh/'), steps: QUICK_DETAIL },
+  { id: 'quick', label: 'Chấm nhanh', at: is('/teacher/homework/cham-nhanh'), steps: [{ target: '.quick-tabs', title: 'Hai cách chấm', text: 'Đang ở Chấm nhanh. Bấm Theo lớp để về các bài đã giao cho lớp.' }, ...QUICK], menu: '/teacher/homework', open: '/teacher/homework/cham-nhanh' },
+  { id: 'quick-detail', label: 'Kết quả chấm nhanh', at: (p) => p.startsWith('/teacher/homework/cham-nhanh/'), steps: QUICK_DETAIL, ready: '.quick-score-pill' },
   { id: 'courses', label: 'Tạo khóa học', at: is('/teacher/courses'), steps: COURSE_NEW, form: 'course-new', menu: '/teacher/courses', open: '/teacher/courses' },
   { id: 'course', label: 'Thêm lớp trong khóa học', at: (p) => p.startsWith('/teacher/courses/'), steps: CLASS_NEW, form: 'class-new', menu: '/teacher/courses', open: '/teacher/courses/:course' },
   { id: 'class', label: 'Trong một lớp', at: (p) => p.startsWith('/teacher/classes/'), steps: CLASS, menu: '/teacher/courses', open: '/teacher/classes/:class' },
@@ -310,8 +347,11 @@ function pagesFor(role: string | undefined): Page[] {
 }
 
 // Hướng dẫn của đúng trang đang mở (không rời trang). Trang chưa có phần riêng → chỉ giới thiệu nút hỗ trợ.
+// Phần Chấm bài còn khóa (chưa đăng nhập / chưa liên kết Google) thì tính là hướng dẫn khác, để mở khóa xong vẫn được xem phần thật.
 export function pageTour(role: string | undefined, pathname: string): Tour {
-  return pagesFor(role).find((t) => t.at(pathname)) || { id: 'other', label: '', steps: [DOCK] };
+  const page = pagesFor(role).find((t) => t.at(pathname));
+  if (page?.id.startsWith('trial') && document.querySelector(T('trial-gate'))) return { ...page, id: 'trial-gate' };
+  return page || { id: 'other', label: '', steps: [DOCK] };
 }
 
 export type GuideMenuItem = { label: string; tours: Tour[] }; // 1 hướng dẫn: bấm là xem luôn; nhiều: bung ra các trang con
@@ -332,6 +372,7 @@ export function guideMenu(role: string | undefined, pathname: string, titles: Ho
 
 // Hướng dẫn mở từ trong hộp thoại đang điền: chỉ các ô của hộp đó, không mở/đóng/chuyển trang (giữ nguyên chữ đang gõ)
 export function formTour(id: string): Tour | null {
+  if (id === 'graded') return { id: 'form:graded', label: '', steps: GRADED_VIEW };
   const steps = id === 'course-new' ? COURSE_NEW : id === 'class-new' ? CLASS_NEW : id === 'hw-new' ? HW_NEW
     : adminSteps(id); // hộp thoại ở trang quản trị: mã = đường dẫn trang
   const inside = steps.filter((s) => s.form).map(({ target, title, text }) => ({ target, title, text }));
@@ -340,7 +381,9 @@ export function formTour(id: string): Tour | null {
 
 // Điền lớp / khóa / bài thật vào đường dẫn; tài khoản chưa có lớp hoặc bài tập → null
 export const needsIds = (t: Tour) => t.steps.some((s) => /:(course|class|hw)\b/.test(s.to || ''));
-export function withIds(t: Tour, ids: TourIds): Tour | null {
+// Bước cần ví dụ một lớp ("?lop=:class") mà tài khoản chưa có lớp → bỏ riêng bước đó
+export function withIds(tour: Tour, ids: TourIds): Tour | null {
+  const t = { ...tour, steps: tour.steps.filter((s) => ids.class != null || !s.to?.includes('?lop=:class')) };
   let ok = true;
   const steps = t.steps.map((s) => (s.to ? { ...s, to: s.to.replace(/:(course|class|hw)\b/g, (_, k: keyof TourIds) => { if (ids[k] == null) ok = false; return String(ids[k]); }) } : s));
   return ok ? { ...t, steps } : null;

@@ -1,5 +1,7 @@
 // Kiểu dữ liệu + tiện ích dùng chung cho thanh toán QR, VIP và quyền tải file đề.
 
+export const VIP_CHANGED = 'vip-changed'; // phát khi vừa thanh toán xong → nút mời nâng cấp VIP tự ẩn
+
 export type AccessFlag = 'guest' | 'account' | 'student' | 'vip' | 'buy';
 export type FileAccess = {
   has_file: boolean; allowed: boolean; via: string | null; flags: AccessFlag[]; price: number | null;

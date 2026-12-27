@@ -27,9 +27,30 @@ export const TEACHER_HOME: TourStep[] = [
 
 export const QUICK_DETAIL: TourStep[] = [
   {
+    target: T('pg-qd-rename'),
+    title: 'Đổi tên đợt',
+    text: 'Đặt lại tên cho dễ nhớ, ví dụ: Kiểm tra 15 phút lớp 6A.',
+  },
+  {
+    target: ['.quick-note-toggle', '.quick-detail-note'],
+    title: 'Câu lệnh cho AI',
+    text: 'Dặn thêm cách chấm. Áp dụng cho các bài chấm sau hoặc khi bấm Chấm lại.',
+  },
+  {
+    target: T('pg-qd-add'),
+    title: 'Thêm ảnh bài làm',
+    text: 'Còn thiếu bài của em nào thì tải thêm vào đợt này, không cần tạo đợt mới.',
+  },
+  {
     target: T('pg-qd-tabs'),
     title: 'Các mục xem kết quả',
     text: 'Chuyển giữa Tất cả, Cần xem lại, Chưa chấm, Nhận xét và Thống kê của đợt chấm này.',
+  },
+  {
+    press: T('pg-qd-tab-all'),
+    target: '.quick-search-bar',
+    title: 'Tìm và sắp xếp',
+    text: 'Tìm theo tên hoặc lớp, xếp danh sách theo tên hoặc theo điểm.',
   },
   {
     press: T('pg-qd-tab-all'),
@@ -40,8 +61,20 @@ export const QUICK_DETAIL: TourStep[] = [
   {
     press: T('pg-qd-tab-all'),
     target: '.quick-table tbody tr:first-child',
-    title: 'Xem và sửa từng bài',
-    text: 'Bấm Xem bài chấm hoặc Bài gốc để mở ảnh bài; dùng Sửa điểm, Chấm lại hay đổi tên ngay trên dòng.',
+    title: 'Từng học sinh',
+    text: 'Mỗi hàng một em: tên, trạng thái, điểm và nhận xét. Bấm bút chì cạnh tên để sửa nếu AI đọc sai.',
+  },
+  {
+    press: T('pg-qd-tab-all'),
+    target: '.quick-table .hd-files button',
+    title: 'Nút Xem bài chấm',
+    text: 'Mở bài đã sửa bút đỏ của em. Nút Bài gốc bên cạnh để xem ảnh chưa chấm.',
+  },
+  {
+    press: T('pg-qd-tab-all'),
+    target: '.quick-table .quick-row-actions',
+    title: 'Sửa điểm, chấm lại',
+    text: 'Sửa điểm và nét bút đỏ, cho AI chấm lại, chuyển trang sang em khác hoặc xóa bài.',
   },
   {
     target: T('pg-qd-tab-feedback'),
@@ -62,6 +95,35 @@ export const QUICK_DETAIL: TourStep[] = [
     target: T('pg-qd-excel'),
     title: 'Xuất Excel',
     text: 'Tải bảng điểm gồm họ tên, lớp, điểm và nhận xét của cả đợt về máy.',
+  },
+];
+
+// Khung xem bài đã chấm (FileViewer, AllPapersViewer)
+export const GRADED_VIEW: TourStep[] = [
+  {
+    target: T('fv-page'),
+    title: 'Bài đã chấm',
+    text: 'Bài làm của học sinh kèm nét bút đỏ AI đã sửa. Cuộn lên xuống để xem hết trang.',
+  },
+  {
+    target: T('fv-thumbs'),
+    title: 'Chuyển trang',
+    text: 'Bài có nhiều trang thì bấm ảnh nhỏ ở đây, hoặc hai mũi tên hai bên, để sang trang khác.',
+  },
+  {
+    target: T('fv-zoom'),
+    title: 'Phóng to, thu nhỏ',
+    text: 'Bấm để nhìn rõ từng nét chữ và chỗ được sửa.',
+  },
+  {
+    target: T('fv-save'),
+    title: 'Tải về',
+    text: 'Lưu bài đã chấm về máy để in hoặc gửi cho học sinh, phụ huynh.',
+  },
+  {
+    target: T('fv-close'),
+    title: 'Đóng',
+    text: 'Trở lại bảng điểm để xem nhận xét, điểm từng câu hoặc mở bài của em khác.',
   },
 ];
 
@@ -222,6 +284,11 @@ export const TRIAL_TABS: Record<string, TourStep[]> = {
       target: T('pg-ts-select'),
       title: 'Chọn đề',
       text: 'Chọn đề đã có bài chấm để xem bài tập cá nhân hóa AI soạn cho từng học sinh.',
+    },
+    {
+      target: T('pg-ts-make'),
+      title: 'AI soạn bài',
+      text: 'Đề đã chấm mà chưa có bài luyện thì bấm nút này, AI soạn riêng theo lỗi sai của từng em.',
     },
     {
       target: T('pg-ts-student'),

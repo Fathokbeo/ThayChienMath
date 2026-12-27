@@ -39,7 +39,7 @@ export default function AdminDashboard() {
       <PageHeader eyebrow={todayLabel()} title={`${greeting()}, ${user?.full_name}`} subtitle="Toàn cảnh trung tâm và những việc cần xử lý." />
 
       {newRegs > 0 && (
-        <Link to="/admin/registrations" className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0.95rem 1.15rem', marginBottom: '1.5rem', textDecoration: 'none', color: 'inherit', background: '#FBEEE6' }}>
+        <Link to="/admin/registrations" data-tour="ad-dash-newreg" className="card" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '0.95rem 1.15rem', marginBottom: '1.5rem', textDecoration: 'none', color: 'inherit', background: '#FBEEE6' }}>
           <span style={{ width: 38, height: 38, borderRadius: 11, background: '#fff', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <ClipboardCheck size={19} color="#B8673E" />
           </span>

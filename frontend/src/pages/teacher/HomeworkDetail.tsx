@@ -239,7 +239,7 @@ export default function HomeworkDetail() {
       </div>
 
       {/* Info cards */}
-      <div className="stat-grid" style={{ marginBottom: '1.5rem' }}>
+      <div className="stat-grid" data-tour="hd-stats" style={{ marginBottom: '1.5rem' }}>
         <div className="stat-card">
           <div className="stat-icon" style={{ background: '#E6F0F3' }}><Users size={18} color="#2F6F82" /></div>
           <div><div className="stat-value" style={{ color: '#2F6F82' }}>{submittedCount}/{roster.length}</div><div className="stat-label">Đã nộp</div></div>

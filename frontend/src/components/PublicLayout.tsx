@@ -212,7 +212,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                         </Link>
                       )}
                       <Link to="/tai-khoan" className="menu-item" role="menuitem" onClick={() => setAccountOpen(false)}>
-                        <UserCog size={17} /> Quản lý tài khoản
+                        <UserCog size={17} /> {user?.role === 'guest' ? 'Tài khoản' : 'Quản lý tài khoản'}
                       </Link>
                       <button className="menu-item" role="menuitem" style={{ color: '#B04A2A' }} onClick={handleLogout}>
                         <LogOut size={17} color="#B04A2A" /> Đăng xuất

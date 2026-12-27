@@ -8,6 +8,11 @@ export const ADMIN_PAGES: { path: string; label: string; steps: TourStep[] }[] =
     label: 'Tổng quan',
     steps: [
       {
+        target: T('ad-dash-newreg'),
+        title: 'Đơn đăng ký mới',
+        text: 'Có phụ huynh vừa đăng ký thì ô này hiện lên. Bấm vào để xem và gọi xác nhận.',
+      },
+      {
         target: T('ad-dash-stats'),
         title: 'Số liệu trung tâm',
         text: 'Tổng số học sinh, giáo viên, khóa học, lớp học, bài tập và bài nộp. Bấm vào thẻ có liên kết để mở danh sách.',
@@ -21,6 +26,26 @@ export const ADMIN_PAGES: { path: string; label: string; steps: TourStep[] }[] =
         target: T('ad-dash-ai'),
         title: 'Chi phí AI chấm bài',
         text: 'Theo dõi tiền AI trong tháng, đổi trần ngân sách, cài khóa API Claude, chọn model và bật chấm theo lô.',
+      },
+      {
+        target: T('ad-dash-trial'),
+        title: 'Lượt AI chấm dùng thử',
+        text: 'Đặt số lượt miễn phí cho tài khoản thường và mức tối thiểu của VIP, rồi bấm Lưu.',
+      },
+      {
+        target: T('ad-dash-plans'),
+        title: 'Sửa nhanh từng gói VIP',
+        text: 'Đổi lượt AI chấm, lượt tải file Word và giá của từng gói, rồi bấm Lưu các gói. Giá mới hiện ngay cho khách.',
+      },
+      {
+        target: T('ad-dash-trial-users'),
+        title: 'Người đã dùng thử',
+        text: 'Xem mỗi người đã dùng bao nhiêu lượt. Sửa số lượt hoặc đặt lại về 0 khi cần cho thêm.',
+      },
+      {
+        target: T('pg-th-classes'),
+        title: 'Các lớp học',
+        text: 'Sĩ số, số bài tập, điểm trung bình tháng và hạn gần nhất của từng lớp. Bấm vào lớp để mở.',
       },
     ],
   },
@@ -44,6 +69,18 @@ export const ADMIN_PAGES: { path: string; label: string; steps: TourStep[] }[] =
         target: T('ad-reg-first'),
         title: 'Xử lý từng đơn',
         text: 'Xem thông tin học sinh, bấm số điện thoại để gọi, đổi trạng thái và ghi chú nội bộ ngay trên thẻ.',
+      },
+      {
+        press: T('ad-reg-tab-regs'),
+        target: T('ad-reg-status'),
+        title: 'Xử lý đơn',
+        text: 'Đổi trạng thái (Mới, Đã liên hệ, Đã xếp lớp, Hủy) và ghi chú nội bộ. Phụ huynh không thấy ghi chú này.',
+      },
+      {
+        press: T('ad-reg-tab-slots'),
+        target: T('ad-reg-slot-first'),
+        title: 'Một ca thi thử',
+        text: 'Xem số chỗ đã đăng ký. Ba nút bên phải để ẩn, sửa hoặc xóa ca này.',
       },
       {
         press: T('ad-reg-tab-slots'),
@@ -246,6 +283,11 @@ export const ADMIN_PAGES: { path: string; label: string; steps: TourStep[] }[] =
         text: 'Chọn ai được tải bản PDF và Word/PowerPoint: Chỉ xem, miễn phí, VIP hoặc bán lẻ kèm giá.',
       },
       {
+        target: '.exam-menu',
+        title: 'Lọc theo lớp và loại đề',
+        text: 'Chọn lớp rồi loại đề để xem hoặc đăng đề đúng chỗ. Bấm Tất cả để bỏ lọc.',
+      },
+      {
         target: T('ad-exam-list'),
         title: 'Danh sách đề thi',
         text: 'Xem đề theo bộ lọc, bấm tên để mở xem trước, hoặc dùng nút ẩn/hiện, sửa và xóa ở bên phải.',
@@ -291,6 +333,11 @@ export const ADMIN_PAGES: { path: string; label: string; steps: TourStep[] }[] =
         target: '.rte',
         title: 'Khung soạn nội dung',
         text: 'Soạn nội dung bài, định dạng chữ, thêm tiêu đề phụ, danh sách, chèn ảnh hoặc video vào giữa bài.',
+      },
+      {
+        target: T('ad-news-active'),
+        title: 'Hiện hoặc ẩn bài',
+        text: 'Bấm để ẩn bài khỏi trang ngoài khi chưa muốn cho xem, bấm lại để hiện.',
       },
       {
         target: T('ad-news-save'),
