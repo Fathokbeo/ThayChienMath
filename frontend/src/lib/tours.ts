@@ -180,15 +180,17 @@ const PARENT_NEWS: TourStep[] = [
 
 // ── Trang công khai (mọi người xem được) ──
 const CONTACT: TourStep = { target: [T('contact-cards'), '#contact'], title: 'Liên hệ', text: 'Địa chỉ, số điện thoại và giờ học của trung tâm. Bấm vào số để gọi.' };
+const isStaff = (role: string | undefined) => role === 'teacher' || role === 'admin'; // menu của giáo viên, admin không có mục Liên hệ
 function homeSteps(role: string | undefined): TourStep[] {
   const steps: TourStep[] = [
     { target: ['.xs-bar', '.xs-icon-btn'], title: 'Tìm đề', text: 'Gõ tên đề, lớp hoặc chủ đề để tìm nhanh trong kho đề.' },
     { target: '.exam-menu-bar', title: 'Kho đề theo lớp', text: 'Chọn lớp rồi chọn loại đề để xem và tải về.' },
     { target: T('exam-grading'), title: 'Chấm thử bằng AI', text: 'Tải đáp án và bài làm lên, AI chấm điểm, sửa bút đỏ và viết nhận xét.' },
     { target: '#khoa-hoc h2', title: 'Khóa học', text: 'Xem các khóa đang mở và gửi đăng ký học.' },
-    CONTACT,
+    ...(isStaff(role) ? [] : [CONTACT]),
   ];
   if (!role) steps.push({ target: T('pub-login'), title: 'Đăng nhập', text: 'Học sinh, phụ huynh và giáo viên dùng tài khoản trung tâm cấp. Khách có thể đăng ký miễn phí.' });
+  else if (isStaff(role)) steps.push({ target: '.pub-account', title: 'Tài khoản của bạn', text: 'Đổi mật khẩu, họ tên và liên kết Google.' });
   else steps.push({ target: T('pub-account'), title: 'Tài khoản của bạn', text: 'Xem đề đã tải, đổi mật khẩu và thông tin cá nhân.' });
   return [...steps, DOCK_LIST];
 }
@@ -207,11 +209,21 @@ const REGISTER: TourStep[] = [
   { target: 'form', title: 'Tạo tài khoản miễn phí', text: 'Điền họ tên, email và mật khẩu từ 6 ký tự. Email chính là tên đăng nhập.' },
   DOCK,
 ];
+// Trang Tài khoản dùng chung cho mọi vai trò; ô nào vai trò đó không có (VIP, file, khóa học, xóa tài khoản…) thì tự bỏ qua
 const ACCOUNT: TourStep[] = [
-  { target: '.acc-hero', title: 'Tài khoản', text: 'Thông tin tài khoản đang đăng nhập và nút đăng xuất.' },
-  { target: '.acc-grid > :nth-child(1)', title: 'Thông tin tài khoản', text: 'Sửa họ tên rồi bấm Lưu.' },
-  { target: '.acc-grid > :nth-child(2)', title: 'Mật khẩu', text: 'Đổi mật khẩu đăng nhập ở đây.' },
-  { target: '.acc-grid > :nth-child(3)', title: 'Liên kết Google', text: 'Liên kết để lần sau đăng nhập bằng Google, không phải nhớ mật khẩu.' },
+  { target: '.acc-hero', title: 'Tài khoản của bạn', text: 'Tên, vai trò và tên đăng nhập của tài khoản đang dùng.' },
+  { target: T('acc-enter'), title: 'Vào khu làm việc', text: 'Bấm để về trang Tổng quan của tài khoản này.' },
+  { target: T('acc-name'), title: 'Đổi họ tên', text: 'Sửa lại họ tên rồi bấm Lưu. Tên mới hiện ngay ở mọi trang.' },
+  { target: T('acc-info'), title: 'Thông tin đăng nhập', text: 'Email, tên đăng nhập và vai trò của tài khoản này.' },
+  { target: T('acc-pw-now'), title: 'Mật khẩu hiện tại', text: 'Bấm Xem để hiện mật khẩu đang dùng, phòng khi quên.' },
+  { target: T('acc-pw-new'), title: 'Đặt mật khẩu mới', text: 'Nhập mật khẩu mới hai lần giống nhau, từ 6 ký tự, rồi bấm Đặt mật khẩu mới.' },
+  { target: T('acc-google'), title: 'Liên kết Google', text: 'Liên kết một lần, lần sau bấm nút Google là vào, không phải nhớ mật khẩu.' },
+  { target: T('acc-vip'), title: 'Gói VIP', text: 'Xem hạn dùng và số lượt còn lại của tài khoản.' },
+  { target: T('acc-files'), title: 'File của bạn', text: 'Các đề đã mở khóa. Bấm vào đề để mở và tải lại bất cứ lúc nào.' },
+  { target: T('acc-courses'), title: 'Khóa học đang học', text: 'Các lớp đang tham gia. Bấm vào để mở lớp.' },
+  { target: T('acc-orders'), title: 'Lịch sử thanh toán', text: 'Mã đơn, số tiền và trạng thái từng lần thanh toán.' },
+  { target: T('acc-delete'), title: 'Xóa tài khoản', text: 'Xóa vĩnh viễn tài khoản và dữ liệu. Web hỏi lại một lần nữa trước khi xóa.' },
+  { target: T('acc-logout'), title: 'Đăng xuất', text: 'Nên đăng xuất khi dùng chung máy với người khác.' },
 ];
 const EXAM_LIST: TourStep[] = [
   { target: '.exam-menu-bar', title: 'Chọn lớp và loại đề', text: 'Bấm vào lớp để mở danh sách loại đề, ví dụ đề giữa kỳ, cuối kỳ.' },
@@ -303,17 +315,17 @@ export function pageTour(role: string | undefined, pathname: string): Tour {
 }
 
 export type GuideMenuItem = { label: string; tours: Tour[] }; // 1 hướng dẫn: bấm là xem luôn; nhiều: bung ra các trang con
-// Danh sách ở trang Tổng quan / trang chủ: đúng các mục trên thanh menu. Trang khác → null (bấm là xem luôn trang đó).
+// Danh sách ở trang Tổng quan / trang chủ: đúng các mục trên thanh menu, thêm trang Tài khoản. Trang khác → null (bấm là xem luôn trang đó).
 export function guideMenu(role: string | undefined, pathname: string, titles: HomeTitles): GuideMenuItem[] | null {
   const pages = pagesFor(role);
   const under = (menu: string): Tour[] => pages.filter((t) => t.menu === menu)
     .map(({ id, label, form, steps, open }) => ({ id, label, form, steps: steps.map((s, i) => (i ? s : { ...s, to: open })) }));
   let items: [label: string, menu: string][];
   if (pathname === '/') {
-    items = [['Trang chủ', 'home'], [titles.exams, 'exams'], ['Chấm bài', 'trial'], [titles.news, 'news'], [titles.courses, 'courses'], ['Liên hệ', 'contact'],
+    items = [['Trang chủ', 'home'], [titles.exams, 'exams'], ['Chấm bài', 'trial'], [titles.news, 'news'], [titles.courses, 'courses'], ...(isStaff(role) ? [] : [['Liên hệ', 'contact'] as [string, string]]),
       role ? ['Tài khoản', 'account'] : ['Đăng nhập', 'login']];
   } else if (role && pathname === `/${role}`) {
-    items = navItemsFor(role).map((n) => [n.label, n.to]);
+    items = [...navItemsFor(role).map((n): [string, string] => [n.label, n.to]), ['Tài khoản của tôi', 'account']];
   } else return null;
   return items.map(([label, menu]) => ({ label, tours: under(menu) })).filter((m) => m.tours.length);
 }

@@ -65,7 +65,8 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
   };
   // Tên các mục theo cài đặt của admin (Đề / Tin tức / Khóa học)
   const titles = homeTitlesFrom(settings);
-  const homeMenu = HOME_MENU.map((it) => ({ ...it,
+  const isStaff = user?.role === 'teacher' || user?.role === 'admin'; // người của trung tâm: không cần mục Liên hệ trên menu
+  const homeMenu = HOME_MENU.filter((it) => !(isStaff && it.to === '#contact')).map((it) => ({ ...it,
     label: it.to === '/de-thi' ? titles.exams : it.to === '/tin-tuc' ? titles.news : it.to === '/#khoa-hoc' ? titles.courses : it.label }));
   const [accountOpen, setAccountOpen] = useState(false); // menu tài khoản (đã đăng nhập)
   // Tài khoản khách: gộp + đồng bộ mức quan tâm (đề đã xem…) với máy chủ → gợi ý khóa học theo người, kể cả khi đổi máy
@@ -178,7 +179,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             </div>
 
             {/* Liên hệ: máy tính có nút riêng trên thanh; điện thoại nằm trong danh sách "Trang chủ" + nút gọi nổi góc phải */}
-            {!narrowNav && <a href="#contact" className="pub-btn pub-contact" data-tour="pub-contact">Liên hệ</a>}
+            {!narrowNav && !isStaff && <a href="#contact" className="pub-btn pub-contact" data-tour="pub-contact">Liên hệ</a>}
 
             {/* Đã đăng nhập (trừ tài khoản khách): nút vào hệ thống theo vai trò ngay trên thanh, không phải mở menu tài khoản.
                 Điện thoại chỉ còn biểu tượng */}

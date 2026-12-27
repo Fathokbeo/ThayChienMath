@@ -89,11 +89,11 @@ export default function GuideDock() {
   const autoFor = (id: string) => !!user && AUTO_ROLES.includes(user.role) && !!user.tours_seen
     && !user.tours_seen.includes(id) && !autoShown.has(`${user.id}|${id}`);
 
-  // Tự hiện ở lần đầu mở mỗi trang trong khu của vai trò. Chờ dữ liệu trang tải xong (số ô chỉ được không đổi nữa),
+  // Tự hiện ở lần đầu mở mỗi trang trong khu của vai trò và trang Tài khoản. Chờ dữ liệu trang tải xong (số ô chỉ được không đổi nữa),
   // đang có hộp thoại / màn hình khác thì chờ đóng rồi mới mở.
   useEffect(() => {
     if (loading || !user || tour) return;
-    const inArea = pathname === `/${user.role}` || pathname.startsWith(`/${user.role}/`);
+    const inArea = pathname === `/${user.role}` || pathname.startsWith(`/${user.role}/`) || pathname === '/tai-khoan';
     const page = pageTour(user.role, pathname);
     if (!inArea || page.id === 'other' || !autoFor(page.id)) return;
     let last = 0;

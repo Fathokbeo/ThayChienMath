@@ -170,6 +170,7 @@ export default function AccountPage() {
   const u = data?.user || user;
   const [avBg, avFg] = roleColors(u.role);
   const roleLabel = ROLE_LABEL[u.role] || u.role;
+  const isStaff = u.role === 'teacher' || u.role === 'admin'; // không mua file, không học khóa nào → ẩn VIP, file, khóa học, thanh toán
   const nameChanged = fullName.trim() !== (data?.user.full_name || user.full_name || '');
 
   return (
@@ -187,7 +188,7 @@ export default function AccountPage() {
           <div style={{ flex: 1, minWidth: 0 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <span className="badge badge-blue">{roleLabel}</span>
-              {data?.vip?.vip && <span className="vip-badge"><Crown size={11} /> VIP</span>}
+              {!isStaff && data?.vip?.vip && <span className="vip-badge"><Crown size={11} /> VIP</span>}
             </div>
             <h1 style={{ margin: '4px 0 4px', fontSize: isMobile ? '1.35rem' : '1.7rem', fontWeight: 800, letterSpacing: '-0.02em', wordBreak: 'break-word' }}>
               {u.full_name}
@@ -198,11 +199,11 @@ export default function AccountPage() {
           </div>
           <div className="acc-hero-actions">
             {u.role !== 'guest' && (
-              <Link to={`/${u.role}`} className="btn btn-primary" style={{ minHeight: 42 }}>
+              <Link to={`/${u.role}`} data-tour="acc-enter" className="btn btn-primary" style={{ minHeight: 42 }}>
                 <LayoutDashboard size={16} /> {ENTER_LABEL[u.role] || 'Vào hệ thống'}
               </Link>
             )}
-            <button type="button" className="btn btn-ghost" style={{ color: '#B04A2A', minHeight: 42 }} onClick={() => { logout(); navigate('/'); }}>
+            <button type="button" data-tour="acc-logout" className="btn btn-ghost" style={{ color: '#B04A2A', minHeight: 42 }} onClick={() => { logout(); navigate('/'); }}>
               <LogOut size={16} /> Đăng xuất
             </button>
           </div>
@@ -219,7 +220,7 @@ export default function AccountPage() {
             {/* 1. Thông tin tài khoản */}
             <div className="acc-card">
               <h2 className="acc-card-title"><UserIcon size={18} /> Thông tin tài khoản</h2>
-              <form onSubmit={saveProfile} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+              <form data-tour="acc-name" onSubmit={saveProfile} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
                 <label className="form-field">
                   <span>Họ và tên</span>
                   <div style={{ display: 'flex', gap: 8 }}>
@@ -230,7 +231,7 @@ export default function AccountPage() {
                   </div>
                 </label>
               </form>
-              <div className="acc-kv-list">
+              <div className="acc-kv-list" data-tour="acc-info">
                 <div className="acc-kv"><span>Email</span><b>{data.user.email || '—'}</b></div>
                 <div className="acc-kv"><span>Tên đăng nhập</span><b style={{ fontFamily: 'monospace' }}>{data.user.username}</b></div>
                 <div className="acc-kv"><span>Vai trò</span><b>{roleLabel}</b></div>
@@ -241,7 +242,7 @@ export default function AccountPage() {
             {/* 2. Mật khẩu */}
             <div className="acc-card">
               <h2 className="acc-card-title"><KeyRound size={18} /> Mật khẩu</h2>
-              <div className="acc-pw-current">
+              <div className="acc-pw-current" data-tour="acc-pw-now">
                 <span style={{ fontSize: '0.82rem', color: '#6E6E73' }}>Mật khẩu hiện tại</span>
                 {data.password.has_plain && data.password.plain ? (
                   <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginTop: 4 }}>
@@ -260,7 +261,7 @@ export default function AccountPage() {
                 )}
               </div>
 
-              <form onSubmit={savePassword} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
+              <form data-tour="acc-pw-new" onSubmit={savePassword} style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 14 }}>
                 <label className="form-field">
                   <span>Mật khẩu mới (tối thiểu 6 ký tự)</span>
                   <input className="input" type="password" autoComplete="new-password" minLength={6} maxLength={100}
@@ -279,13 +280,14 @@ export default function AccountPage() {
             </div>
 
             {/* 3. Liên kết Google */}
-            <div className="acc-card">
+            <div className="acc-card" data-tour="acc-google">
               <h2 className="acc-card-title">Liên kết Google</h2>
               <GoogleLinkPanel />
             </div>
 
+            {!isStaff && <>
             {/* 4. Gói VIP */}
-            <div className={`acc-card ${data.vip.vip ? 'acc-vip-on' : ''}`}>
+            <div data-tour="acc-vip" className={`acc-card ${data.vip.vip ? 'acc-vip-on' : ''}`}>
               <h2 className="acc-card-title"><Crown size={18} color="#B8673E" /> Gói VIP</h2>
               <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
                 <span className="myvip-icon"><Crown size={22} /></span>
@@ -310,7 +312,7 @@ export default function AccountPage() {
             </div>
 
             {/* 5. File đã mua */}
-            <div className="acc-card">
+            <div className="acc-card" data-tour="acc-files">
               <h2 className="acc-card-title"><FileText size={18} /> File đã mua ({data.files.length})</h2>
               {data.files.length === 0 ? (
                 <div className="acc-empty">
@@ -334,7 +336,7 @@ export default function AccountPage() {
             </div>
 
             {/* 6. Khóa học đang học */}
-            <div className="acc-card">
+            <div className="acc-card" data-tour="acc-courses">
               <h2 className="acc-card-title"><BookOpen size={18} /> Khóa học đang học ({data.courses.length})</h2>
               {data.courses.length === 0 ? (
                 <div className="acc-empty">
@@ -362,7 +364,7 @@ export default function AccountPage() {
             </div>
 
             {/* 7. Lịch sử thanh toán */}
-            <div className="acc-card acc-full">
+            <div className="acc-card acc-full" data-tour="acc-orders">
               <h2 className="acc-card-title"><Receipt size={18} /> Lịch sử thanh toán ({data.orders.length})</h2>
               {data.orders.length === 0 ? (
                 <div className="acc-empty">Chưa có giao dịch thanh toán nào.</div>
@@ -416,6 +418,8 @@ export default function AccountPage() {
               )}
             </div>
 
+            </>}
+
             {/* 8. Xóa tài khoản (chỉ dành cho khách) */}
             {data.user.role === 'guest' && <DeleteGuestAccountCard />}
           </div>
@@ -459,7 +463,7 @@ function DeleteGuestAccountCard() {
   };
 
   return (
-    <div className="acc-card acc-full">
+    <div className="acc-card acc-full" data-tour="acc-delete">
       <h2 className="acc-card-title" style={{ color: '#B04A2A' }}><Trash2 size={18} /> Xóa tài khoản</h2>
       <p style={{ margin: '0 0 12px', color: '#6E6E73', fontSize: '0.9rem', lineHeight: 1.55 }}>
         Xóa vĩnh viễn tài khoản khách này cùng dữ liệu gắn với nó (họ tên, email, liên kết Google, các khóa học bạn đã xem).

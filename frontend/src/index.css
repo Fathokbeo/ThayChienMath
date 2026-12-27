@@ -1601,10 +1601,24 @@ body:has(.modal-overlay, .safe-screen, .palette-overlay, .xs-sheet, .menu-panel)
 .tour-title { margin: 0 0 6px; font-size: 1.05rem; font-weight: 700; line-height: 1.3; color: var(--tc-ink, #1D1D1F); }
 .tour-text { margin: 0 0 14px; font-size: 0.9rem; line-height: 1.55; color: var(--tc-ink-2, #515154); }
 .tour-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 6px; }
-.tour-skip {
-  min-height: 40px; padding: 0 4px; border: none; background: none; cursor: pointer;
-  font-family: inherit; font-size: 0.84rem; color: var(--tc-ink-3, #86868B); white-space: nowrap;
+.tour-actions .tour-skip { min-height: 40px; padding: 0 12px; font-size: 0.86rem; white-space: nowrap; background: #fff; color: var(--tc-ink, #1D1D1F); border: 1px solid rgba(0, 0, 0, 0.22); box-shadow: none; }
+.tour-actions .tour-skip:hover { background: #F5F5F7; }
+.tour-x {
+  position: absolute; top: 6px; right: 6px; width: 40px; height: 40px; display: grid; place-items: center;
+  border: none; border-radius: 50%; background: none; cursor: pointer; color: var(--tc-ink-2, #515154);
 }
-.tour-skip:hover { color: var(--tc-ink, #1D1D1F); }
+.tour-x:hover { background: rgba(0, 0, 0, 0.06); }
+.tour-title { padding-right: 28px; }
+/* Ảnh demo: bấm nút đang giới thiệu thì mở ra gì */
+.tour-shot { display: block; width: 100%; margin: 0 0 14px; padding: 0; border: none; background: none; font-family: inherit; text-align: left; cursor: zoom-in; }
+.tour-shot-cap { display: flex; align-items: center; justify-content: space-between; gap: 6px; margin-bottom: 6px; font-size: 0.8rem; font-weight: 600; color: var(--tc-primary, #1F5C68); }
+.tour-shot-cap svg { flex-shrink: 0; }
+.tour-shot img { display: block; width: 100%; box-sizing: border-box; object-fit: cover; object-position: top; border: 1px solid rgba(0, 0, 0, 0.12); border-radius: 10px; background: #F5F5F7; }
+.tour-zoom {
+  position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px;
+  padding: calc(16px + var(--sa-top, 0px)) 16px calc(16px + var(--sa-bottom, 0px)); border: none; background: rgba(10, 18, 22, 0.88); cursor: zoom-out;
+  font-family: inherit; font-size: 0.9rem; color: #fff;
+}
+.tour-zoom img { max-width: min(100%, 1024px); max-height: calc(100% - 40px); min-height: 0; object-fit: contain; border-radius: 12px; }
 .tour-nav { display: flex; gap: 6px; margin-left: auto; }
 .tour-nav .btn { min-height: 40px; padding: 0 14px; font-size: 0.88rem; }

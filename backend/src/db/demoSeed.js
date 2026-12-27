@@ -113,8 +113,8 @@ function seedDemo(db) {
 
   db.transaction(() => {
     const teacherId = insUser.run(TEACHER.username, hash, PASSWORD, TEACHER.full_name, 'teacher', null).lastInsertRowid;
-    db.prepare("INSERT INTO users (username,password,plain_password,full_name,email,role) VALUES (?,?,?,?,?,'guest')")
-      .run(GUEST.username, hash, PASSWORD, GUEST.full_name, GUEST.username);
+    db.prepare("INSERT INTO users (username,password,plain_password,full_name,email,role,google_sub,google_email) VALUES (?,?,?,?,?,'guest',?,?)")
+      .run(GUEST.username, hash, PASSWORD, GUEST.full_name, GUEST.username, 'demo-google', GUEST.username); // coi như đã liên kết Google để thử được phần Chấm bài
     const courseId = db.prepare('INSERT INTO courses (title,description,created_by) VALUES (?,?,?)')
       .run('Toán THCS — Thầy Chiến', 'Lớp 6 và lớp 9: bài tập về nhà, kiểm tra, chấm điểm bằng AI', teacherId).lastInsertRowid;
     const assistantId = db.prepare('INSERT INTO assistants (full_name,phone) VALUES (?,?)').run('Trợ giảng 1', '0912 345 678').lastInsertRowid;

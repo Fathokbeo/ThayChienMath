@@ -1,7 +1,9 @@
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useLocation, useNavigate } from 'react-router-dom';
+import { X, ZoomIn } from 'lucide-react';
 import type { TourStep } from '../../lib/tours';
+import { shotFor, shotSrc } from '../../lib/tourShots';
 
 // Hướng dẫn dùng web: phủ tối cả trang, chỉ "khoét" sáng ô/nút đang giới thiệu, kèm hộp chú thích.
 // Dùng <dialog> showModal(): nằm trên mọi lớp khác, giữ focus bên trong, Esc = bỏ qua.
@@ -51,6 +53,9 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   const [activeKey, setActiveKey] = useState(0); // tăng mỗi lần một bước vừa hiện → cuộn + focus
   const [view, setView] = useState<View>({ hole: null, vw: window.innerWidth, vh: window.innerHeight });
   const [cardH, setCardH] = useState(0);
+  const [shotH, setShotH] = useState(0); // phần cao của ảnh minh họa trong hộp
+  const [zoom, setZoom] = useState(false); // đang xem ảnh minh họa cỡ lớn
+  const [badShot, setBadShot] = useState(''); // ảnh tải lỗi (mất mạng) → ẩn
 
   // Ref cho các xử lý bất đồng bộ (không bị giá trị cũ của closure)
   const listRef = useRef<TourStep[]>([]);
@@ -119,6 +124,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
 
   // Đi tới bước kế (dir 1) hoặc bước trước (dir -1); bước nào không tìm thấy đích thì bỏ hẳn
   const move = async (dir: 1 | -1) => {
+    setZoom(false);
     const op = ++opRef.current;
     setPending(true);
     let i = idxRef.current + dir;
@@ -212,6 +218,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   useLayoutEffect(() => {
     const h = cardRef.current?.offsetHeight ?? 0;
     if (h !== cardH) setCardH(h);
+    const s = cardRef.current?.querySelector<HTMLElement>('.tour-shot img')?.offsetHeight ?? 0;
+    if (s !== shotH) setShotH(s);
   });
 
   // Bước vừa hiện: cuộn đích vào tầm nhìn (luôn 'instant') rồi focus nút "Tiếp"
@@ -227,8 +235,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
         const top = 76, bottom = window.innerHeight - 90;
         if (r.left < 0 || r.right > window.innerWidth) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); // dải tab vuốt ngang
         if (r.top < top || r.bottom > bottom) {
-          if (r.height > bottom - top) {
-            // Đích cao hơn vùng nhìn: mép trên cách đỉnh 84px
+          if (r.height > bottom - top || shotFor(step)) {
+            // Đích cao hơn vùng nhìn, hoặc hộp có ảnh (cần nhiều chỗ bên dưới): mép trên cách đỉnh 84px
             const old = el.style.scrollMarginTop;
             el.style.scrollMarginTop = '84px';
             el.scrollIntoView({ block: 'start', inline: 'nearest', behavior: 'instant' });
@@ -245,6 +253,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   // Bàn phím: Esc = bỏ qua, → = tiếp, ← = lùi
   const keyRef = useRef<(e: KeyboardEvent) => void>(() => {});
   keyRef.current = (e: KeyboardEvent) => {
+    if (zoom) { if (e.key === 'Escape') { e.preventDefault(); setZoom(false); } return; }
     if (e.key === 'Escape') { e.preventDefault(); finish(); }
     else if (e.key === 'ArrowRight' && !pending && idx >= 0) { e.preventDefault(); move(1); }
     else if (e.key === 'ArrowLeft' && !pending && idx > 0) { e.preventDefault(); move(-1); }
@@ -258,8 +267,17 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   // ── Vị trí hộp chú thích ──
   const { hole: found, vw, vh } = view;
   let hole = found;
-  const W = Math.min(340, vw - 24);
+  const step = idx >= 0 ? list[idx] : undefined;
+  const last = idx === list.length - 1;
+  const narrow = vw < 768;
+  const found2 = shotFor(step);
+  const shot = found2 && shotSrc(found2, narrow) !== badShot ? found2 : null;
+  const next = shotFor(list[idx + 1]);
+  const W = Math.min(shot ? 380 : 340, vw - 24);
   const H = cardH;
+  // Ảnh co lại vừa khoảng trống lớn hơn ở trên / dưới đích, để hộp không che lên nút đang giới thiệu
+  const spare = (hole ? Math.max(vh - hole.y - hole.h, hole.y) : vh) - GAP * 2 - (H - shotH);
+  const imgMax = Math.round(Math.max(96, Math.min(narrow ? 230 : 210, spare)));
   const clampX = (x: number) => Math.max(GAP, Math.min(x, vw - GAP - W));
   let left: number, top: number;
   if (!hole) {
@@ -281,23 +299,29 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   // Kẹp trong khung nhìn, chừa vùng tai thỏ / thanh điều hướng của máy
   const topCss = `clamp(calc(${GAP}px + var(--sa-top, 0px)), ${Math.round(top)}px, calc(100dvh - ${GAP}px - var(--sa-bottom, 0px) - ${H}px))`;
 
-  const step = idx >= 0 ? list[idx] : undefined;
-  const last = idx === list.length - 1;
   const holeStyle = hole
     ? { left: hole.x, top: hole.y, width: hole.w, height: hole.h }
     : { left: vw / 2, top: vh / 2, width: 0, height: 0 };
 
   return createPortal(
     <dialog ref={dialogRef} className="tour" aria-labelledby={titleId}
-      onCancel={(e) => { e.preventDefault(); finish(); }}>
+      onCancel={(e) => { e.preventDefault(); if (zoom) setZoom(false); else finish(); }}>
       <div className={`tour-hole ${hole ? '' : 'is-empty'}`} style={holeStyle} />
       <div ref={cardRef} className="tour-card"
         style={{ width: W, left: Math.round(left), top: topCss, visibility: step ? 'visible' : 'hidden' }}>
+        <button type="button" className="tour-x" aria-label="Bỏ qua hướng dẫn" title="Bỏ qua hướng dẫn" onClick={finish}><X size={18} /></button>
         <div className="tour-count">{idx + 1}/{list.length}</div>
         <h2 id={titleId} className="tour-title">{step?.title}</h2>
         <p className="tour-text" aria-live="polite">{step?.text}</p>
+        {shot && (
+          <button type="button" className="tour-shot" onClick={() => setZoom(true)} aria-label={`Phóng to ảnh: ${shot.cap}`}>
+            <span className="tour-shot-cap">{shot.cap} <ZoomIn size={14} /></span>
+            <img key={shot.img} src={shotSrc(shot, narrow)} alt={shot.cap} style={{ maxHeight: imgMax, aspectRatio: narrow ? '390 / 420' : '16 / 9' }}
+              onError={() => setBadShot(shotSrc(shot, narrow))} />
+          </button>
+        )}
         <div className="tour-actions">
-          {!last && <button type="button" className="tour-skip" onClick={finish}>Bỏ qua hướng dẫn</button>}
+          {!last && <button type="button" className="btn btn-secondary tour-skip" onClick={finish}>Bỏ qua hướng dẫn</button>}
           <div className="tour-nav">
             {idx > 0 && <button type="button" className="btn btn-ghost" disabled={pending} onClick={() => move(-1)}>Quay lại</button>}
             <button ref={nextRef} type="button" className="btn btn-primary" disabled={pending} onClick={() => move(1)}>
@@ -306,6 +330,13 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
           </div>
         </div>
       </div>
+      {next && <link rel="preload" as="image" href={shotSrc(next, narrow)} />}
+      {zoom && shot && (
+        <button type="button" className="tour-zoom" onClick={() => setZoom(false)} aria-label="Đóng ảnh" autoFocus>
+          <span>{shot.cap} · bấm để đóng</span>
+          <img src={shotSrc(shot, narrow)} alt={shot.cap} />
+        </button>
+      )}
     </dialog>,
     document.body,
   );
