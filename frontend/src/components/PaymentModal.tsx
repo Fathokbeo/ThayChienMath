@@ -1,9 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
-import { CheckCircle2, Copy, Loader2, Smartphone } from 'lucide-react';
+import { CheckCircle2, Download, Loader2, Smartphone } from 'lucide-react';
 import api from '../lib/api';
 import Modal from './Modal';
-import { toast } from './Toast';
 import { vnd, type OrderRequest, type PaymentOrder } from '../lib/payments';
 
 const POLL_MS = 3000;
@@ -44,11 +43,10 @@ export default function PaymentModal({ request, onClose, onPaid }: { request: Or
     return () => clearInterval(t);
   }, [order, onPaid]);
 
-  const copy = (text: string, what: string) => navigator.clipboard?.writeText(text).then(() => toast.success(`Đã sao chép ${what}`), () => {});
   const paid = order?.status === 'paid';
 
   return (
-    <Modal open={!!request} onClose={onClose} title={paid ? 'Thanh toán thành công' : 'Thanh toán chuyển khoản'}
+    <Modal open={!!request} onClose={onClose} title={paid ? 'Thanh toán thành công' : 'Thanh toán bằng mã QR'}
       footer={<button className="btn btn-ghost" onClick={onClose}>{paid ? 'Xong' : 'Đóng'}</button>}>
       {error ? (
         <div className="pay-error">{error}</div>
@@ -74,17 +72,15 @@ export default function PaymentModal({ request, onClose, onPaid }: { request: Or
           <div className="pay-qr">
             {qrImg ? <img src={qrImg} alt={`Mã QR chuyển ${vnd(order.amount)}`} /> : <Loader2 size={26} className="spin" />}
           </div>
+          {qrImg && <a href={qrImg} download={`QR-${order.code}.png`} className="btn btn-outline btn-sm pay-save"><Download size={14} /> Lưu ảnh QR</a>}
           <div className="pay-hint"><Smartphone size={15} /> Mở app ngân hàng → <b>Quét mã QR</b> → kiểm tra rồi xác nhận chuyển</div>
           <div className="pay-rows">
             <div className="pay-row"><span>Ngân hàng</span><b>{order.bank.name || order.bank.bin}</b></div>
-            <div className="pay-row"><span>Số tài khoản</span><b>{order.bank.account}</b>
-              <button type="button" onClick={() => copy(order.bank.account, 'số tài khoản')} aria-label="Sao chép số tài khoản"><Copy size={14} /></button></div>
+            <div className="pay-row"><span>Số tài khoản</span><b>{order.bank.account}</b></div>
             <div className="pay-row"><span>Chủ tài khoản</span><b>{order.bank.account_name}</b></div>
-            <div className="pay-row"><span>Nội dung</span><b className="pay-code">{order.code}</b>
-              <button type="button" onClick={() => copy(order.code, 'nội dung chuyển khoản')} aria-label="Sao chép nội dung"><Copy size={14} /></button></div>
           </div>
           <div className="pay-wait"><span className="pay-dot" /> Đang chờ thanh toán — trang tự cập nhật khi tiền về</div>
-          <div className="pay-note">Chuyển khoản tay thì nhớ ghi đúng nội dung <b>{order.code}</b> để hệ thống tự nhận.</div>
+          <div className="pay-note"><b style={{ color: '#B04A2A' }}>Bắt buộc thanh toán bằng mã QR</b> để hệ thống tự nhận tiền. Đang dùng điện thoại: bấm “Lưu ảnh QR”, rồi chọn ảnh đó trong mục quét QR của app ngân hàng.</div>
         </div>
       )}
     </Modal>

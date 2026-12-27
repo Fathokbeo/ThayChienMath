@@ -221,7 +221,10 @@ function createOrder(db, user, body) {
   return db.prepare('SELECT * FROM payment_orders WHERE id=?').get(r.lastInsertRowid);
 }
 
-// Thông tin đơn gửi cho người mua: kèm chuỗi QR + tài khoản nhận để chuyển tay nếu không quét được
+// Số tài khoản chỉ để người mua đối chiếu sau khi quét: che hết, chừa 4 ký tự cuối
+const maskAccount = (acc) => { const s = String(acc || ''); return s.length > 4 ? `•••• ${s.slice(-4)}` : '••••'; };
+
+// Thông tin đơn gửi cho người mua: kèm chuỗi QR; chỉ thanh toán bằng QR nên không gửi số tài khoản đầy đủ
 function orderView(db, order) {
   const cfg = paymentConfig(db);
   return {
@@ -229,7 +232,7 @@ function orderView(db, order) {
     exam_id: order.exam_id, file_kind: order.file_kind,
     course_id: order.course_id || null, class_id: order.class_id || null,
     created_at: order.created_at, paid_at: order.paid_at,
-    bank: { name: cfg.bank_name, bin: cfg.bank_bin, account: cfg.bank_account, account_name: cfg.bank_account_name },
+    bank: { name: cfg.bank_name, bin: cfg.bank_bin, account: maskAccount(cfg.bank_account), account_name: cfg.bank_account_name },
     qr: order.status === 'pending' && paymentsReady(cfg)
       ? vietQrPayload({ bin: cfg.bank_bin, account: cfg.bank_account, amount: order.amount, content: order.code }) : null,
   };

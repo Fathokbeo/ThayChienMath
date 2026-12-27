@@ -87,6 +87,7 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   ok('admin không mua khóa → 403', (await req('POST', '/payments/orders', { token: admin, json: buyBody })).status === 403);
   r = await req('POST', '/payments/orders', { token: B.token, json: buyBody });
   ok('tạo đơn mua khóa', r.status === 201 && r.data.amount === 800000 && r.data.kind === 'course' && r.data.class_id === c1 && !!r.data.qr, JSON.stringify(r.data).slice(0, 200));
+  ok('số tài khoản đã che, chỉ mã QR có đủ số', r.data.bank.account === '•••• 6789' && r.data.qr.includes('0123456789'), JSON.stringify(r.data.bank));
   const code = r.data.code;
   r = await req('POST', '/payments/orders', { token: B.token, json: buyBody });
   ok('bấm lại → dùng lại đơn cũ', r.data.code === code);

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Link } from 'react-router-dom';
 import { Download, FileText, FileType2, Lock, LogIn, Crown, ShoppingBag, Check } from 'lucide-react';
 import { fileUrl } from '../lib/api';
@@ -113,9 +114,12 @@ export default function ExamDownloads({ examId, access, docxIsPpt, payments, vip
         );
       })}
 
-      <VipPlansModal open={choosingVip} plans={payments.vip_plans} vip={vip} onClose={() => setChoosingVip(false)}
-        onPick={(p) => { setChoosingVip(false); setRequest({ kind: 'vip', plan_id: p.id }); }} />
-      <PaymentModal request={request} onClose={() => setRequest(null)} onPaid={onChanged} />
+      {/* Đưa hộp ra ngoài cột Tải đề: cột này position: sticky nên thanh menu đề sẽ đè lên hộp nếu để bên trong */}
+      {createPortal(<>
+        <VipPlansModal open={choosingVip} plans={payments.vip_plans} vip={vip} onClose={() => setChoosingVip(false)}
+          onPick={(p) => { setChoosingVip(false); setRequest({ kind: 'vip', plan_id: p.id }); }} />
+        <PaymentModal request={request} onClose={() => setRequest(null)} onPaid={onChanged} />
+      </>, document.body)}
     </div>
   );
 }
