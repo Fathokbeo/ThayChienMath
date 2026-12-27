@@ -39,7 +39,7 @@ export default function TeachingOverview({ showDeadlines = true }: { showDeadlin
 
       {showDeadlines && (
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1fr) minmax(0, 1fr)', gap: 28, alignItems: 'start' }}>
-        <section>
+        <section data-tour="pg-th-today">
           <SectionHeader title="Hôm nay" count={today.length}
             action={<span style={{ fontSize: '0.85rem', color: '#86868B' }}>{new Date().toLocaleDateString('vi-VN', { weekday: 'long', day: 'numeric', month: 'numeric' })}</span>} />
           {today.length === 0 ? (
@@ -79,7 +79,7 @@ export default function TeachingOverview({ showDeadlines = true }: { showDeadlin
           )}
         </section>
 
-        <section>
+        <section data-tour="pg-th-upcoming">
           <SectionHeader title="Sắp đến hạn" count={upcoming.length} />
           {upcoming.length === 0 ? (
             <EmptyState icon={<CalendarClock size={30} />} title="Không có bài nào sắp đến hạn" text="Các bài có hạn từ ngày mai trở đi." />
@@ -111,7 +111,7 @@ export default function TeachingOverview({ showDeadlines = true }: { showDeadlin
       )}
 
       {/* Lớp học đang dạy: bấm để vào lớp */}
-      <section style={{ marginTop: showDeadlines ? '2.25rem' : 0 }}>
+      <section data-tour="pg-th-classes" style={{ marginTop: showDeadlines ? '2.25rem' : 0 }}>
         <SectionHeader title="Lớp học" count={classes.length} />
         {classes.length === 0 ? (
           <EmptyState icon={<School size={30} />} title="Chưa có lớp nào" text="Vào một khóa học để tạo lớp." />

@@ -73,7 +73,7 @@ export default function NewsDetail() {
             <div className="article-meta">
               <span><Clock size={14} /> {fmtDay(post.published_at || post.created_at)}</span>
               {body && <span><BookOpenText size={14} /> {readMinutes(body)} phút đọc</span>}
-              <button type="button" onClick={copyLink}><Link2 size={14} /> Chép link</button>
+              <button type="button" data-tour="pg-nd-copy" onClick={copyLink}><Link2 size={14} /> Chép link</button>
             </div>
             {post.summary && <p className="article-lead">{post.summary}</p>}
             {post.video && parseNewsVideo(post.video)
@@ -82,7 +82,7 @@ export default function NewsDetail() {
             {body && <div className="article-body" dangerouslySetInnerHTML={{ __html: body }} />}
 
             {post.related.length > 0 && (
-              <section style={{ borderTop: '1px solid var(--tc-line-strong)', marginTop: '3rem', paddingTop: '1.75rem' }}>
+              <section data-tour="pg-nd-related" style={{ borderTop: '1px solid var(--tc-line-strong)', marginTop: '3rem', paddingTop: '1.75rem' }}>
                 <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '0 0 1.1rem' }}>Tin khác</h2>
                 <NewsGrid posts={post.related} isMobile={isMobile} />
               </section>

@@ -20,6 +20,9 @@ export default function Modal({ open, onClose, title, children, size = 'default'
     return () => { document.body.style.overflow = ''; };
   }, [open]);
 
+  // Lần đầu mở hộp này: hướng dẫn các ô tự hiện
+  useEffect(() => { if (open && guide) openGuide(guide, true); }, [open, guide]);
+
   if (!open) return null;
 
   return (

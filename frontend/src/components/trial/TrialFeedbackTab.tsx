@@ -60,7 +60,7 @@ export default function TrialFeedbackTab({ assignments, students, selectedId, on
   const hw = { title: assignment.title, max_score: assignment.max_score, created_at: assignment.created_at };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+    <div data-tour="pg-tf-wrap" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div className="card" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 12, flexWrap: 'wrap' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '1.02rem' }}>
           <MessageSquareText size={18} color="#1F5C68" />
@@ -68,6 +68,7 @@ export default function TrialFeedbackTab({ assignments, students, selectedId, on
         </div>
         <select
           className="input"
+          data-tour="pg-tf-select"
           aria-label="Chọn đề"
           value={activeId ?? ''}
           onChange={(e) => onSelectId(Number(e.target.value))}

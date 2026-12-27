@@ -137,6 +137,7 @@ export default function TrialSupplementTab({
           </h3>
           <select
             className="input"
+            data-tour="pg-ts-select"
             aria-label="Chọn đề"
             value={activeId ?? ''}
             onChange={(e) => onSelectId(Number(e.target.value))}
@@ -179,8 +180,8 @@ export default function TrialSupplementTab({
           </div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
-            {activeData.students.map((st) => (
-              <section key={st.submission_id} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+            {activeData.students.map((st, idx) => (
+              <section key={st.submission_id} data-tour={idx === 0 ? 'pg-ts-student' : undefined} className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
                 <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap' }}>
                   <h4 style={{ margin: 0, fontSize: '1.02rem' }}>{st.student_name}</h4>
                   <span style={{ fontWeight: 700, color: '#1F5C68' }}>

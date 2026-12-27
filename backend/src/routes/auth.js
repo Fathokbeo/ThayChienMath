@@ -20,11 +20,17 @@ const BAD_LOGIN = 'Tên đăng nhập hoặc mật khẩu không đúng';
 const PORTAL_ROLES = { teacher: ['teacher', 'admin'], student: ['student'], parent: ['parent'], guest: ['guest'] };
 const PORTAL_OF_ROLE = { admin: 'Giáo viên', teacher: 'Giáo viên', student: 'Học sinh', parent: 'Phụ huynh', guest: 'Khách' };
 
+// users.tour_seen = "vai trò|trang|trang…". Đổi vai trò thì coi như chưa xem gì
+const toursSeen = (u) => {
+  const [role, ...ids] = String(u.tour_seen || '').split('|');
+  return role === u.role ? ids : [];
+};
+
 const publicUser = (u) => ({
   id: u.id, username: u.username, role: u.role, full_name: u.full_name, parent_phone: u.parent_phone,
   email: u.email || null, avatar_url: u.avatar_url || null,
   google: !!u.google_sub, google_email: u.google_sub ? (u.google_email || null) : null,
-  tour_done: u.tour_seen === u.role, // đã xem hướng dẫn dùng web của vai trò hiện tại
+  tours_seen: toursSeen(u), // các trang đã tự hiện hướng dẫn cho tài khoản này
 });
 
 // Cấp token đăng nhập (+ cookie phiên để tải file) và trả về cho trình duyệt
@@ -276,12 +282,14 @@ router.get('/me', (req, res) => {
   res.json(publicUser(u));
 });
 
-// Xem xong / bỏ qua hướng dẫn dùng web → nhớ theo tài khoản để máy khác không tự hiện lại
+// Xem xong / bỏ qua hướng dẫn của một trang → nhớ theo tài khoản để không tự hiện lại (kể cả trên máy khác)
 router.post('/tour-done', (req, res) => {
   const u = currentUser(req);
   if (!u) return res.status(401).json({ message: 'Unauthorized' });
-  getDb().prepare('UPDATE users SET tour_seen=role WHERE id=?').run(u.id);
-  res.json({ tour_done: true });
+  const ids = (Array.isArray(req.body?.ids) ? req.body.ids : []).filter((x) => typeof x === 'string' && /^[\w:/-]{1,40}$/.test(x));
+  const seen = [...new Set([...toursSeen(u), ...ids])].slice(0, 60);
+  getDb().prepare('UPDATE users SET tour_seen=? WHERE id=?').run([u.role, ...seen].join('|'), u.id);
+  res.json({ tours_seen: seen });
 });
 
 // Chặn đổi mật khẩu liên tục: tối đa 10 lần / 15 phút / tài khoản

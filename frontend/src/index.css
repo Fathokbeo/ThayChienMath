@@ -1556,7 +1556,11 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 }
 .guide-menu-item:hover { background: var(--tc-fill); }
 .guide-menu-item:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: -2px; }
-.guide-menu-item.is-here { background: var(--tc-accent-tint); color: var(--tc-accent); font-weight: 600; }
+.guide-menu-item { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.guide-menu-item svg { flex-shrink: 0; color: var(--tc-ink-3, #86868B); transition: transform 0.18s ease; }
+.guide-menu-item[aria-expanded="true"] { color: var(--tc-accent); font-weight: 600; }
+.guide-menu-item[aria-expanded="true"] svg { transform: rotate(180deg); }
+.guide-menu-sub { margin: 0 0 6px 12px; padding-left: 6px; border-left: 2px solid var(--tc-line); }
 .guide-help { background: #fff; color: var(--tc-accent); border: 1px solid var(--tc-line); }
 .guide-help:hover { background: var(--tc-accent-tint); }
 .guide-phone { background: var(--tc-green); color: #fff; border: 1px solid transparent; }

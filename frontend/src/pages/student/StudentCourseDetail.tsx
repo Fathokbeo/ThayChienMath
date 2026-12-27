@@ -36,7 +36,7 @@ export default function StudentCourseDetail() {
       <BackButton fallback="/student" style={{ marginBottom: '1rem', fontSize: '0.9rem' }} />
 
       {/* Course header */}
-      <div style={{ background: 'white', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.07)', marginBottom: '1.5rem' }}>
+      <div data-tour="pg-sc-header" style={{ background: 'white', borderRadius: 16, overflow: 'hidden', boxShadow: '0 2px 12px rgba(0,0,0,0.07)', marginBottom: '1.5rem' }}>
         {course.thumbnail ? (
           <img src={fileUrl(`/uploads/courses/${course.thumbnail}`)} alt={course.title} style={{ width: '100%', height: 180, objectFit: 'cover' }} />
         ) : (
@@ -62,8 +62,8 @@ export default function StudentCourseDetail() {
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-          {classes.map((cls: any) => (
-            <div key={cls.id} className="card" style={{ padding: '1.25rem' }}>
+          {classes.map((cls: any, idx: number) => (
+            <div key={cls.id} data-tour={idx === 0 ? 'pg-sc-class' : undefined} className="card" style={{ padding: '1.25rem' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: 10 }}>
                 <div style={{ width: 38, height: 38, background: '#E4EFF1', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <School size={18} color="#1F5C68" />
@@ -88,7 +88,7 @@ export default function StudentCourseDetail() {
                 <span>{cls.submitted_count}/{cls.homework_count} bài đã nộp</span>
               </div>
               <Link to={`/student/classes/${cls.id}`} style={{ textDecoration: 'none' }}>
-                <button className="btn btn-outline btn-sm" style={{ width: '100%', justifyContent: 'center' }}>
+                <button data-tour={idx === 0 ? 'pg-sc-enter' : undefined} className="btn btn-outline btn-sm" style={{ width: '100%', justifyContent: 'center' }}>
                   Vào lớp học <ChevronRight size={13} />
                 </button>
               </Link>

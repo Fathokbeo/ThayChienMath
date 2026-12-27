@@ -32,7 +32,7 @@ export default function PrivacyPolicy() {
     <PublicLayout>
       <article className="policy" style={{ maxWidth: 820, margin: '0 auto', padding: isMobile ? '1.75rem 16px 3rem' : '3rem 22px 4rem', lineHeight: 1.7, color: '#3A3A3C' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, color: '#1F5C68', fontWeight: 600 }}><ShieldCheck size={18} /> Quyền riêng tư</div>
-        <h1 style={{ margin: '6px 0 4px', fontSize: 'clamp(1.6rem, 3.6vw, 2.2rem)', fontWeight: 700, letterSpacing: '-0.02em', color: '#1D1D1F' }}>Chính sách bảo mật</h1>
+        <h1 data-tour="pg-priv-title" style={{ margin: '6px 0 4px', fontSize: 'clamp(1.6rem, 3.6vw, 2.2rem)', fontWeight: 700, letterSpacing: '-0.02em', color: '#1D1D1F' }}>Chính sách bảo mật</h1>
         <p style={{ margin: 0, color: '#86868B' }}>Cập nhật lần cuối: {UPDATED}</p>
 
         <p>Chính sách này áp dụng cho website <strong>edugrade.vn</strong> và ứng dụng Android <strong>{brand}</strong> (mã ứng dụng <code>vn.thaychienmath.app</code>), do trung tâm <strong>{brand}</strong> vận hành (sau đây gọi là “trung tâm”). Chúng tôi chỉ thu thập dữ liệu cần thiết để dạy học, chấm bài và tư vấn tuyển sinh; <strong>không bán dữ liệu, không hiển thị quảng cáo và không dùng công cụ theo dõi của bên thứ ba</strong>.</p>

@@ -84,7 +84,7 @@ export default function TeacherCourses({ embedded = false }: { embedded?: boolea
   const totalStudents = courses.reduce((s, c) => s + (c.student_count || 0), 0);
 
   return (
-    <div>
+    <div data-tour={embedded ? 'pg-th-courses' : undefined}>
       {embedded ? (
         <SectionHeader title="Khóa học của tôi" count={courses.length}
           action={<button className="btn btn-primary btn-sm" onClick={openCreate}><Plus size={14} /> Tạo khóa học</button>} />

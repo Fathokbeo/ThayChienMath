@@ -82,7 +82,7 @@ export default function CourseDetail() {
           ) : (
             <BookOpen size={40} />
           )}
-          <div style={{ minWidth: 0 }}>
+          <div data-tour="pg-cp-info" style={{ minWidth: 0 }}>
             <div style={{ marginBottom: 8 }}>
               <span style={{
                 display: 'inline-flex', alignItems: 'center', padding: '3px 10px', borderRadius: 99,
@@ -99,7 +99,7 @@ export default function CourseDetail() {
             <div style={{ marginTop: 14, fontSize: '1.05rem' }}>
               Học phí: <strong style={{ fontSize: '1.2rem' }}>{coursePrice(course.price) || 'Liên hệ'}</strong>
             </div>
-            <div style={{ display: 'flex', flexDirection: 'column', alignItems: isMobile || !course.thumbnail ? 'center' : 'flex-start', gap: 8, marginTop: 16 }}>
+            <div data-tour="pg-cp-action" style={{ display: 'flex', flexDirection: 'column', alignItems: isMobile || !course.thumbnail ? 'center' : 'flex-start', gap: 8, marginTop: 16 }}>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: isMobile || !course.thumbnail ? 'center' : 'flex-start' }}>
                 {isOnline && !IS_NATIVE && !!course.sale && (
                   <button
@@ -158,8 +158,8 @@ export default function CourseDetail() {
           <div style={{ textAlign: 'center', color: '#86868B', padding: '3rem', background: 'white', borderRadius: 12 }}>Chưa có lớp học nào cho khóa này</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {classes.map((cls) => (
-              <div key={cls.id} style={{ background: 'white', borderRadius: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.07)', padding: '1.25rem 1.5rem' }}>
+            {classes.map((cls, idx) => (
+              <div key={cls.id} data-tour={idx === 0 ? 'pg-cp-class' : undefined} style={{ background: 'white', borderRadius: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.07)', padding: '1.25rem 1.5rem' }}>
                 <h3 style={{ margin: '0 0 10px', fontSize: '1.05rem', fontWeight: 800, color: '#1D1D1F' }}>{cls.title}</h3>
                 <div style={{ fontSize: '0.85rem', color: '#6E6E73', marginBottom: 14 }}>
                   <GraduationCap size={15} color="#2F6F82" style={{ marginRight: 6 }} />GV phụ trách: <strong>{cls.teacher_name || 'Chưa cập nhật'}</strong>

@@ -552,7 +552,7 @@ export default function QuickGradingDetailBody({
       <div className="hd-head">
         <h2 className="section-title" style={{ margin: 0 }}>Danh sách học sinh</h2>
         <div className="hd-tools">
-          <div className="hd-tabs" role="tablist">
+          <div className="hd-tabs" role="tablist" data-tour="pg-qd-tabs">
             {([
               { key: 'all', label: `Tất cả (${normalSubs.length})` },
               { key: 'review', label: `Cần xem lại (${stats.reviewCount})` },
@@ -564,6 +564,7 @@ export default function QuickGradingDetailBody({
                 key={key}
                 type="button"
                 role="tab"
+                data-tour={`pg-qd-tab-${key}`}
                 aria-selected={filter === key}
                 className={`btn btn-sm${filter === key ? ' active' : ''}`}
                 style={key === 'review' && stats.reviewCount > 0 && filter !== 'review' ? { color: '#B04A2A' } : undefined}
@@ -581,6 +582,7 @@ export default function QuickGradingDetailBody({
             <button
               type="button"
               className="btn btn-primary btn-sm"
+              data-tour="pg-qd-all-pdf"
               disabled={batch.submissions.length === 0}
               onClick={() => setViewingAllPdf(true)}
             >
@@ -589,6 +591,7 @@ export default function QuickGradingDetailBody({
             <button
               type="button"
               className="btn btn-success btn-sm"
+              data-tour="pg-qd-excel"
               disabled={batch.submissions.length === 0}
               onClick={exportExcel}
             >
@@ -653,7 +656,7 @@ export default function QuickGradingDetailBody({
           text={batch.submissions.length === 0 && !isSplitting ? 'Bấm "Thêm ảnh bài làm" để tải ảnh bài làm của học sinh.' : undefined}
         />
       ) : shown.length > 0 ? (
-        <div className="table-wrap table-cards">
+        <div className="table-wrap table-cards" data-tour="pg-qd-table">
           <table className="hd-table quick-table">
             <thead>
               <tr>

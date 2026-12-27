@@ -225,6 +225,7 @@ export default function TrialGradingTab({
           {assignments.length > 0 && (
             <select
               className="input"
+              data-tour="pg-tb-select"
               aria-label="Chọn đề chấm"
               value={activeId ?? ''}
               onChange={(e) => onSelectId(Number(e.target.value))}
@@ -263,7 +264,7 @@ export default function TrialGradingTab({
               const isOpen = sub ? expanded.has(sub.id) : false;
               const hasExtra = !!(sub && hasExtraOf(sub));
               return (
-                <div key={st.id} className="trial-row-card">
+                <div key={st.id} data-tour={idx === 0 ? 'pg-tb-row' : undefined} className="trial-row-card">
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
                     <div style={{ fontWeight: 700, minWidth: 0, overflowWrap: 'anywhere' }}>{idx + 1}. {st.full_name}</div>
                     <div style={{ fontWeight: 700, color: '#1F5C68', whiteSpace: 'nowrap' }}>
@@ -277,12 +278,12 @@ export default function TrialGradingTab({
                     )}
                   </div>
                   <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 8 }}>
-                    <button type="button" className="btn btn-outline btn-sm" disabled={uploadingFor === st.id} onClick={() => triggerUpload(st.id)}>
+                    <button type="button" data-tour={idx === 0 ? 'pg-tb-upload' : undefined} className="btn btn-outline btn-sm" disabled={uploadingFor === st.id} onClick={() => triggerUpload(st.id)}>
                       <Upload size={13} /> {uploadingFor === st.id ? 'Đang tải…' : sub ? 'Đổi bài' : 'Tải bài làm'}
                     </button>
                     {sub && (
                       <>
-                        <button type="button" className="btn btn-primary btn-sm" disabled={sub.grading_status === 'grading' || gradingFor === sub.id} onClick={() => runAiGrade(sub)}>
+                        <button type="button" data-tour={idx === 0 ? 'pg-tb-grade' : undefined} className="btn btn-primary btn-sm" disabled={sub.grading_status === 'grading' || gradingFor === sub.id} onClick={() => runAiGrade(sub)}>
                           <Sparkles size={13} /> AI chấm
                         </button>
                         {viewButton(sub)}
@@ -320,7 +321,7 @@ export default function TrialGradingTab({
                   const isOpen = sub ? expanded.has(sub.id) : false;
                   const hasExtra = !!(sub && hasExtraOf(sub));
                   return (
-                    <tr key={st.id}>
+                    <tr key={st.id} data-tour={idx === 0 ? 'pg-tb-row' : undefined}>
                       <td style={{ color: '#86868B', verticalAlign: 'top', paddingTop: 12 }}>{idx + 1}</td>
                       <td style={{ verticalAlign: 'top', paddingTop: 10 }}>
                         <div style={{ fontWeight: 600 }}>{st.full_name}</div>
@@ -341,12 +342,12 @@ export default function TrialGradingTab({
                       </td>
                       <td style={{ verticalAlign: 'top', paddingTop: 8 }}>
                         <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                          <button type="button" className="btn btn-outline btn-sm" disabled={uploadingFor === st.id} onClick={() => triggerUpload(st.id)}>
+                          <button type="button" data-tour={idx === 0 ? 'pg-tb-upload' : undefined} className="btn btn-outline btn-sm" disabled={uploadingFor === st.id} onClick={() => triggerUpload(st.id)}>
                             <Upload size={13} /> {uploadingFor === st.id ? 'Đang tải…' : sub ? 'Đổi bài' : 'Tải bài làm'}
                           </button>
                           {sub && (
                             <>
-                              <button type="button" className="btn btn-primary btn-sm" disabled={sub.grading_status === 'grading' || gradingFor === sub.id} onClick={() => runAiGrade(sub)}>
+                              <button type="button" data-tour={idx === 0 ? 'pg-tb-grade' : undefined} className="btn btn-primary btn-sm" disabled={sub.grading_status === 'grading' || gradingFor === sub.id} onClick={() => runAiGrade(sub)}>
                                 <Sparkles size={13} /> AI chấm
                               </button>
                               {viewButton(sub)}

@@ -1,15 +1,17 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLocation } from 'react-router-dom';
-import { CircleHelp, Phone } from 'lucide-react';
+import { ChevronDown, CircleHelp, Phone } from 'lucide-react';
 import { useAuth } from '../../contexts/AuthContext';
 import api from '../../lib/api';
-import { AUTO_ROLES, firstTour, formTour, needsIds, toursFor, withIds, type Tour, type TourIds } from '../../lib/tours';
-import { GUIDE_EVENT } from '../../lib/guideEvent';
+import { AUTO_ROLES, formTour, guideMenu, needsIds, pageTour, withIds, type Tour, type TourIds, type TourStep } from '../../lib/tours';
+import { GUIDE_EVENT, type GuideRequest } from '../../lib/guideEvent';
+import { homeTitlesFrom } from '../../lib/publicSite';
 import { toast } from '../Toast';
-import TourOverlay from './TourOverlay';
+import TourOverlay, { type TourResult } from './TourOverlay';
 
-// Nút nổi góc phải dưới: "Hướng dẫn" (chọn phần muốn xem: trang đang mở hoặc phần khác) + số điện thoại hỗ trợ (lấy ở Thông tin trang).
-// Giáo viên / học sinh / phụ huynh lần đầu đăng nhập thì hướng dẫn tự mở, dù vào trang nào của mình.
+// Nút nổi góc phải dưới: "Hướng dẫn" + số điện thoại hỗ trợ (lấy ở Thông tin trang).
+// Bấm Hướng dẫn = chỉ dẫn đúng trang đang mở; ở trang Tổng quan / trang chủ thì hiện danh sách theo thanh menu.
+// Giáo viên / học sinh / phụ huynh: mở trang (hoặc hộp thoại điền) nào lần đầu thì hướng dẫn của trang đó tự hiện một lần.
 
 const SAMPLE_PHONE = '0123456789'; // số mẫu khi admin chưa nhập số thật → không hiện
 
@@ -25,8 +27,12 @@ function parsePhone(raw: unknown): { display: string; tel: string } | null {
   return { display, tel: (m[0].startsWith('+') ? '+' : '') + digits };
 }
 
-const autoShown = new Set<number>(); // tài khoản đã tự mở hướng dẫn trong phiên này
+const autoShown = new Set<string>(); // "tài khoản|trang" đã tự mở trong phiên này (phòng khi máy chủ chưa kịp ghi nhớ)
 const BUSY = '.modal-overlay, .safe-screen, .palette-overlay';
+
+// Số bước đang có ô để chỉ (trang tải xong dữ liệu chưa)
+const readyCount = (steps: TourStep[]) => steps.filter((s) => s.target && !s.form
+  && [s.target].flat().some((sel) => document.querySelector(sel)?.getClientRects().length)).length;
 
 // Lớp / khóa / bài để minh họa: ưu tiên cái đang mở, không thì lấy cái đầu tiên của tài khoản
 async function findIds(role: string | undefined, pathname: string): Promise<TourIds> {
@@ -57,6 +63,8 @@ export default function GuideDock() {
   const { pathname } = useLocation();
   const [phone, setPhone] = useState<{ display: string; tel: string } | null>(null);
   const [opened, setOpened] = useState<{ tour: Tour; userId?: number } | null>(null);
+  const [settings, setSettings] = useState<Record<string, string>>({});
+  const [expanded, setExpanded] = useState<string | null>(null); // mục menu đang bung các trang con
   const [menuAt, setMenuAt] = useState<string | null>(null); // trang đang mở danh sách hướng dẫn (đổi trang → tự đóng)
   const dockRef = useRef<HTMLDivElement>(null);
   const helpRef = useRef<HTMLButtonElement>(null);
@@ -65,43 +73,58 @@ export default function GuideDock() {
   const menuOpen = menuAt === pathname && !tour;
 
   useEffect(() => {
-    api.get('/public/settings').then((r) => setPhone(parsePhone(r.data?.contact_phone))).catch(() => {});
+    api.get('/public/settings').then((r) => { setSettings(r.data || {}); setPhone(parsePhone(r.data?.contact_phone)); }).catch(() => {});
   }, []);
 
   const start = async (t: Tour) => {
     setMenuAt(null);
     const ready = needsIds(t) ? withIds(t, await findIds(user?.role, pathname)) : t;
-    if (!ready.steps.length) {
-      toast.info(user?.role === 'teacher' ? 'Phần này cần có sẵn một lớp hoặc bài tập. Hãy xem Tạo khóa học và lớp trước.' : 'Chưa có lớp học nào để giới thiệu phần này.');
+    if (!ready) {
+      toast.info(user?.role === 'teacher' ? 'Phần này cần có sẵn một lớp hoặc bài tập. Hãy xem mục Khóa học trước.' : 'Chưa có lớp học nào để giới thiệu phần này.');
       return;
     }
     setOpened({ tour: ready, userId: user?.id });
   };
 
-  // Tự mở lần đầu: ở bất kỳ trang nào trong khu của vai trò (đăng nhập xong có thể được đưa thẳng về trang đang xem dở).
-  // Đang có hộp thoại/màn hình khác thì chờ đóng rồi mới mở.
+  const autoFor = (id: string) => !!user && AUTO_ROLES.includes(user.role) && !!user.tours_seen
+    && !user.tours_seen.includes(id) && !autoShown.has(`${user.id}|${id}`);
+
+  // Tự hiện ở lần đầu mở mỗi trang trong khu của vai trò. Chờ dữ liệu trang tải xong (số ô chỉ được không đổi nữa),
+  // đang có hộp thoại / màn hình khác thì chờ đóng rồi mới mở.
   useEffect(() => {
     if (loading || !user || tour) return;
     const inArea = pathname === `/${user.role}` || pathname.startsWith(`/${user.role}/`);
-    if (!AUTO_ROLES.includes(user.role) || user.tour_done !== false || !inArea || autoShown.has(user.id)) return;
+    const page = pageTour(user.role, pathname);
+    if (!inArea || page.id === 'other' || !autoFor(page.id)) return;
+    let last = 0;
     const t = setInterval(() => {
       if (document.querySelector(BUSY)) return;
+      const n = readyCount(page.steps);
+      if (!n || n !== last) { last = n; return; }
       clearInterval(t);
-      autoShown.add(user.id);
-      setOpened({ tour: firstTour(user.role), userId: user.id });
-    }, 700);
+      autoShown.add(`${user.id}|${page.id}`);
+      setOpened({ tour: page, userId: user.id });
+    }, 500);
     return () => clearInterval(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- autoFor chỉ đọc user
   }, [loading, user, pathname, tour]);
 
-  // Nút "Hướng dẫn" trong hộp thoại (vd Thêm bài tập)
+  // Hướng dẫn trong hộp thoại (vd Thêm bài tập): bấm nút của hộp, hoặc tự hiện ở lần đầu mở hộp
   useEffect(() => {
     const onOpen = (e: Event) => {
-      const t = formTour((e as CustomEvent<string>).detail);
-      if (t) setOpened({ tour: t, userId: user?.id });
+      const { id, auto } = (e as CustomEvent<GuideRequest>).detail;
+      const t = formTour(id);
+      if (!t || document.querySelector('dialog.tour')) return; // hộp do chính hướng dẫn mở ra
+      if (auto) {
+        if (!autoFor(t.id)) return;
+        autoShown.add(`${user!.id}|${t.id}`);
+      }
+      setOpened({ tour: t, userId: user?.id });
     };
     window.addEventListener(GUIDE_EVENT, onOpen);
     return () => window.removeEventListener(GUIDE_EVENT, onOpen);
-  }, [user?.id]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- autoFor chỉ đọc user
+  }, [user]);
 
   useEffect(() => {
     if (!menuOpen) return;
@@ -112,43 +135,56 @@ export default function GuideDock() {
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [menuOpen]);
 
-  const close = () => {
-    if (tour?.remember && user) {
-      updateUser({ ...user, tour_done: true });
-      api.post('/auth/tour-done').catch(() => {});
+  const close = ({ shown, form }: TourResult) => {
+    if (tour && !shown) toast.info('Trang này chưa có dữ liệu để hướng dẫn. Có dữ liệu rồi hãy bấm lại nhé.');
+    if (tour && shown && user && AUTO_ROLES.includes(user.role)) {
+      const ids = [tour.id, ...(form && tour.form ? [`form:${tour.form}`] : [])];
+      const seen = user.tours_seen || [];
+      if (ids.some((id) => !seen.includes(id))) {
+        updateUser({ ...user, tours_seen: [...new Set([...seen, ...ids])] });
+        api.post('/auth/tour-done', { ids }).catch(() => {});
+      }
     }
     setOpened(null);
   };
 
   if (loading) return null;
   const isAdmin = user?.role === 'admin';
-  const { here, others } = toursFor(user?.role, pathname);
+  const menu = guideMenu(user?.role, pathname, homeTitlesFrom(settings));
 
   const onHelp = () => {
-    // Đang ở tab có ô chưa lưu (thanh lưu nổi) → chỉ xem phần của tab này, không chuyển tab / mở hộp thoại (kẻo mất chữ đang sửa)
-    if (here && document.querySelector('.gf-savebar')) {
-      void start({ ...here, steps: here.steps.filter((s) => !s.form && (!s.press || document.querySelector(s.press)?.classList.contains('active'))) });
-    } else if (here && !others.length) void start(here);
-    else setMenuAt(menuOpen ? null : pathname);
+    if (menu) { setExpanded(null); setMenuAt(menuOpen ? null : pathname); return; }
+    const page = pageTour(user?.role, pathname);
+    // Đang ở tab có ô chưa lưu (thanh lưu nổi) → không chuyển tab / mở hộp thoại (kẻo mất chữ đang sửa)
+    void start(document.querySelector('.gf-savebar')
+      ? { ...page, steps: page.steps.filter((s) => !s.form && (!s.press || document.querySelector(s.press)?.classList.contains('active'))) }
+      : page);
   };
 
   return (
     <>
       <div ref={dockRef} className={`guide-dock${isAdmin ? ' is-admin' : ''}`} data-tour="guide-dock">
-        {menuOpen && (
-          <div className="guide-menu" role="group" aria-label="Chọn phần hướng dẫn">
-            {here && <>
-              <div className="guide-menu-head">Trang đang mở</div>
-              <button type="button" className="guide-menu-item is-here" onClick={() => start(here)}>{here.label}</button>
-            </>}
-            <div className="guide-menu-head">{here ? 'Phần khác' : 'Chọn phần muốn xem'}</div>
-            {others.map((t) => (
-              <button key={t.id} type="button" className="guide-menu-item" onClick={() => start(t)}>{t.label}</button>
-            ))}
+        {menuOpen && menu && (
+          <div className="guide-menu" role="group" aria-label="Chọn mục muốn xem hướng dẫn">
+            <div className="guide-menu-head">Chọn mục muốn xem hướng dẫn</div>
+            {menu.map(({ label, tours }) => (tours.length === 1 ? (
+              <button key={label} type="button" className="guide-menu-item" onClick={() => start(tours[0])}>{label}</button>
+            ) : (
+              <div key={label}>
+                <button type="button" className="guide-menu-item" aria-expanded={expanded === label} onClick={() => setExpanded(expanded === label ? null : label)}>
+                  {label} <ChevronDown size={16} />
+                </button>
+                {expanded === label && (
+                  <div className="guide-menu-sub">
+                    {tours.map((t) => <button key={t.id} type="button" className="guide-menu-item" onClick={() => start(t)}>{t.label}</button>)}
+                  </div>
+                )}
+              </div>
+            )))}
           </div>
         )}
         <button ref={helpRef} type="button" className="guide-btn guide-help" data-tour="guide-help" aria-label="Xem hướng dẫn dùng web"
-          title="Hướng dẫn" aria-expanded={menuOpen} onClick={onHelp}>
+          title="Hướng dẫn" aria-expanded={menu ? menuOpen : undefined} onClick={onHelp}>
           <CircleHelp size={18} />
           {!isAdmin && <span className="guide-label">Hướng dẫn</span>}
         </button>

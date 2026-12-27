@@ -120,7 +120,7 @@ export default function TrialAssignments({ assignments, reload }: Props) {
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 5fr) minmax(0, 7fr)', gap: 16, alignItems: 'start' }}>
-      <form key={formKey} className="card" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <form key={formKey} data-tour="pg-td-form" className="card" onSubmit={submit} style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h3 style={{ margin: 0, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 8 }}><Plus size={18} /> Tạo đề chấm</h3>
         <label style={label}>
           Tên đề
@@ -130,7 +130,7 @@ export default function TrialAssignments({ assignments, reload }: Props) {
           Thang điểm
           <input className="input" type="number" min={1} max={100} step="any" value={maxScore} onChange={(e) => setMaxScore(e.target.value)} style={{ maxWidth: 140 }} />
         </label>
-        <div style={label}>
+        <div style={label} data-tour="pg-td-command">
           <label htmlFor={cmdId}>
             Câu lệnh cho AI <span style={{ fontWeight: 400, color: '#86868B' }}>(tùy chọn)</span>
           </label>
@@ -159,10 +159,10 @@ export default function TrialAssignments({ assignments, reload }: Props) {
         </div>
         <FilePick title="File đề" file={pdf} onPick={setPdf} />
         <FilePick title="File đáp án / barem" file={answer} onPick={setAnswer} />
-        <button type="submit" className="btn btn-primary" disabled={busy}>{busy ? 'Đang tải lên…' : 'Tạo đề'}</button>
+        <button type="submit" data-tour="pg-td-submit" className="btn btn-primary" disabled={busy}>{busy ? 'Đang tải lên…' : 'Tạo đề'}</button>
       </form>
 
-      <div className="card">
+      <div className="card" data-tour="pg-td-list">
         <h3 style={{ margin: '0 0 10px', fontSize: '1.05rem' }}>Đề đã tạo</h3>
         {assignments === null ? <div style={{ color: '#86868B' }}>Đang tải…</div>
           : !assignments.length ? <div style={{ color: '#86868B', fontSize: '0.9rem' }}>Chưa có đề nào. Tạo đề đầu tiên ở khung bên cạnh, sau đó sang tab “Chấm bút đỏ” để tải bài làm của học sinh.</div>

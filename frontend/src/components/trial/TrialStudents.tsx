@@ -85,7 +85,7 @@ export default function TrialStudents({ students, onChange, reload }: Props) {
   };
 
   return (
-    <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+    <div className="card" data-tour="pg-tb-students" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
       <h3 style={{ margin: 0, fontSize: '1.05rem', display: 'flex', alignItems: 'center', gap: 8 }}><Users size={18} /> Danh sách học sinh ({students.length})</h3>
       <div style={{ fontSize: '0.8rem', color: '#6E6E73', lineHeight: 1.5, background: '#F5F5F7', borderRadius: 10, padding: '8px 10px' }}>
         Đây chỉ là danh sách tên để bạn trải nghiệm chấm bài — không liên quan tới học sinh hay lớp học của trung tâm.

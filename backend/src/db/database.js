@@ -350,7 +350,7 @@ function initSchema() {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'ai_command')) {
     db.exec('ALTER TABLE users ADD COLUMN ai_command TEXT');
   }
-  // Đã xem (hoặc bỏ qua) hướng dẫn dùng web với vai trò nào — đổi vai trò thì hướng dẫn mới tự hiện lại một lần
+  // Đã xem (hoặc bỏ qua) hướng dẫn của những trang nào: "vai trò|trang|trang…" — đổi vai trò thì hướng dẫn tự hiện lại
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'tour_seen')) {
     db.exec('ALTER TABLE users ADD COLUMN tour_seen TEXT');
   }

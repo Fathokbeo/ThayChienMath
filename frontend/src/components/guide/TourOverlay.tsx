@@ -6,6 +6,9 @@ import type { TourStep } from '../../lib/tours';
 // Hướng dẫn dùng web: phủ tối cả trang, chỉ "khoét" sáng ô/nút đang giới thiệu, kèm hộp chú thích.
 // Dùng <dialog> showModal(): nằm trên mọi lớp khác, giữ focus bên trong, Esc = bỏ qua.
 
+// shown: đã hiện được ít nhất một bước; form: đã chỉ tới các ô trong hộp thoại
+export type TourResult = { shown: boolean; form: boolean };
+
 type Hole = { x: number; y: number; w: number; h: number };
 type View = { hole: Hole | null; vw: number; vh: number };
 
@@ -21,6 +24,8 @@ function isVisible(el: Element) {
   return r.width > 0 && r.height > 0 && getComputedStyle(el).visibility !== 'hidden';
 }
 
+const isOn = (tab: Element) => tab.getAttribute('aria-pressed') === 'true' || tab.getAttribute('aria-selected') === 'true' || tab.classList.contains('active');
+
 // Phần tử đích HIỂN THỊ đầu tiên (bỏ qua chính hộp hướng dẫn)
 function findTarget(target: TourStep['target'], skip: Element | null): HTMLElement | null {
   if (!target) return null;
@@ -32,7 +37,7 @@ function findTarget(target: TourStep['target'], skip: Element | null): HTMLEleme
   return null;
 }
 
-export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onClose: () => void }) {
+export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onClose: (r: TourResult) => void }) {
   const location = useLocation();
   const navigate = useNavigate();
   const titleId = useId();
@@ -53,6 +58,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   const opRef = useRef(0); // mỗi lượt đổi bước một mã; mã đổi = lượt cũ dừng lại
   const closedRef = useRef(false);
   const formRef = useRef<string | null>(null); // nút đã bấm để mở hộp thoại cho hướng dẫn (null: không mở gì)
+  const resultRef = useRef<TourResult>({ shown: false, form: false });
+  const tabRef = useRef<HTMLElement | null>(null); // tab người dùng đang mở trước khi hướng dẫn bấm sang tab khác → xong thì trả lại
   const locRef = useRef(location);
   const navRef = useRef(navigate);
   const onCloseRef = useRef(onClose);
@@ -76,8 +83,10 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
     if (step.to && step.to !== locRef.current.pathname) { go2(step.to); changed = true; }
     if (step.press && await waitFor(step.press, changed ? 3000 : 400, op)) {
       const tab = findTarget(step.press, dialogRef.current);
-      const on = tab && (tab.getAttribute('aria-pressed') === 'true' || tab.getAttribute('aria-selected') === 'true' || tab.classList.contains('active'));
-      if (tab && !on) { tab.click(); changed = true; }
+      if (tab && !isOn(tab)) {
+        if (!tabRef.current?.isConnected) tabRef.current = Array.from(tab.parentElement?.children || []).find(isOn) as HTMLElement | undefined || null;
+        tab.click(); changed = true;
+      }
     }
     if (op !== opRef.current) return false;
     if (step.form && !formRef.current && await waitFor(step.form, changed ? 3000 : 400, op)) {
@@ -94,7 +103,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
     opRef.current++;
     closeForm();
     if (locRef.current.pathname !== startAddr.split(/[?#]/)[0]) go2(startAddr);
-    onCloseRef.current();
+    else if (tabRef.current?.isConnected && !isOn(tabRef.current)) tabRef.current.click();
+    onCloseRef.current(resultRef.current);
   };
 
   const waitFor = async (target: TourStep['target'], ms: number, op: number) => {
@@ -123,6 +133,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       if (op !== opRef.current) return;
       if (ok) {
         idxRef.current = i;
+        resultRef.current = { shown: true, form: resultRef.current.form || !!step.form };
         setIdx(i);
         setPending(false);
         setActiveKey((k) => k + 1);

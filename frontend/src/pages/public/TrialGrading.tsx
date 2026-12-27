@@ -163,7 +163,7 @@ export default function TrialGrading() {
         {authLoading ? (
           <div className="card" style={{ color: '#86868B', textAlign: 'center', padding: '2.5rem' }}>Đang tải…</div>
         ) : !user ? (
-          <div className="card" style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <div className="card" data-tour="trial-gate" style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <h2 style={{ margin: 0, fontSize: '1.2rem' }}>Đăng nhập để trải nghiệm chấm bài AI</h2>
             <p style={{ margin: 0, color: '#515154', fontSize: '0.92rem', lineHeight: 1.55 }}>
               Tải lên đề thi, đáp án và bài làm của học sinh để AI tự động chấm điểm theo barem, nhận xét từng câu,
@@ -187,7 +187,7 @@ export default function TrialGrading() {
         ) : !activeStatus ? (
           <div className="card" style={{ color: '#86868B', textAlign: 'center', padding: '2.5rem' }}>Đang kiểm tra trạng thái…</div>
         ) : !canUse ? (
-          <div className="card" style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div className="card" data-tour="trial-gate" style={{ maxWidth: 560, margin: '0 auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, fontSize: '1.08rem', color: '#1F5C68' }}>
               <ShieldCheck size={20} /> Liên kết tài khoản Google để dùng thử
             </div>
