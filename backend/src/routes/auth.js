@@ -294,7 +294,7 @@ router.get('/account', (req, res) => {
   const isAdmin = u.role === 'admin';
   const plain = isAdmin ? null : (u.plain_password || null);
   const files = db.prepare(`
-    SELECT eu.exam_id, e.title, eu.kind, eu.source, eu.created_at
+    SELECT eu.exam_id, e.title, eu.kind, eu.source, eu.created_at, (COALESCE(e.docx_file,'') LIKE '%.ppt%') docx_is_ppt
     FROM exam_unlocks eu JOIN exam_papers e ON e.id=eu.exam_id
     WHERE eu.user_id=? ORDER BY eu.created_at DESC LIMIT 200
   `).all(u.id);

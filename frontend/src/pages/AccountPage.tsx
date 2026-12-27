@@ -32,7 +32,7 @@ type AccountData = {
   google: { linked: boolean; email: string | null };
   password: { has_plain: boolean; plain: string | null };
   vip: VipStatus;
-  files: { exam_id: number; title: string; kind: 'pdf' | 'docx'; source: string; created_at: string }[];
+  files: { exam_id: number; title: string; kind: 'pdf' | 'docx'; source: string; created_at: string; docx_is_ppt?: number }[];
   courses: { course_id: number; course_title: string; class_id: number; class_title: string; enrolled_at?: string }[];
   orders: {
     code: string;
@@ -324,7 +324,7 @@ export default function AccountPage() {
                       <span>
                         <b>{f.title}</b>
                         <small style={{ display: 'block' }}>
-                          {f.kind === 'pdf' ? 'PDF' : 'Word'} · {f.source === 'buy' ? (IS_NATIVE ? 'đã mở khóa' : 'đã mua') : 'lượt VIP'} · {fmtDate(f.created_at)}
+                          {f.kind === 'pdf' ? 'PDF' : f.docx_is_ppt ? 'PowerPoint' : 'Word'} · {f.source === 'buy' ? (IS_NATIVE ? 'đã mở khóa' : 'đã mua') : 'lượt VIP'} · {fmtDate(f.created_at)}
                         </small>
                       </span>
                     </Link>

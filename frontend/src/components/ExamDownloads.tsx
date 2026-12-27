@@ -10,6 +10,7 @@ import { IS_NATIVE } from '../lib/native';
 type Props = {
   examId: number;
   access: { pdf: FileAccess; docx: FileAccess };
+  docxIsPpt?: boolean; // bản sửa được là PowerPoint thay vì Word
   payments: { enabled: boolean; vip_plans: VipPlan[] };
   vip: VipStatus | null;
   loggedIn: boolean;
@@ -41,7 +42,7 @@ function statusText(a: FileAccess, vip: VipStatus | null) {
     }
   }
   if (!a.flags.length) return 'Chỉ xem trên web, không tải về';
-  if (a.vip_out_of_quota) return `Gói VIP đã hết lượt tải Word${vip?.vip_until ? ` · hạn ${fmtDate(vip.vip_until)}` : ''}`;
+  if (a.vip_out_of_quota) return `Gói VIP đã hết lượt tải file Word / PowerPoint${vip?.vip_until ? ` · hạn ${fmtDate(vip.vip_until)}` : ''}`;
   if (NO_SELLING) return a.need_login ? 'Đăng nhập để xem bạn có tải được không' : 'Tài khoản của bạn chưa tải được file này';
   const ways = [
     a.flags.includes('account') && 'tài khoản đã đăng nhập',
@@ -54,7 +55,7 @@ function statusText(a: FileAccess, vip: VipStatus | null) {
 
 // Khối tải đề ở trang chi tiết: mỗi bản (PDF / Word) một dòng — nút tải nếu đã có quyền, còn không thì nút
 // Đăng nhập / Mua file / Nâng cấp VIP tùy admin tích. Bấm mua → hộp QR, tiền về là mở khóa ngay.
-export default function ExamDownloads({ examId, access, payments, vip, loggedIn, onDownload, onChanged }: Props) {
+export default function ExamDownloads({ examId, access, docxIsPpt, payments, vip, loggedIn, onDownload, onChanged }: Props) {
   const [request, setRequest] = useState<OrderRequest | null>(null);
   const [choosingVip, setChoosingVip] = useState(false);
   const files = KINDS.filter((k) => access[k.kind]?.has_file);
@@ -74,7 +75,7 @@ export default function ExamDownloads({ examId, access, payments, vip, loggedIn,
           <div key={kind} className="dl-file">
             <span className="dl-icon" style={{ background: bg, color: fg }}>{a.allowed ? <Icon size={20} /> : <Lock size={18} />}</span>
             <div className="dl-info">
-              <div className="dl-name">{name} {a.via?.startsWith('vip') && <span className="vip-badge"><Crown size={11} /> VIP</span>}</div>
+              <div className="dl-name">{kind === 'docx' && docxIsPpt ? 'Bản PowerPoint (sửa được)' : name} {a.via?.startsWith('vip') && <span className="vip-badge"><Crown size={11} /> VIP</span>}</div>
               <div className="dl-sub">{statusText(a, vip)}</div>
               {!a.allowed && hasVipDiscount && !vip?.vip && (
                 <div className="dl-sub" style={{ color: '#8A4B2A', fontWeight: 600 }}>

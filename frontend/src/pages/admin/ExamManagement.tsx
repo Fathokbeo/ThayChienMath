@@ -18,6 +18,7 @@ type Exam = {
   pdf_vip_price?: number | null; docx_vip_price?: number | null; published_at: string | null; active: number; created_at: string;
   category: string | null; created_by?: number | null; created_by_name?: string | null;
 };
+const docName = (file: string | null) => (/\.pptx?$/i.test(file || '') ? 'PowerPoint' : 'Word');
 // Tóm tắt quyền tải để hiện ở danh sách đề
 const accessSummary = (flags: AccessFlag[], price: number | null, vipPrice?: number | null) => !flags.length ? 'chỉ xem'
   : flags.map((f) => (f === 'buy' ? `mua lẻ ${vnd(price)}${vipPrice ? ` (VIP ${vnd(vipPrice)})` : ''}` : ACCESS_OPTIONS.find((o) => o.value === f)?.label.toLowerCase())).join(', ');
@@ -150,7 +151,7 @@ export default function ExamManagement() {
   const save = async () => {
     if (!form.title.trim()) { toast.error('Cần tên đề'); return; }
     const editing = modal !== 'new' ? (modal as Exam) : null;
-    if (!editing && !pdf && !docx) { toast.error('Chọn file đề (PDF và/hoặc Word)'); return; }
+    if (!editing && !pdf && !docx) { toast.error('Chọn file đề (PDF và/hoặc Word, PowerPoint)'); return; }
     setSaving(true);
     try {
       const body = new FormData();
@@ -238,9 +239,9 @@ export default function ExamManagement() {
                   {e.category ? <span className="badge badge-orange">{e.category}</span> : <span className="badge badge-gray">Chưa phân loại</span>}
                   <span>{fmtDay(e.published_at || e.created_at)}</span>
                   {!e.pdf_file && <span className="badge badge-red">Chưa có PDF</span>}
-                  {e.docx_file && <span className="badge badge-purple">Có bản Word</span>}
+                  {e.docx_file && <span className="badge badge-purple">Có bản {docName(e.docx_file)}</span>}
                   {e.pdf_file && <span>PDF: {accessSummary(parseFlags(e.pdf_access), e.pdf_price, e.pdf_vip_price)}</span>}
-                  {e.docx_file && <span>· Word: {accessSummary(parseFlags(e.docx_access), e.docx_price, e.docx_vip_price)}</span>}
+                  {e.docx_file && <span>· {docName(e.docx_file)}: {accessSummary(parseFlags(e.docx_access), e.docx_price, e.docx_vip_price)}</span>}
                   {isAdmin && e.created_by_name && e.created_by !== user?.id && <span>· Đăng bởi {e.created_by_name}</span>}
                   {!e.active && <span className="badge badge-gray">Đang ẩn</span>}
                 </div>
@@ -279,25 +280,25 @@ export default function ExamManagement() {
           <label className="form-field"><span>Mô tả / nội dung chuyên môn</span>
             <textarea className="input" rows={4} value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} placeholder="Cấu trúc đề, thời gian làm bài, nhận xét chuyên môn..." /></label>
           <div style={{ fontSize: '0.8rem', color: '#6E6E73' }}>
-            Đăng bản <b>PDF</b> để khách xem đề ngay trên web, và/hoặc bản <b>Word</b> để tải về. Cần ít nhất một trong hai.
+            Đăng bản <b>PDF</b> để khách xem đề ngay trên web, và/hoặc bản <b>Word</b> hoặc <b>PowerPoint</b> để tải về. Cần ít nhất một trong hai.
           </div>
           <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
             <label className="form-field"><span>File đề PDF {editing?.pdf_file ? '— chọn file mới để thay' : ''}</span>
               <input className="input" type="file" accept="application/pdf" onChange={(e) => setPdf(e.target.files?.[0] || null)} />
               {editing?.pdf_file && !pdf && <a href={fileUrl(`/uploads/exams/${editing.pdf_file}`)} target="_blank" rel="noreferrer" className="link" style={{ fontSize: '0.85rem' }}>Xem file đang dùng</a>}</label>
-            <label className="form-field"><span>File đề Word (.doc, .docx) {editing?.docx_file ? '— chọn file mới để thay' : ''}</span>
-              <input className="input" type="file" accept=".doc,.docx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document" onChange={(e) => setDocx(e.target.files?.[0] || null)} />
-              {editing?.docx_file && !docx && <a href={fileUrl(`/api/public/exams/${editing.id}/file/docx`)} className="link" style={{ fontSize: '0.85rem' }}>Tải bản Word đang dùng</a>}</label>
+            <label className="form-field"><span>File đề Word hoặc PowerPoint {editing?.docx_file ? '— chọn file mới để thay' : ''}</span>
+              <input className="input" type="file" accept=".doc,.docx,.ppt,.pptx,application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation" onChange={(e) => setDocx(e.target.files?.[0] || null)} />
+              {editing?.docx_file && !docx && <a href={fileUrl(`/api/public/exams/${editing.id}/file/docx`)} className="link" style={{ fontSize: '0.85rem' }}>Tải bản {docName(editing.docx_file)} đang dùng</a>}</label>
           </div>
           {/* Quyền tải từng bản: tích nhiều quyền cùng lúc (vd vừa miễn phí cho học sinh, vừa bán lẻ cho khách) */}
           <div className="access-grid">
             <AccessPicker title="Ai được tải bản PDF" flags={form.pdf_access} price={form.pdf_price} vipPrice={form.pdf_vip_price}
               onChange={(f) => setForm({ ...form, pdf_access: f })} onPrice={(p) => setForm({ ...form, pdf_price: p })} onVipPrice={(p) => setForm({ ...form, pdf_vip_price: p })} />
-            <AccessPicker title="Ai được tải bản Word" flags={form.docx_access} price={form.docx_price} vipPrice={form.docx_vip_price}
+            <AccessPicker title="Ai được tải bản Word / PowerPoint" flags={form.docx_access} price={form.docx_price} vipPrice={form.docx_vip_price}
               onChange={(f) => setForm({ ...form, docx_access: f })} onPrice={(p) => setForm({ ...form, docx_price: p })} onVipPrice={(p) => setForm({ ...form, docx_vip_price: p })} />
           </div>
           <div style={{ fontSize: '0.78rem', color: '#86868B', marginTop: -4 }}>
-            Bản PDF luôn xem được trên web; quyền ở trên chỉ áp dụng cho nút tải về. Bản Word chỉ tải được khi đúng quyền. Giáo viên và quản trị luôn tải được.
+            Bản PDF luôn xem được trên web; quyền ở trên chỉ áp dụng cho nút tải về. Bản Word / PowerPoint chỉ tải được khi đúng quyền. Giáo viên và quản trị luôn tải được.
           </div>
           <label className="form-field"><span>Ảnh bìa (không bắt buộc — để trống sẽ tự lấy trang đầu của PDF)</span>
             <input className="input" type="file" accept="image/*" onChange={(e) => setThumb(e.target.files?.[0] || null)} /></label>

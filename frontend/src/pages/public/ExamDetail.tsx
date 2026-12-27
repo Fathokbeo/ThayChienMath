@@ -105,7 +105,7 @@ export default function ExamDetail() {
   ) : (
     <div style={{ background: '#fff', borderRadius: 16, padding: '2rem 1rem', textAlign: 'center', color: '#6E6E73' }}>
       <FileText size={36} color="#6E5A94" style={{ marginBottom: 8 }} />
-      <div>{exam.has_docx ? 'Đề này có bản Word — xem cách tải ở mục Tải đề.' : 'Đề này chưa có bản xem trước.'}</div>
+      <div>{exam.has_docx ? `Đề này có bản ${exam.docx_is_ppt ? 'PowerPoint' : 'Word'} — xem cách tải ở mục Tải đề.` : 'Đề này chưa có bản xem trước.'}</div>
     </div>
   ));
 
@@ -115,7 +115,7 @@ export default function ExamDetail() {
       <div style={{ display: 'flex', alignItems: 'center', gap: 7, fontWeight: 700, fontSize: '1rem', margin: '0 0 10px' }}>
         <Download size={17} color="#1F5C68" /> Tải đề
       </div>
-      <ExamDownloads examId={exam.id} access={exam.access} payments={exam.payments} vip={exam.vip} loggedIn={!!user}
+      <ExamDownloads examId={exam.id} access={exam.access} docxIsPpt={!!exam.docx_is_ppt} payments={exam.payments} vip={exam.vip} loggedIn={!!user}
         onDownload={() => recordExamDownload(exam.grade, exam.category)}
         onChanged={() => api.get(`/public/exams/${exam.id}`).then((r) => setExam(r.data)).catch(() => {})} />
     </>

@@ -27,7 +27,7 @@ export const ACCESS_OPTIONS: { value: AccessFlag; label: string; hint: string }[
   { value: 'guest', label: 'Khách chưa đăng nhập', hint: 'Ai vào web cũng tải miễn phí, không cần tài khoản' },
   { value: 'account', label: 'Mọi tài khoản', hint: 'Ai đã đăng nhập (kể cả tài khoản khách) đều tải miễn phí' },
   { value: 'student', label: 'Học sinh trung tâm', hint: 'Tài khoản học sinh tải miễn phí' },
-  { value: 'vip', label: 'Tài khoản VIP', hint: 'Tải khi đã mua gói VIP (file Word trừ lượt tải của gói)' },
+  { value: 'vip', label: 'Tài khoản VIP', hint: 'Tải khi đã mua gói VIP (file Word, PowerPoint trừ lượt tải của gói)' },
   { value: 'buy', label: 'Mua lẻ file này', hint: 'Ai muốn tải thì trả tiền riêng cho file này' },
 ];
 

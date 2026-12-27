@@ -179,7 +179,7 @@ function createOrder(db, user, body) {
     const acc = fileAccess(db, exam, fileKind, user);
     if (acc.allowed) throw new PaymentError(400, 'Bạn đã tải được file này rồi');
     if (!acc.has_file || !acc.flags.includes('buy') || !acc.price) throw new PaymentError(400, 'File này không bán lẻ');
-    item = { kind: 'file', plan_id: null, exam_id: exam.id, file_kind: fileKind, course_id: null, class_id: null, meta: null, amount: acc.price, title: `File ${fileKind === 'pdf' ? 'PDF' : 'Word'}: ${exam.title}`.slice(0, 200) };
+    item = { kind: 'file', plan_id: null, exam_id: exam.id, file_kind: fileKind, course_id: null, class_id: null, meta: null, amount: acc.price, title: `File ${fileKind === 'pdf' ? 'PDF' : /\.pptx?$/i.test(exam.docx_file || '') ? 'PowerPoint' : 'Word'}: ${exam.title}`.slice(0, 200) };
   } else if (body.kind === 'course') {
     const u = userRow(db, user);
     if (!u || !['guest', 'student'].includes(u.role)) {

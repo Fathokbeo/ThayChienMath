@@ -349,7 +349,7 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
           <DocDropzone
             label="Đáp án / hướng dẫn chấm"
             required
-            hint={`PDF (≤ ${maxPdfMb}MB), Word hoặc ảnh (tối đa 10 file)`}
+            hint={`PDF (≤ ${maxPdfMb}MB), Word, PowerPoint hoặc ảnh (tối đa 10 file)`}
             files={answerFiles}
             maxPdfMb={maxPdfMb}
             disabled={lockInputs}
@@ -358,7 +358,7 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
           />
           <DocDropzone
             label="Đề bài"
-            hint={`PDF (≤ ${maxPdfMb}MB), Word hoặc ảnh (tối đa 10 file)`}
+            hint={`PDF (≤ ${maxPdfMb}MB), Word, PowerPoint hoặc ảnh (tối đa 10 file)`}
             files={examFiles}
             maxPdfMb={maxPdfMb}
             disabled={lockInputs}

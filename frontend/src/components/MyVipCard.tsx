@@ -9,7 +9,7 @@ import { IS_NATIVE } from '../lib/native';
 
 type Me = VipStatus & {
   orders: { code: string; kind: 'vip' | 'file'; plan_id: string | null; title: string; amount: number; status: string; exam_id: number | null; file_kind: 'pdf' | 'docx' | null; created_at: string }[];
-  files: { exam_id: number; kind: 'pdf' | 'docx'; source: string; title: string; created_at: string }[];
+  files: { exam_id: number; kind: 'pdf' | 'docx'; source: string; title: string; created_at: string; docx_is_ppt?: number }[];
 };
 
 // Trang tài khoản khách: trạng thái VIP, nâng cấp / gia hạn, file đã mua, đơn đang chờ thanh toán
@@ -70,7 +70,7 @@ export default function MyVipCard({ isMobile }: { isMobile: boolean }) {
           {me.files.slice(0, 12).map((f) => (
             <Link key={`${f.exam_id}-${f.kind}`} to={`/de-thi/${f.exam_id}`} className="myvip-row">
               {f.kind === 'pdf' ? <FileText size={15} /> : <FileType2 size={15} />}
-              <span>{f.title} <small>· {f.kind === 'pdf' ? 'PDF' : 'Word'} · {f.source === 'buy' ? (IS_NATIVE ? 'đã mở khóa' : 'đã mua') : 'lượt VIP'}</small></span>
+              <span>{f.title} <small>· {f.kind === 'pdf' ? 'PDF' : f.docx_is_ppt ? 'PowerPoint' : 'Word'} · {f.source === 'buy' ? (IS_NATIVE ? 'đã mở khóa' : 'đã mua') : 'lượt VIP'}</small></span>
             </Link>
           ))}
         </div>

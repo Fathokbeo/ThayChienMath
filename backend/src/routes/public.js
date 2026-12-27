@@ -281,7 +281,7 @@ router.get('/exams', (req, res) => {
   if (req.query.category) { where.push('category=?'); vals.push(String(req.query.category)); }
   const limit = Math.min(Math.max(parseInt(req.query.limit, 10) || 200, 1), 200);
   const rows = db.prepare(`
-    SELECT id,title,grade,category,description,thumbnail,pdf_file,(docx_file IS NOT NULL) has_docx,published_at,created_at FROM exam_papers
+    SELECT id,title,grade,category,description,thumbnail,pdf_file,(docx_file IS NOT NULL) has_docx,(COALESCE(docx_file,'') LIKE '%.ppt%') docx_is_ppt,published_at,created_at FROM exam_papers
     WHERE ${where.join(' AND ')} ORDER BY COALESCE(published_at, created_at) DESC, id DESC
   `).all(...vals);
   // Tìm không phân biệt dấu, khớp mọi từ trong tên đề / mô tả / lớp / loại đề ("giua ky lop 9" ra "Đề giữa kỳ … Toán 9").
@@ -303,7 +303,7 @@ router.get('/exams/:id', (req, res) => {
   // Không trả tên file Word ra ngoài: bản Word chỉ tải qua /exams/:id/file/docx (có kiểm tra quyền)
   const exam = {
     id: row.id, title: row.title, grade: row.grade, category: row.category, description: row.description, thumbnail: row.thumbnail,
-    pdf_file: row.pdf_file, published_at: row.published_at, created_at: row.created_at, has_docx: !!row.docx_file,
+    pdf_file: row.pdf_file, published_at: row.published_at, created_at: row.created_at, has_docx: !!row.docx_file, docx_is_ppt: /\.pptx?$/i.test(row.docx_file || ''),
   };
   // Quyền tải của NGƯỜI ĐANG XEM với từng bản: được tải chưa, nếu chưa thì cần làm gì (đăng nhập / VIP / mua lẻ)
   const viewer = userFromRequest(req);
@@ -338,7 +338,7 @@ router.get('/exams/:id/file/:kind', (req, res) => {
   if (!fs.existsSync(full)) return res.status(404).json({ message: 'Không tìm thấy file' });
   // VIP tải file Word lần đầu → trừ 1 lượt (tải lại sau đó không trừ nữa)
   if (acc.via === 'vip_quota' && !pay.consumeVipQuota(db, user.id, exam.id, kind)) {
-    return res.status(403).json({ message: 'Gói VIP đã hết lượt tải file Word' });
+    return res.status(403).json({ message: 'Gói VIP đã hết lượt tải file Word / PowerPoint' });
   }
   const safeTitle = String(exam.title || '').replace(/[\\/:*?"<>|\r\n]+/g, ' ').trim().slice(0, 150) || 'de-thi';
   res.setHeader('Cache-Control', 'private, no-store');

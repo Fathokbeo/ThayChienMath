@@ -1,4 +1,4 @@
-// Chuyển file Word (.doc/.docx) sang PDF bằng LibreOffice (soffice --headless)
+// Chuyển file Word (.doc/.docx) và PowerPoint (.ppt/.pptx) sang PDF bằng LibreOffice (soffice --headless)
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -83,16 +83,16 @@ function hasValidWordSignature(filePath) {
     fd = fs.openSync(filePath, 'r');
     const n = fs.readSync(fd, buf, 0, 8, 0);
     if (n < 4) return false;
-    if (ext === '.docx') {
-      // .docx là file ZIP: PK\x03\x04
+    if (ext === '.docx' || ext === '.pptx') {
+      // .docx/.pptx là file ZIP: PK\x03\x04
       return buf[0] === 0x50 && buf[1] === 0x4b && buf[2] === 0x03 && buf[3] === 0x04;
     }
-    if (ext === '.doc') {
-      // .doc là OLE2 (D0 CF 11 E0 A1 B1 1A E1) hoặc RTF ({\rtf)
+    if (ext === '.doc' || ext === '.ppt') {
+      // .doc/.ppt là OLE2 (D0 CF 11 E0 A1 B1 1A E1); .doc còn có thể là RTF ({\rtf)
       const isOle2 = n >= 8 && buf[0] === 0xd0 && buf[1] === 0xcf && buf[2] === 0x11 && buf[3] === 0xe0
         && buf[4] === 0xa1 && buf[5] === 0xb1 && buf[6] === 0x1a && buf[7] === 0xe1;
       const isRtf = buf.slice(0, 5).toString('ascii') === '{\\rtf';
-      return isOle2 || isRtf;
+      return isOle2 || (ext === '.doc' && isRtf);
     }
     return false;
   } catch {
@@ -138,13 +138,13 @@ function makeErr(status, message) {
 async function convertWordToPdf(inPath, outDir) {
   const soffice = findSoffice();
   if (!soffice) {
-    throw makeErr(503, 'Máy chủ chưa cài LibreOffice nên chưa nhận file Word — hãy lưu file thành PDF rồi tải lên');
+    throw makeErr(503, 'Máy chủ chưa cài LibreOffice nên chưa nhận file Word, PowerPoint — hãy lưu file thành PDF rồi tải lên');
   }
   if (!isFile(inPath)) {
-    throw makeErr(400, 'Không chuyển được file Word sang PDF: không tìm thấy file nguồn');
+    throw makeErr(400, 'Không chuyển được file sang PDF: không tìm thấy file nguồn');
   }
   if (!hasValidWordSignature(inPath)) {
-    throw makeErr(400, 'Không chuyển được file Word sang PDF: file không đúng định dạng Word (.doc/.docx)');
+    throw makeErr(400, 'Không chuyển được file sang PDF: file không đúng định dạng Word (.doc/.docx) hoặc PowerPoint (.ppt/.pptx)');
   }
 
   return runLimited(async () => {
@@ -168,7 +168,7 @@ async function convertWordToPdf(inPath, outDir) {
         execFile(soffice, args, { timeout: TIMEOUT_MS, windowsHide: true }, (err, stdout, stderr) => {
           if (err) {
             const detail = (stderr || stdout || err.message || '').toString().trim().slice(0, 200);
-            return reject(makeErr(400, `Không chuyển được file Word sang PDF: ${detail || 'lỗi LibreOffice'}`));
+            return reject(makeErr(400, `Không chuyển được file sang PDF: ${detail || 'lỗi LibreOffice'}`));
           }
           resolve();
         });
@@ -176,11 +176,11 @@ async function convertWordToPdf(inPath, outDir) {
 
       const produced = fs.readdirSync(outTmpDir).find((f) => f.toLowerCase().endsWith('.pdf'));
       if (!produced) {
-        throw makeErr(400, 'Không chuyển được file Word sang PDF: LibreOffice không tạo được file PDF');
+        throw makeErr(400, 'Không chuyển được file sang PDF: LibreOffice không tạo được file PDF');
       }
       const producedPath = path.join(outTmpDir, produced);
       if (!isPdfFile(producedPath)) {
-        throw makeErr(400, 'Không chuyển được file Word sang PDF: file đầu ra không phải PDF hợp lệ');
+        throw makeErr(400, 'Không chuyển được file sang PDF: file đầu ra không phải PDF hợp lệ');
       }
 
       fs.mkdirSync(outDir, { recursive: true });
@@ -194,7 +194,7 @@ async function convertWordToPdf(inPath, outDir) {
 }
 
 function isWordExt(name) {
-  return ['.doc', '.docx'].includes(path.extname(String(name || '')).toLowerCase());
+  return ['.doc', '.docx', '.ppt', '.pptx'].includes(path.extname(String(name || '')).toLowerCase());
 }
 
 function cleanupRequestFiles(req) {
@@ -232,8 +232,8 @@ function wordToPdfFields(fieldNames) {
           file.mimetype = 'application/pdf';
           file.size = fs.statSync(pdfPath).size;
           if (file.originalname) {
-            file.originalname = /\.docx?$/i.test(file.originalname)
-              ? file.originalname.replace(/\.docx?$/i, '.pdf')
+            file.originalname = /\.(docx?|pptx?)$/i.test(file.originalname)
+              ? file.originalname.replace(/\.(docx?|pptx?)$/i, '.pdf')
               : `${file.originalname}.pdf`;
           }
         }
@@ -241,7 +241,7 @@ function wordToPdfFields(fieldNames) {
       next();
     } catch (err) {
       cleanupRequestFiles(req);
-      res.status(err.status || 400).json({ message: err.message || 'Không chuyển được file Word sang PDF' });
+      res.status(err.status || 400).json({ message: err.message || 'Không chuyển được file sang PDF' });
     }
   };
 }

@@ -57,6 +57,6 @@ export function toastTrialError(e: unknown, fallback?: string) {
 export const fmtScore = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('vi-VN', { maximumFractionDigits: 2 }));
 
 export const ACCEPT_FILES = 'application/pdf,image/jpeg,image/png,image/webp,.pdf,.jpg,.jpeg,.png,.webp';
-export const ACCEPT_DOCS = `${ACCEPT_FILES},application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,.doc,.docx`;
+export const ACCEPT_DOCS = `${ACCEPT_FILES},application/msword,application/vnd.openxmlformats-officedocument.wordprocessingml.document,application/vnd.ms-powerpoint,application/vnd.openxmlformats-officedocument.presentationml.presentation,.doc,.docx,.ppt,.pptx`;
 
 export type TabProps = { status: TrialStatus; onStatus: (s: TrialStatus) => void };
