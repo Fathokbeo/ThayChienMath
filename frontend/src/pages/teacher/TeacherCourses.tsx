@@ -92,7 +92,7 @@ export default function TeacherCourses({ embedded = false }: { embedded?: boolea
         <PageHeader
           title="Khóa học"
           subtitle={`${courses.length} khóa học · ${totalClasses} lớp · ${totalStudents} học sinh`}
-          actions={<button className="btn btn-primary" onClick={openCreate}><Plus size={16} /> Tạo khóa học</button>}
+          actions={<button className="btn btn-primary" data-tour="course-create" onClick={openCreate}><Plus size={16} /> Tạo khóa học</button>}
         />
       )}
 

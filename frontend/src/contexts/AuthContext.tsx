@@ -17,6 +17,7 @@ export interface User {
   avatar_url?: string | null; // ảnh đại diện Google (tài khoản khách đăng nhập bằng Google)
   google?: boolean; // đã liên kết tài khoản Google
   google_email?: string | null;
+  tour_done?: boolean; // đã xem (hoặc bỏ qua) hướng dẫn dùng web — máy chủ nhớ theo tài khoản
 }
 
 // Mục chọn ở trang đăng nhập (admin đăng nhập ở mục Giáo viên; khách tự đăng ký / đăng nhập Google)

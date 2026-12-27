@@ -4,6 +4,7 @@ import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ToastContainer from './components/Toast';
 import GoogleLinkModal from './components/GoogleLink';
 import Layout from './components/Layout';
+import GuideDock from './components/guide/GuideDock';
 
 import Login from './pages/Login';
 import Home from './pages/Home';
@@ -157,6 +158,7 @@ export default function App() {
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         <NavTracker />
         <AppRoutes />
+        <GuideDock />
       </AuthProvider>
     </BrowserRouter>
   );

@@ -206,7 +206,7 @@ export default function ExamManagement() {
         : 'Đề bạn đăng hiện ngay ở trang chủ cho khách xem. Ở đây chỉ có đề do bạn đăng.'}
         actions={<>
           <Link to="/de-thi" target="_blank" className="btn btn-ghost"><ExternalLink size={15} /> Xem trang đề</Link>
-          <button className="btn btn-primary" onClick={() => open('new')}><Plus size={16} /> Đăng đề</button>
+          <button className="btn btn-primary" data-tour="exam-create" onClick={() => open('new')}><Plus size={16} /> Đăng đề</button>
         </>} />
 
       {meta && isAdmin && <ExamStructureEditor meta={meta} onSaved={setMeta} />}

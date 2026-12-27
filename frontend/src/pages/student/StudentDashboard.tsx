@@ -59,7 +59,7 @@ export default function StudentDashboard() {
 
       <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0, 1fr)' : 'minmax(0, 1.35fr) minmax(0, 1fr)', gap: 28, alignItems: 'start' }}>
         {/* Việc cần làm */}
-        <section>
+        <section data-tour="stu-todo">
           <SectionHeader title="Việc cần làm" count={todo.length} />
           {ov && todo.length === 0 ? (
             <EmptyState icon={<PartyPopper size={34} />} title="Không còn bài nào cần nộp" text="Bài tập mới sẽ tự hiện ở đây khi thầy cô giao." />
@@ -90,7 +90,7 @@ export default function StudentDashboard() {
         </section>
 
         {/* Kết quả mới */}
-        <section>
+        <section data-tour="stu-results">
           <SectionHeader title="Kết quả mới" />
           {ov && recent.length === 0 ? (
             <EmptyState title="Chưa có bài nào được chấm" text="Điểm sẽ hiện ở đây ngay khi bài được chấm." />
@@ -116,7 +116,7 @@ export default function StudentDashboard() {
       </div>
 
       {/* Lớp của tôi */}
-      <section style={{ marginTop: '2.25rem' }}>
+      <section data-tour="stu-classes" style={{ marginTop: '2.25rem' }}>
         <SectionHeader title="Lớp của tôi" action={<Link to="/student/classes" className="link">Tất cả <ChevronRight size={15} /></Link>} />
         {ov && classes.length === 0 ? (
           <EmptyState icon={<School size={34} />} title="Bạn chưa được thêm vào lớp nào" text="Hãy liên hệ thầy cô để được thêm vào lớp." />

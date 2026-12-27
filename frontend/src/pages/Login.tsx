@@ -224,7 +224,7 @@ export default function Login() {
             <GoogleSignInButton onCredential={onGoogle} />
             <div className="auth-divider">hoặc đăng nhập bằng tài khoản</div>
 
-            <form onSubmit={handleSubmit}>
+            <form onSubmit={handleSubmit} data-tour="login-form">
               <div className="form-group">
                 <input
                   className="input"
@@ -313,7 +313,7 @@ export default function Login() {
 
             <div className="login-hints">
               <p>Phụ huynh: dùng tên đăng nhập của con và mật khẩu phụ huynh.</p>
-              <p>
+              <p data-tour="login-register">
                 Chưa có tài khoản?{' '}
                 <Link to={`/dang-ky${next ? `?next=${encodeURIComponent(next)}` : ''}`} className="link" style={{ fontWeight: 600 }}>
                   Đăng ký miễn phí

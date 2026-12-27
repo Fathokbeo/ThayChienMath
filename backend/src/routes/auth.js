@@ -24,6 +24,7 @@ const publicUser = (u) => ({
   id: u.id, username: u.username, role: u.role, full_name: u.full_name, parent_phone: u.parent_phone,
   email: u.email || null, avatar_url: u.avatar_url || null,
   google: !!u.google_sub, google_email: u.google_sub ? (u.google_email || null) : null,
+  tour_done: u.tour_seen === u.role, // đã xem hướng dẫn dùng web của vai trò hiện tại
 });
 
 // Cấp token đăng nhập (+ cookie phiên để tải file) và trả về cho trình duyệt
@@ -273,6 +274,14 @@ router.get('/me', (req, res) => {
   const u = currentUser(req);
   if (!u) return res.status(401).json({ message: 'Unauthorized' });
   res.json(publicUser(u));
+});
+
+// Xem xong / bỏ qua hướng dẫn dùng web → nhớ theo tài khoản để máy khác không tự hiện lại
+router.post('/tour-done', (req, res) => {
+  const u = currentUser(req);
+  if (!u) return res.status(401).json({ message: 'Unauthorized' });
+  getDb().prepare('UPDATE users SET tour_seen=role WHERE id=?').run(u.id);
+  res.json({ tour_done: true });
 });
 
 // Chặn đổi mật khẩu liên tục: tối đa 10 lần / 15 phút / tài khoản

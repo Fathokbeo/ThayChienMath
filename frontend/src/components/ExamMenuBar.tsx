@@ -125,7 +125,7 @@ export default function ExamMenuBar({ meta, activeGrade, activeCategory, hrefFor
         })}
         {gradingMenu && (
           <button type="button" className={`exam-menu-top ${pathname.startsWith('/cham-thu') ? 'active' : ''} ${open === GRADING ? 'open' : ''}`}
-            aria-expanded={open === GRADING}
+            aria-expanded={open === GRADING} data-tour="exam-grading"
             onClick={(e) => (open === GRADING ? setOpen(null) : openAt(GRADING, e.currentTarget))}
             onMouseEnter={isMobile ? undefined : (e) => openAt(GRADING, e.currentTarget)}
             onMouseLeave={isMobile ? undefined : closeSoon}>

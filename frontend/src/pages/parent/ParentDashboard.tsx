@@ -116,7 +116,7 @@ export default function ParentDashboard() {
 
           <div style={{ display: 'grid', gridTemplateColumns: isMobile ? 'minmax(0,1fr)' : 'minmax(0,1.25fr) minmax(0,1fr)', gap: 28, alignItems: 'start', marginBottom: '2rem' }}>
             {/* Nhận xét tổng quát */}
-            <section>
+            <section data-tour="ph-comments">
               <SectionHeader title="Nhận xét tổng quát" />
               <div className="card" style={{ padding: '1.15rem 1.25rem', display: 'flex', flexDirection: 'column', gap: 14 }}>
                 {ov.teacher_comments.map((c: any) => (
@@ -139,7 +139,7 @@ export default function ParentDashboard() {
             </section>
 
             {/* Sắp đến hạn */}
-            <section>
+            <section data-tour="ph-upcoming">
               <SectionHeader title="Bài sắp đến hạn" count={ov.upcoming.length} />
               {ov.upcoming.length === 0 ? (
                 <EmptyState icon={<PartyPopper size={30} />} title="Không còn bài nào chờ làm" />
@@ -238,7 +238,7 @@ export default function ParentDashboard() {
           </div>
 
           {/* Các lớp */}
-          <section>
+          <section data-tour="ph-classes">
             <SectionHeader title="Lớp học của con" count={ov.classes.length} />
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 12 }}>
               {ov.classes.map((c: any) => (

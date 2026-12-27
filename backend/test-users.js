@@ -90,6 +90,15 @@ async function req(method, url, { token, json } = {}) {
   r = await req('POST', '/admin/users/bulk-delete', { token: gvTok, json: { ids: [1] } });
   log('Giáo viên KHÔNG xóa được tài khoản', r.status === 403, `status ${r.status}`);
 
+  // 8b. Hướng dẫn dùng web: nhớ theo tài khoản, đăng nhập máy khác không tự hiện lại
+  r = await req('GET', '/auth/me', { token: gvTok });
+  log('Tài khoản mới chưa xem hướng dẫn', r.data?.tour_done === false, JSON.stringify(r.data));
+  log('Ghi nhớ hướng dẫn khi chưa đăng nhập → 401', (await req('POST', '/auth/tour-done')).status === 401);
+  r = await req('POST', '/auth/tour-done', { token: gvTok });
+  log('Ghi nhớ đã xem hướng dẫn', r.ok && r.data.tour_done === true, JSON.stringify(r.data));
+  r = await req('POST', '/auth/login', { json: { username: tU, password: 'gv123' } });
+  log('Đăng nhập lại (máy khác) → đã xem', r.data?.user?.tour_done === true, JSON.stringify(r.data?.user));
+
   // 9. Admin cấp quyền giáo viên cho tài khoản khách
   const gm = `khach_${ts}@test.vn`;
   const reg = await req('POST', '/auth/register', { json: { full_name: 'Khách Lên GV', email: gm, password: 'khach123' } });

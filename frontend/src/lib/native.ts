@@ -10,6 +10,11 @@ const ROOT_PATHS = new Set(['/', '/login', '/admin', '/teacher', '/student', '/p
 // Đóng lớp phủ trên cùng (menu, bảng tìm nhanh, hộp thoại, màn làm bài) giống thao tác Esc / bấm ra ngoài.
 // Trả về true nếu có lớp phủ để đóng.
 function closeTopLayer(): boolean {
+  // Hướng dẫn dùng web đang mở — nó tự đóng khi nhấn Esc
+  if (document.querySelector('dialog.tour[open]')) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return true;
+  }
   // Menu thả xuống (tài khoản, Trang chủ, "Thêm") — các menu này tự đóng khi nhấn Esc
   if (document.querySelector('.menu-panel')) {
     document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));

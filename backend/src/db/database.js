@@ -350,6 +350,10 @@ function initSchema() {
   if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'ai_command')) {
     db.exec('ALTER TABLE users ADD COLUMN ai_command TEXT');
   }
+  // Đã xem (hoặc bỏ qua) hướng dẫn dùng web với vai trò nào — đổi vai trò thì hướng dẫn mới tự hiện lại một lần
+  if (!db.prepare('PRAGMA table_info(users)').all().some(c => c.name === 'tour_seen')) {
+    db.exec('ALTER TABLE users ADD COLUMN tour_seen TEXT');
+  }
   // Migration: ghi chú của giáo viên cho AI chấm bài
   const hwCols = db.prepare("PRAGMA table_info(homework)").all();
   if (!hwCols.some(c => c.name === 'grading_note')) {

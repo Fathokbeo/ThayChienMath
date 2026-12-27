@@ -27,7 +27,7 @@ export default function TopNav() {
 
         <nav className="topnav-links" aria-label="Điều hướng chính">
           {navItemsFor(user?.role).map((item) => (
-            <Link key={item.to} to={item.to} className={`topnav-link ${isNavActive(item, pathname) ? 'active' : ''}`}
+            <Link key={item.to} to={item.to} data-tour={`nav:${item.to}`} className={`topnav-link ${isNavActive(item, pathname) ? 'active' : ''}`}
               aria-current={isNavActive(item, pathname) ? 'page' : undefined}>
               {item.label}
             </Link>
@@ -35,13 +35,13 @@ export default function TopNav() {
         </nav>
 
         <div className="topnav-actions">
-          <button className="search-pill" onClick={openPalette} title="Tìm nhanh">
+          <button className="search-pill" data-tour="search" onClick={openPalette} title="Tìm nhanh">
             <Search size={16} />
             <span className="search-text">Tìm nhanh</span>
             <span className="kbd">{isMac ? '⌘' : 'Ctrl'} K</span>
           </button>
           <div style={{ position: 'relative' }}>
-            <button data-menu-toggle className="icon-btn" style={{ width: 'auto', height: 'auto', padding: 2 }}
+            <button data-menu-toggle data-tour="account" className="icon-btn" style={{ width: 'auto', height: 'auto', padding: 2 }}
               onClick={() => setMenuOpen((v) => !v)} title="Tài khoản" aria-haspopup="menu" aria-expanded={menuOpen}>
               <span className="avatar" style={{ background: bg, color: fg }}>{user?.full_name?.[0] || 'U'}</span>
             </button>

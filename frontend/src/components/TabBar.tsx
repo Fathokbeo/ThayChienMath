@@ -17,13 +17,13 @@ export default function TabBar() {
     <>
       <nav className="tabbar" aria-label="Điều hướng chính">
         {items.map((item) => { const { to, icon: Icon, short } = item; return (
-          <Link key={to} to={to} onClick={() => setMoreOpen(false)}
+          <Link key={to} to={to} data-tour={`nav:${to}`} onClick={() => setMoreOpen(false)}
             className={`tabbar-item ${isNavActive(item, pathname) && !moreOpen ? 'active' : ''}`}>
             <Icon size={22} strokeWidth={1.9} />
             <span>{short}</span>
           </Link>
         ); })}
-        <button type="button" data-menu-toggle className={`tabbar-item ${moreOpen ? 'active' : ''}`} onClick={() => setMoreOpen((v) => !v)}>
+        <button type="button" data-menu-toggle data-tour="more" className={`tabbar-item ${moreOpen ? 'active' : ''}`} onClick={() => setMoreOpen((v) => !v)}>
           <Menu size={22} strokeWidth={1.9} />
           <span>Thêm</span>
         </button>

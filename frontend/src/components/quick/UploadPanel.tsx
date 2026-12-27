@@ -345,7 +345,7 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
   return (
     <form className={isAddMode ? 'quick-upload-modal' : 'card quick-upload-card'} onSubmit={handleSubmit}>
       {!isAddMode && (
-        <div className="quick-doc-grid">
+        <div className="quick-doc-grid" data-tour="quick-answer">
           <DocDropzone
             label="Đáp án / hướng dẫn chấm"
             required
@@ -369,7 +369,7 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
       )}
 
       {/* Ô tải ảnh bài làm học sinh */}
-      <div className="quick-pages-section">
+      <div className="quick-pages-section" data-tour="quick-pages">
         <div className="quick-pages-head">
           <div className="quick-field-label" style={{ margin: 0 }}>
             <span>Ảnh bài làm của học sinh</span>
@@ -498,6 +498,7 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
           <button
             type="button"
             className="quick-note-toggle"
+            data-tour="quick-command"
             onClick={() => setShowNote((v) => !v)}
             aria-expanded={showNote}
           >
@@ -591,7 +592,7 @@ export default function UploadPanel({ batchId, isTrial = false, onDone, onBatchC
 
       {/* Nút chính */}
       {!resumeState && (
-        <div className="quick-submit-bar">
+        <div className="quick-submit-bar" data-tour="quick-submit">
           <button
             type="submit"
             className="btn btn-primary btn-lg quick-submit-btn"

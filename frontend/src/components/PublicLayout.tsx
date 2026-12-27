@@ -187,7 +187,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
             {user ? (
               // Nút tài khoản → menu: thông tin tài khoản, vào hệ thống (theo vai trò), đăng xuất
               <div ref={accountRef} style={{ position: 'relative', marginLeft: 8 }}>
-                <button type="button" className="pub-account" onClick={() => { setAccountOpen((v) => !v); setHomeOpen(false); }}
+                <button type="button" className="pub-account" data-tour="pub-account" onClick={() => { setAccountOpen((v) => !v); setHomeOpen(false); }}
                   aria-haspopup="menu" aria-expanded={accountOpen} aria-label="Tài khoản" title="Tài khoản"
                   style={{
                     display: 'flex', alignItems: 'center', gap: 8, background: accountOpen ? '#F2F2F4' : 'transparent', border: '1px solid #E5E5EA',
@@ -218,7 +218,7 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
                 )}
               </div>
             ) : (
-              <Link to="/login" className="btn btn-primary btn-sm pub-btn" style={{ marginLeft: 8 }} aria-label="Đăng nhập" title="Đăng nhập">
+              <Link to="/login" className="btn btn-primary btn-sm pub-btn" data-tour="pub-login" style={{ marginLeft: 8 }} aria-label="Đăng nhập" title="Đăng nhập">
                 <LogIn size={14} className="pub-label" /><span className="pub-label">Đăng nhập</span>
                 <LogIn size={19} className="pub-icon" />
               </Link>
