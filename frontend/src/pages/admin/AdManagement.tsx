@@ -104,14 +104,14 @@ export default function AdManagement() {
     <div className="fade-in">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem', flexWrap: 'wrap', gap: 12 }}>
         <h1 className="page-title" style={{ margin: 0 }}>Ảnh quảng cáo</h1>
-        <button className="btn btn-primary" onClick={openCreate}>
+        <button className="btn btn-primary" data-tour="ad-ads-add" onClick={openCreate}>
           <Plus size={16} /> {isLoginTab ? 'Thêm ảnh trung tâm' : 'Thêm quảng cáo'}
         </button>
       </div>
 
       {/* Chọn vị trí hiển thị: trang chủ hoặc cột trái trang đăng nhập */}
       <div style={{ marginBottom: '1.25rem' }}>
-        <div className="segmented" role="tablist" aria-label="Vị trí hiển thị">
+        <div className="segmented" data-tour="ad-ads-place" role="tablist" aria-label="Vị trí hiển thị">
           <button
             type="button"
             role="tab"
@@ -139,8 +139,8 @@ export default function AdManagement() {
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: isLoginTab ? 'repeat(auto-fill, minmax(220px, 1fr))' : 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-        {filteredAds.map((a) => (
-          <div key={a.id} style={{
+        {filteredAds.map((a, i) => (
+          <div key={a.id} data-tour={i === 0 ? 'ad-ads-first' : undefined} style={{
             background: 'white', borderRadius: 12, overflow: 'hidden',
             boxShadow: '0 2px 8px rgba(0,0,0,0.07)',
             opacity: a.active ? 1 : 0.6,
@@ -188,7 +188,7 @@ export default function AdManagement() {
         )}
       </div>
 
-      <Modal
+      <Modal guide="/admin/ads"
         open={modal}
         onClose={() => setModal(false)}
         title={
@@ -205,7 +205,7 @@ export default function AdManagement() {
           </>
         }
       >
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-ads-form-image">
           <label className="label">
             {isLoginTab ? 'Ảnh trung tâm' : 'Ảnh quảng cáo'} {!editing && '*'}{' '}
             <span style={{ fontWeight: 400, color: '#86868B' }}>
@@ -232,7 +232,7 @@ export default function AdManagement() {
           </div>
           <input ref={fileRef} type="file" accept="image/*" hidden onChange={(e) => { const f = e.target.files?.[0]; if (f) handleFile(f); }} />
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-ads-form-title">
           <label className="label">{isLoginTab ? 'Chú thích' : 'Tiêu đề'}</label>
           <input
             className="input"
@@ -247,7 +247,7 @@ export default function AdManagement() {
             <input className="input" placeholder="https://..." value={form.link} onChange={(e) => setForm({ ...form, link: e.target.value })} />
           </div>
         )}
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-ads-form-order">
           <label className="label">Thứ tự hiển thị</label>
           <input className="input" type="number" min={0} value={form.order} onChange={(e) => setForm({ ...form, order: e.target.value })} />
         </div>

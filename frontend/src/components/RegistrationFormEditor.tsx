@@ -108,7 +108,7 @@ export default function RegistrationFormEditor() {
   if (form === null) return <div style={{ color: '#86868B' }}>Đang tải...</div>;
 
   return (
-    <div className="gf-wrap">
+    <div className="gf-wrap" data-tour="ad-reg-form">
       {/* Thẻ đầu biểu mẫu: tên + lời giới thiệu hiện ở đầu form đăng ký */}
       <div className="gf-card gf-head">
         <div className="gf-title">Biểu mẫu đăng ký học</div>

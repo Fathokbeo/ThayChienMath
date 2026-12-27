@@ -108,8 +108,8 @@ export default function TeacherCourses({ embedded = false }: { embedded?: boolea
           action={<button className="btn btn-primary btn-sm" onClick={openCreate}><Plus size={14} /> Tạo khóa học</button>} />
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(270px, 1fr))', gap: 14 }}>
-          {shown.map((c) => (
-            <div key={c.id} className="card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
+          {shown.map((c, i) => (
+            <div key={c.id} data-tour={i === 0 ? 'course-card' : undefined} className="card" style={{ padding: 0, overflow: 'hidden', display: 'flex', flexDirection: 'column' }}>
               <Link to={`/teacher/courses/${c.id}`} style={{ textDecoration: 'none', color: 'inherit' }}>
                 {c.thumbnail ? (
                   <img src={fileUrl(`/uploads/courses/${c.thumbnail}`)} alt={c.title} style={{ width: '100%', height: 140, objectFit: 'cover', display: 'block' }} />
@@ -143,6 +143,7 @@ export default function TeacherCourses({ embedded = false }: { embedded?: boolea
         open={modal}
         onClose={() => setModal(false)}
         title={editing ? 'Chỉnh sửa khóa học' : 'Tạo khóa học mới'}
+        guide="course-new"
         footer={
           <>
             <button className="btn btn-ghost" onClick={() => setModal(false)}>Hủy</button>
@@ -152,17 +153,17 @@ export default function TeacherCourses({ embedded = false }: { embedded?: boolea
           </>
         }
       >
-        <div className="form-group">
+        <div className="form-group" data-tour="cf-title">
           <label className="label">Tiêu đề khóa học *</label>
           <input className="input" placeholder="vd: Toán lớp 7" value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="cf-desc">
           <label className="label">Mô tả</label>
           <textarea className="input" placeholder="Mô tả khóa học..." value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} />
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="cf-image">
           <label className="label">Ảnh đại diện</label>
           <div className="dropzone" onClick={() => fileRef.current?.click()}>
             {preview ? (

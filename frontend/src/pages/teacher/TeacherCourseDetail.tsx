@@ -106,7 +106,7 @@ export default function TeacherCourseDetail() {
       {/* Classes header */}
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
         <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#1D1D1F' }}>Các lớp học</h2>
-        <button className="btn btn-primary btn-sm" onClick={openCreate}>
+        <button className="btn btn-primary btn-sm" data-tour="class-create" onClick={openCreate}>
           <Plus size={14} /> Thêm lớp
         </button>
       </div>
@@ -119,8 +119,8 @@ export default function TeacherCourseDetail() {
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-          {classes.map((cls: any) => (
-            <div key={cls.id} className="card" style={{ padding: '1rem', position: 'relative' }}>
+          {classes.map((cls: any, i: number) => (
+            <div key={cls.id} data-tour={i === 0 ? 'class-card' : undefined} className="card" style={{ padding: '1rem', position: 'relative' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                 <div style={{ width: 38, height: 38, background: '#E4EFF1', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <School size={18} color="#1F5C68" />
@@ -156,6 +156,7 @@ export default function TeacherCourseDetail() {
         open={modal}
         onClose={() => setModal(false)}
         title={editing ? 'Chỉnh sửa lớp học' : 'Thêm lớp học'}
+        guide="class-new"
         footer={
           <>
             <button className="btn btn-ghost" onClick={() => setModal(false)}>Hủy</button>
@@ -165,7 +166,7 @@ export default function TeacherCourseDetail() {
           </>
         }
       >
-        <div className="form-group">
+        <div className="form-group" data-tour="lf-title">
           <label className="label">Tên lớp học *</label>
           <input className="input" placeholder="vd: Lớp Toán 7A" value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })} />

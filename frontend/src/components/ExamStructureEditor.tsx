@@ -41,7 +41,7 @@ export default function ExamStructureEditor({ meta, onSaved }: { meta: ExamMeta;
   };
 
   return (
-    <div className="card" style={{ marginBottom: 16, padding: 0, overflow: 'hidden' }}>
+    <div className="card" data-tour="ad-exam-structure" style={{ marginBottom: 16, padding: 0, overflow: 'hidden' }}>
       <button type="button" onClick={() => setOpen((v) => !v)}
         style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '0.85rem 1.1rem', border: 'none', background: 'transparent', cursor: 'pointer', fontFamily: 'inherit', textAlign: 'left' }}>
         <Settings2 size={17} color="#1F5C68" />

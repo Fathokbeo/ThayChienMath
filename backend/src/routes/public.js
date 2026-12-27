@@ -348,7 +348,8 @@ router.get('/exams/:id/file/:kind', (req, res) => {
 // Bản demo: danh sách tài khoản thử để hiện ở trang đăng nhập. Database thật (không nạp demo) → null
 router.get('/demo-accounts', (req, res) => {
   const { isDemo, demoAccounts } = require('../db/demoSeed');
-  res.json(isDemo(getDb()) ? demoAccounts() : null);
+  const db = getDb();
+  res.json(isDemo(db) ? demoAccounts(db) : null);
 });
 
 module.exports = router;

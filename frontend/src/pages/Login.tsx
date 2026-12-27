@@ -14,6 +14,7 @@ import { safeNext, homeAfterLogin } from '../lib/navigation';
 type DemoAccounts = {
   password: string;
   teacher: { username: string; password: string; label: string }[];
+  guest?: string[];
   classes: { title: string; students: string[] }[];
 };
 
@@ -342,6 +343,19 @@ export default function Login() {
                           onClick={() => tryAccount(a.username, a.password)}
                         >
                           {a.username}<span>{a.label} · mật khẩu {a.password}</span>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+                )}
+
+                {!!demo.guest?.length && (
+                  <div>
+                    <div className="demo-box-group">Khách (tự đăng ký)</div>
+                    <div className="demo-box-list">
+                      {demo.guest.map((u) => (
+                        <button key={u} type="button" className="demo-acc" disabled={loading} onClick={() => tryAccount(u, demo.password)}>
+                          {u}
                         </button>
                       ))}
                     </div>

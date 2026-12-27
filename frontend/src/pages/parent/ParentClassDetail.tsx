@@ -73,7 +73,7 @@ export default function ParentClassDetail() {
       </div>
 
       {cls.teacher_comment && (
-        <section style={{ marginBottom: '2rem' }}>
+        <section data-tour="pc-comment" style={{ marginBottom: '2rem' }}>
           <SectionHeader title="Nhận xét của thầy cô" />
           <div className="card" style={{ padding: '1.1rem 1.25rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.8rem', color: '#86868B', marginBottom: 6 }}>
@@ -86,7 +86,7 @@ export default function ParentClassDetail() {
 
       <section style={{ marginBottom: '2rem' }}>
         <SectionHeader title="Bài tập" count={hws.length} />
-        <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        <div data-tour="pc-filter" style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
           {FILTERS.map(({ key, label }) => (
             <button key={key} className={`ph-chip ${filter === key ? 'active' : ''}`} style={{ padding: '5px 12px', fontSize: '0.84rem' }} onClick={() => setFilter(key)}>
               {label} ({counts[key]})
@@ -95,12 +95,12 @@ export default function ParentClassDetail() {
         </div>
         {visible.length === 0 ? <EmptyState title="Không có bài nào trong mục này" /> : (
           <div className="list">
-            {visible.map((h) => {
+            {visible.map((h, i) => {
               const st = STATUS[h.status];
               const isOpen = open.has(h.id);
               const tone = h.score !== null ? scoreTone(h.score, h.max_score) : null;
               return (
-                <div key={h.id} ref={h.id === focusId ? focusRef : undefined} className="list-row"
+                <div key={h.id} data-tour={i === 0 ? 'pc-hw' : undefined} ref={h.id === focusId ? focusRef : undefined} className="list-row"
                   style={{ flexDirection: 'column', alignItems: 'stretch', gap: 0, padding: 0, ...(h.id === focusId ? { boxShadow: 'inset 3px 0 0 #1F5C68' } : {}) }}>
                   <button type="button" onClick={() => toggle(h.id)} aria-expanded={isOpen}
                     style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '14px 18px', background: 'none', border: 'none', textAlign: 'left', cursor: 'pointer', fontFamily: 'inherit', width: '100%' }}>
@@ -163,7 +163,7 @@ export default function ParentClassDetail() {
       </section>
 
       {cls.history.length > 0 && (
-        <section style={{ marginBottom: '2rem' }}>
+        <section data-tour="pc-history" style={{ marginBottom: '2rem' }}>
           <SectionHeader title="Kết quả các tháng" />
           <div className="table-wrap table-cards">
             <table>
@@ -184,7 +184,7 @@ export default function ParentClassDetail() {
       )}
 
       {cls.contact_phone && (
-        <section>
+        <section data-tour="pc-contact">
           <SectionHeader title="Liên hệ" />
           <div className="list">
             <div className="list-row">

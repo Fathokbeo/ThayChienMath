@@ -41,7 +41,7 @@ function SettingsForm() {
   return (
     <div style={{ maxWidth: 640 }}>
       {areas.map((area) => (
-        <div key={area} style={{ background: 'white', borderRadius: 12, padding: '1.25rem', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
+        <div key={area} data-tour={({ 'Trang chủ': 'ad-info-home', 'Tên các mục trang chủ': 'ad-info-sections', 'Liên hệ': 'ad-info-contact', 'Phụ huynh': 'ad-info-parent' } as Record<string, string>)[area]} style={{ background: 'white', borderRadius: 12, padding: '1.25rem', marginBottom: 16, boxShadow: '0 2px 8px rgba(0,0,0,0.06)' }}>
           <h3 style={{ margin: '0 0 1rem', fontSize: '1rem', fontWeight: 700, color: '#1D1D1F' }}>{area}</h3>
           {SETTING_FIELDS.filter((f) => f.area === area).map((f) => (
             <div className="form-group" key={f.key}>
@@ -51,7 +51,7 @@ function SettingsForm() {
           ))}
         </div>
       ))}
-      <button className="btn btn-primary" onClick={save} disabled={loading}>{loading ? 'Đang lưu...' : 'Lưu thông tin'}</button>
+      <button className="btn btn-primary" data-tour="ad-info-save" onClick={save} disabled={loading}>{loading ? 'Đang lưu...' : 'Lưu thông tin'}</button>
     </div>
   );
 }

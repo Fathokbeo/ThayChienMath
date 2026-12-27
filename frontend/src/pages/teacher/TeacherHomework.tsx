@@ -120,7 +120,7 @@ export default function TeacherHomework() {
 
   // ── Cột trái: Khóa học → lớp ──
   const classPicker = isMobile ? (
-    <select className="input" value={classId || ''} onChange={(e) => setParam('lop', e.target.value)} style={{ marginBottom: 12, fontWeight: 600 }}>
+    <select className="input" data-tour="th-classes" value={classId || ''} onChange={(e) => setParam('lop', e.target.value)} style={{ marginBottom: 12, fontWeight: 600 }}>
       <option value="">Tất cả lớp ({data.homework.length} bài)</option>
       {courses.map((g) => (
         <optgroup key={g.key} label={g.title}>
@@ -132,7 +132,7 @@ export default function TeacherHomework() {
       ))}
     </select>
   ) : (
-    <aside className="hw-side">
+    <aside className="hw-side" data-tour="th-classes">
       {data.classes.length > 6 && (
         <label className="hw-search" style={{ marginBottom: 8 }}>
           <Search size={14} />
@@ -267,14 +267,14 @@ export default function TeacherHomework() {
             {current && (
               <div style={{ display: 'flex', gap: 8, alignItems: 'center' }}>
                 <Link to={`/teacher/classes/${current.id}`} className="link" style={{ whiteSpace: 'nowrap', fontSize: '0.86rem' }}>Mở lớp</Link>
-                <button type="button" className="btn btn-primary btn-sm" onClick={() => setCreating({ open: true, chapterId: null })}>
+                <button type="button" className="btn btn-primary btn-sm" data-tour="th-create" onClick={() => setCreating({ open: true, chapterId: null })}>
                   <Plus size={14} /> Giao BTVN
                 </button>
               </div>
             )}
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center', marginBottom: 14 }}>
-            <div className="segmented">
+            <div className="segmented" data-tour="th-status">
               {STATUS.map((s) => (
                 <button key={s.id} type="button" className={status === s.id ? 'active' : ''} onClick={() => setParam('loc', s.id === 'all' ? '' : s.id)}>{s.label}</button>
               ))}

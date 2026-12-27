@@ -214,7 +214,7 @@ export default function ExamManagement() {
       {/* Cùng thanh menu như trang chủ: chọn lớp → loại đề để xem / đăng đề đúng chỗ (hiện cả loại chưa có đề) */}
       {meta && <ExamMenuBar meta={meta} activeGrade={filter.grade} activeCategory={filter.category} showEmpty
         onPick={(grade, category) => setFilter({ grade, category: category || '' })} />}
-      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14, fontSize: '0.9rem' }}>
+      <div data-tour="ad-exam-all" style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 14, fontSize: '0.9rem' }}>
         <button className={`ph-chip ${!filter.grade ? 'active' : ''}`} onClick={() => setFilter({ grade: '', category: '' })}>Tất cả ({exams?.length || 0})</button>
         {filter.grade && (
           <span style={{ color: '#515154' }}>
@@ -226,7 +226,7 @@ export default function ExamManagement() {
       {exams === null ? <div style={{ color: '#86868B' }}>Đang tải...</div> : shown.length === 0 ? (
         <EmptyState title="Chưa có đề nào" text="Đăng đề PDF để hiện ở mục Đề và chuyên môn." action={<button className="btn btn-primary" onClick={() => open('new')}><Plus size={16} /> Đăng đề</button>} />
       ) : (
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        <div data-tour="ad-exam-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {shown.map((e) => (
             <div key={e.id} className="card" style={{ padding: '0.8rem 1rem', display: 'flex', gap: 12, alignItems: 'center', opacity: e.active ? 1 : 0.55 }}>
               <div className="exam-card-thumb" style={{ width: 54, height: 72 }}>
@@ -256,12 +256,12 @@ export default function ExamManagement() {
         </div>
       )}
 
-      <Modal open={!!modal} onClose={() => setModal(null)} title={editing ? 'Sửa đề' : 'Đăng đề mới'} size="lg"
+      <Modal guide="/admin/exams" open={!!modal} onClose={() => setModal(null)} title={editing ? 'Sửa đề' : 'Đăng đề mới'} size="lg"
         footer={<><button className="btn btn-ghost" onClick={() => setModal(null)}>Hủy</button><button className="btn btn-primary" disabled={saving} onClick={save}>{saving ? 'Đang lưu...' : 'Lưu'}</button></>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="form-field"><span>Tên đề *</span>
+          <label className="form-field" data-tour="ad-exam-form-title"><span>Tên đề *</span>
             <input className="input" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} placeholder="vd Đề giữa học kỳ 1 Toán 9 năm 2026 – 2027 trường THCS Trưng Vương – Hà Nội" /></label>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
+          <div data-tour="ad-exam-form-grade" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(160px, 1fr))', gap: 10 }}>
             <label className="form-field"><span>Lớp</span>
               <select className="input" value={form.grade} onChange={(e) => setForm({ ...form, grade: e.target.value })}>
                 <option value="">— Không phân lớp —</option>
@@ -282,7 +282,7 @@ export default function ExamManagement() {
           <div style={{ fontSize: '0.8rem', color: '#6E6E73' }}>
             Đăng bản <b>PDF</b> để khách xem đề ngay trên web, và/hoặc bản <b>Word</b> hoặc <b>PowerPoint</b> để tải về. Cần ít nhất một trong hai.
           </div>
-          <div style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
+          <div data-tour="ad-exam-form-files" style={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr) minmax(0,1fr)', gap: 10 }}>
             <label className="form-field"><span>File đề PDF {editing?.pdf_file ? '— chọn file mới để thay' : ''}</span>
               <input className="input" type="file" accept="application/pdf" onChange={(e) => setPdf(e.target.files?.[0] || null)} />
               {editing?.pdf_file && !pdf && <a href={fileUrl(`/uploads/exams/${editing.pdf_file}`)} target="_blank" rel="noreferrer" className="link" style={{ fontSize: '0.85rem' }}>Xem file đang dùng</a>}</label>
@@ -291,7 +291,7 @@ export default function ExamManagement() {
               {editing?.docx_file && !docx && <a href={fileUrl(`/api/public/exams/${editing.id}/file/docx`)} className="link" style={{ fontSize: '0.85rem' }}>Tải bản {docName(editing.docx_file)} đang dùng</a>}</label>
           </div>
           {/* Quyền tải từng bản: tích nhiều quyền cùng lúc (vd vừa miễn phí cho học sinh, vừa bán lẻ cho khách) */}
-          <div className="access-grid">
+          <div className="access-grid" data-tour="ad-exam-form-access">
             <AccessPicker title="Ai được tải bản PDF" flags={form.pdf_access} price={form.pdf_price} vipPrice={form.pdf_vip_price}
               onChange={(f) => setForm({ ...form, pdf_access: f })} onPrice={(p) => setForm({ ...form, pdf_price: p })} onVipPrice={(p) => setForm({ ...form, pdf_vip_price: p })} />
             <AccessPicker title="Ai được tải bản Word / PowerPoint" flags={form.docx_access} price={form.docx_price} vipPrice={form.docx_vip_price}

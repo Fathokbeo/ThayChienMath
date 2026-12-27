@@ -51,7 +51,7 @@ export default function AdminDashboard() {
         </Link>
       )}
 
-      <div className="stat-grid" style={{ marginBottom: '2.25rem' }}>
+      <div className="stat-grid" data-tour="ad-dash-stats" style={{ marginBottom: '2.25rem' }}>
         {cards.map(({ label, value, icon: Icon, color, link }) => {
           const inner = (
             <div className="stat-card" style={{ height: '100%' }}>
@@ -68,7 +68,7 @@ export default function AdminDashboard() {
 
       {/* Lối tắt quản trị lên trước danh sách lớp — việc admin làm nhiều nhất */}
       <SectionHeader title="Quản trị" />
-      <div className="list" style={{ marginBottom: '2.25rem' }}>
+      <div className="list" data-tour="ad-dash-shortcuts" style={{ marginBottom: '2.25rem' }}>
         {shortcuts.map(({ to, icon: Icon, title, sub }) => (
           <Link key={to} to={to} className="list-row">
             <span style={{ width: 36, height: 36, borderRadius: 10, background: '#E6F0F2', color: '#1F5C68', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>

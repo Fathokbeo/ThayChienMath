@@ -149,13 +149,13 @@ export default function NewsEditor() {
           {form.active ? <><Eye size={15} /> Đang hiện</> : <><EyeOff size={15} /> Đang ẩn</>}
         </button>
         {post && post.active ? <a href={`/tin-tuc/${post.id}`} target="_blank" rel="noreferrer" className="btn btn-ghost btn-sm"><ExternalLink size={15} /> Xem bài</a> : null}
-        <button type="button" className="btn btn-primary" onClick={save} disabled={saving || !ready}>{saving ? 'Đang lưu...' : isNew ? 'Đăng bài' : dirty ? 'Lưu thay đổi' : 'Đã lưu'}</button>
+        <button type="button" className="btn btn-primary" data-tour="ad-news-save" onClick={save} disabled={saving || !ready}>{saving ? 'Đang lưu...' : isNew ? 'Đăng bài' : dirty ? 'Lưu thay đổi' : 'Đã lưu'}</button>
       </div>
 
       {!ready ? <div style={{ color: '#86868B', padding: '2rem', textAlign: 'center' }}>Đang tải...</div> : (
         <article className="news-editor-paper">
           {/* Ảnh bìa: bấm để chọn / đổi */}
-          <div className={`news-editor-cover ${coverPreview ? 'has-img' : ''}`} onClick={() => coverInput.current?.click()}>
+          <div className={`news-editor-cover ${coverPreview ? 'has-img' : ''}`} data-tour="ad-news-cover" onClick={() => coverInput.current?.click()}>
             {coverPreview ? <img src={coverPreview} alt="" /> : <span><ImagePlus size={28} /> Thêm ảnh bìa (hiện ở đầu bài và ở thẻ tin ngoài trang chủ)</span>}
             {coverPreview && <span className="news-editor-cover-change"><ImagePlus size={15} /> Đổi ảnh bìa</span>}
           </div>
@@ -165,7 +165,7 @@ export default function NewsEditor() {
           }} />
 
           {/* Video đầu bài: hiện thay ảnh bìa ở đầu bài (ảnh bìa vẫn dùng làm hình đại diện ngoài trang chủ) */}
-          <div className="news-editor-video">
+          <div className="news-editor-video" data-tour="ad-news-video">
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
               <Film size={16} /> <b>Video đầu bài</b>
               <span style={{ color: '#86868B', fontSize: '0.82rem' }}>không bắt buộc — có video thì đầu bài hiện video thay cho ảnh bìa</span>
@@ -195,7 +195,7 @@ export default function NewsEditor() {
             )}
           </div>
 
-          <textarea className="news-editor-title" rows={1} value={form.title} maxLength={200} placeholder="Tiêu đề bài viết"
+          <textarea className="news-editor-title" data-tour="ad-news-title" rows={1} value={form.title} maxLength={200} placeholder="Tiêu đề bài viết"
             onChange={(e) => set({ title: e.target.value })}
             onInput={(e) => { const t = e.currentTarget; t.style.height = 'auto'; t.style.height = t.scrollHeight + 'px'; }} />
           <textarea className="news-editor-lead" rows={2} value={form.summary} maxLength={500}

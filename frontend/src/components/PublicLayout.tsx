@@ -177,6 +177,9 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
               )}
             </div>
 
+            {/* Liên hệ: máy tính có nút riêng trên thanh; điện thoại nằm trong danh sách "Trang chủ" + nút gọi nổi góc phải */}
+            {!narrowNav && <a href="#contact" className="pub-btn pub-contact" data-tour="pub-contact">Liên hệ</a>}
+
             {/* Đã đăng nhập (trừ tài khoản khách): nút vào hệ thống theo vai trò ngay trên thanh, không phải mở menu tài khoản.
                 Điện thoại chỉ còn biểu tượng */}
             {user && user.role !== 'guest' && (
@@ -231,26 +234,26 @@ export default function PublicLayout({ children }: { children: ReactNode }) {
       <div style={{ flex: 1 }}>{children}</div>
 
       {/* Contact */}
-      <section id="contact" style={{ background: '#EEEEF1', padding: '2.5rem 2rem' }}>
+      <section id="contact" style={{ scrollMarginTop: 60, background: '#EEEEF1', padding: '2.5rem 2rem' }}>
         <div style={{ maxWidth: PAGE_MAX, margin: '0 auto' }}>
           <h2 style={{ fontSize: '1.4rem', fontWeight: 800, marginBottom: '1.25rem', color: '#1D1D1F' }}>
             <Phone size={20} style={{ verticalAlign: 'middle', marginRight: 8, color: '#1F5C68' }} />
             Liên hệ
           </h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
+          <div data-tour="contact-cards" style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 16 }}>
             {[
               { icon: MapPin, label: 'Địa chỉ', value: settings.contact_address },
-              { icon: Phone, label: 'Điện thoại', value: settings.contact_phone },
-              { icon: Mail, label: 'Email', value: settings.contact_email },
+              { icon: Phone, label: 'Điện thoại', value: settings.contact_phone, href: `tel:${String(settings.contact_phone || '').replace(/[^+\d]/g, '')}` },
+              { icon: Mail, label: 'Email', value: settings.contact_email, href: `mailto:${settings.contact_email}` },
               { icon: Clock, label: 'Giờ học', value: settings.contact_hours },
-            ].filter(c => c.value).map(({ icon: Icon, label, value }) => (
+            ].filter(c => c.value).map(({ icon: Icon, label, value, href }) => (
               <div key={label} style={{ background: 'white', borderRadius: 12, padding: '1.25rem', boxShadow: '0 2px 8px rgba(0,0,0,0.06)', display: 'flex', gap: 12 }}>
                 <div style={{ width: 40, height: 40, background: '#EEF5F6', borderRadius: 10, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <Icon size={20} color="#1F5C68" />
                 </div>
                 <div>
                   <div style={{ fontSize: '0.78rem', color: '#86868B', marginBottom: 4 }}>{label}</div>
-                  <div style={{ fontWeight: 600, color: '#1D1D1F', fontSize: '0.9rem' }}>{value}</div>
+                  <div style={{ fontWeight: 600, color: '#1D1D1F', fontSize: '0.9rem', overflowWrap: 'anywhere' }}>{href ? <a href={href} className="link">{value}</a> : value}</div>
                 </div>
               </div>
             ))}

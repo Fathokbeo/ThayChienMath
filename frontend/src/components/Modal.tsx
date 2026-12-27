@@ -1,6 +1,7 @@
 import { useEffect } from 'react';
 import type { ReactNode } from 'react';
-import { X } from 'lucide-react';
+import { CircleHelp, X } from 'lucide-react';
+import { openGuide } from '../lib/guideEvent';
 
 interface Props {
   open: boolean;
@@ -9,9 +10,10 @@ interface Props {
   children: ReactNode;
   size?: 'default' | 'lg' | 'xl';
   footer?: ReactNode;
+  guide?: string; // mã hướng dẫn (lib/tours.ts) → hiện nút "Hướng dẫn" cạnh tiêu đề, chỉ dẫn các ô trong hộp này
 }
 
-export default function Modal({ open, onClose, title, children, size = 'default', footer }: Props) {
+export default function Modal({ open, onClose, title, children, size = 'default', footer, guide }: Props) {
   useEffect(() => {
     if (open) document.body.style.overflow = 'hidden';
     else document.body.style.overflow = '';
@@ -25,6 +27,9 @@ export default function Modal({ open, onClose, title, children, size = 'default'
       <div className={`modal ${size === 'lg' ? 'modal-lg' : size === 'xl' ? 'modal-xl' : ''}`}>
         <div className="modal-header">
           <span className="modal-title">{title}</span>
+          {guide && (
+            <button type="button" className="modal-guide" onClick={() => openGuide(guide)}><CircleHelp size={16} /> Hướng dẫn</button>
+          )}
           <button className="modal-close" onClick={onClose}><X size={18} /></button>
         </div>
         <div>{children}</div>

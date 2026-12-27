@@ -82,19 +82,19 @@ export default function Registrations() {
   return (
     <div className="fade-in">
       <PageHeader title="Đăng ký học" subtitle="Đơn đăng ký từ trang chủ, lịch thi thử đầu vào và các ô khách cần điền."
-        actions={tab === 'slots' && <button className="btn btn-primary" onClick={() => openSlot('new')}><Plus size={16} /> Thêm ca thi</button>} />
+        actions={tab === 'slots' && <button className="btn btn-primary" data-tour="ad-reg-slot-add" onClick={() => openSlot('new')}><Plus size={16} /> Thêm ca thi</button>} />
 
-      <div className="grade-chips" style={{ marginBottom: 16 }}>
-        <button className={`ph-chip ${tab === 'regs' ? 'active' : ''}`} onClick={() => setTab('regs')}>
+      <div className="grade-chips" data-tour="ad-reg-tabs" style={{ marginBottom: 16 }}>
+        <button className={`ph-chip ${tab === 'regs' ? 'active' : ''}`} data-tour="ad-reg-tab-regs" onClick={() => setTab('regs')}>
           Đơn đăng ký {newCount > 0 && <span className="ph-badge">{newCount}</span>}
         </button>
-        <button className={`ph-chip ${tab === 'slots' ? 'active' : ''}`} onClick={() => setTab('slots')}>Ca thi thử</button>
-        <button className={`ph-chip ${tab === 'form' ? 'active' : ''}`} onClick={() => setTab('form')}>Biểu mẫu đăng ký</button>
+        <button className={`ph-chip ${tab === 'slots' ? 'active' : ''}`} data-tour="ad-reg-tab-slots" onClick={() => setTab('slots')}>Ca thi thử</button>
+        <button className={`ph-chip ${tab === 'form' ? 'active' : ''}`} data-tour="ad-reg-tab-form" onClick={() => setTab('form')}>Biểu mẫu đăng ký</button>
       </div>
 
       {tab === 'form' ? <RegistrationFormEditor /> : tab === 'regs' ? (
         <>
-          <div className="grade-chips" style={{ marginBottom: 14 }}>
+          <div className="grade-chips" data-tour="ad-reg-filter" style={{ marginBottom: 14 }}>
             {[['', 'Tất cả'], ...Object.entries(STATUS).map(([k, v]) => [k, v.label])].map(([k, label]) => (
               <button key={k} className={`ph-chip ${filter === k ? 'active' : ''}`} style={{ fontSize: '0.84rem', padding: '5px 12px', whiteSpace: 'nowrap' }} onClick={() => setFilter(k)}>{label}</button>
             ))}
@@ -103,8 +103,8 @@ export default function Registrations() {
             <EmptyState title="Chưa có đơn đăng ký" text="Khi phụ huynh bấm Đăng ký ở trang chủ, đơn sẽ hiện ở đây." />
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {shown.map((r) => (
-                <div key={r.id} className="card" style={{ padding: '1rem 1.1rem', borderLeft: r.status === 'new' ? '3px solid #D0864F' : undefined }}>
+              {shown.map((r, i) => (
+                <div key={r.id} data-tour={i === 0 ? 'ad-reg-first' : undefined} className="card" style={{ padding: '1rem 1.1rem', borderLeft: r.status === 'new' ? '3px solid #D0864F' : undefined }}>
                   <div style={{ display: 'flex', alignItems: 'flex-start', gap: 10 }}>
                     <div style={{ flex: 1, minWidth: 0 }}>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -175,14 +175,14 @@ export default function Registrations() {
         </div>
       )}
 
-      <Modal open={!!slotModal} onClose={() => setSlotModal(null)} title={slotModal === 'new' ? 'Thêm ca thi thử' : 'Sửa ca thi thử'}
+      <Modal guide="/admin/registrations" open={!!slotModal} onClose={() => setSlotModal(null)} title={slotModal === 'new' ? 'Thêm ca thi thử' : 'Sửa ca thi thử'}
         footer={<><button className="btn btn-ghost" onClick={() => setSlotModal(null)}>Hủy</button><button className="btn btn-primary" onClick={saveSlot}>Lưu</button></>}>
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
-          <label className="form-field"><span>Ngày giờ thi *</span>
+          <label className="form-field" data-tour="ad-reg-slot-time"><span>Ngày giờ thi *</span>
             <input className="input" type="datetime-local" value={slotForm.start_at} onChange={(e) => setSlotForm({ ...slotForm, start_at: e.target.value })} /></label>
-          <label className="form-field"><span>Địa điểm</span>
+          <label className="form-field" data-tour="ad-reg-slot-place"><span>Địa điểm</span>
             <input className="input" value={slotForm.location} onChange={(e) => setSlotForm({ ...slotForm, location: e.target.value })} placeholder="vd Cơ sở 1 — 12 Trần Phú" /></label>
-          <label className="form-field"><span>Số chỗ tối đa (để trống = không giới hạn)</span>
+          <label className="form-field" data-tour="ad-reg-slot-cap"><span>Số chỗ tối đa (để trống = không giới hạn)</span>
             <input className="input" type="number" min={1} value={slotForm.capacity} onChange={(e) => setSlotForm({ ...slotForm, capacity: e.target.value })} /></label>
           <label className="form-field"><span>Ghi chú</span>
             <input className="input" value={slotForm.note} onChange={(e) => setSlotForm({ ...slotForm, note: e.target.value })} placeholder="vd Mang bút, máy tính cầm tay" /></label>

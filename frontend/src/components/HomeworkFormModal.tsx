@@ -184,13 +184,13 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
 
   return (
     <>
-      <Modal open={open} onClose={onClose} title={editingHw ? 'Sửa bài tập' : 'Thêm bài tập về nhà'} size="lg"
+      <Modal open={open} onClose={onClose} title={editingHw ? 'Sửa bài tập' : 'Thêm bài tập về nhà'} size="lg" guide="hw-new"
         footer={<><button className="btn btn-ghost" onClick={onClose}>Hủy</button><button className="btn btn-primary" onClick={saveHw} disabled={loading}>{loading ? 'Đang lưu...' : 'Lưu'}</button></>}>
-        <div className="form-group">
+        <div className="form-group" data-tour="hwf-title">
           <label className="label">Tiêu đề *</label>
           <input className="input" placeholder="Tên bài tập" value={hwForm.title} onChange={(e) => setHwForm({ ...hwForm, title: e.target.value })} />
         </div>
-        <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 2fr) minmax(0, 1fr)', gap: 12 }}>
+        <div data-tour="hwf-chapter" style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 2fr) minmax(0, 1fr)', gap: 12 }}>
           <div className="form-group">
             <label className="label">Chương</label>
             <select className="input" value={hwForm.chapter_id} onChange={(e) => setHwForm({ ...hwForm, chapter_id: e.target.value })}>
@@ -207,7 +207,7 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
           <label className="label">Mô tả / Hướng dẫn</label>
           <textarea className="input" rows={3} value={hwForm.description} onChange={(e) => setHwForm({ ...hwForm, description: e.target.value })} />
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="hwf-kind">
           <label className="label">Kiểu bài</label>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
             {([
@@ -246,7 +246,7 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
             </div>
           </>
         ) : (
-          <div className="form-group">
+          <div className="form-group" data-tour="hwf-parts">
             <label className="label">Kiểu nộp bài</label>
             <div style={{ fontSize: '0.75rem', color: '#6E6E73', margin: '2px 0 10px', lineHeight: 1.6 }}>
               Chọn các phần học sinh sẽ làm. Thứ tự khi làm bài: Trắc nghiệm → Đúng/Sai → Trả lời ngắn → Tự luận.
@@ -267,7 +267,7 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
-          <div className="form-group">
+          <div className="form-group" data-tour="hwf-score">
             <label className="label">Thang điểm{hwForm.exam_type === 'thpt' && anyPartEnabled(hwParts) ? ' (quy đổi về)' : ''}</label>
             {hwForm.exam_type === 'hsa' ? (
               <div className="input" style={{ background: '#F2F2F4', color: '#6E6E73', display: 'flex', alignItems: 'center' }}>
@@ -290,24 +290,24 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
               </div>
             )}
           </div>
-          <div className="form-group">
+          <div className="form-group" data-tour="hwf-due">
             <label className="label">Hạn nộp bài</label>
             <input className="input" type="datetime-local" value={hwForm.due_date} onChange={(e) => setHwForm({ ...hwForm, due_date: e.target.value })} />
           </div>
         </div>
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
-          <div className="form-group">
+          <div className="form-group" data-tour="hwf-answer-time">
             <label className="label">Thời gian xem đáp án</label>
             <input className="input" type="datetime-local" value={hwForm.answer_visible_date} onChange={(e) => setHwForm({ ...hwForm, answer_visible_date: e.target.value })} />
           </div>
-          <div className="form-group">
+          <div className="form-group" data-tour="hwf-attempts">
             <label className="label">Số lần nộp tối đa</label>
             <input className="input" type="number" min={1} step={1} placeholder="Không giới hạn"
               value={hwForm.max_attempts} onChange={(e) => setHwForm({ ...hwForm, max_attempts: e.target.value })} />
             <div style={{ fontSize: '0.72rem', color: '#6E6E73', marginTop: 4 }}>Để trống = học sinh được nộp lại không giới hạn.</div>
           </div>
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="hwf-video">
           <label className="label">Link video chữa bài (YouTube)</label>
           <input className="input" placeholder="https://youtube.com/watch?v=..." value={hwForm.solution_video_url} onChange={(e) => setHwForm({ ...hwForm, solution_video_url: e.target.value })} />
           <div style={{ fontSize: '0.75rem', color: '#6E6E73', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
@@ -320,14 +320,14 @@ export default function HomeworkFormModal({ open, onClose, classId, chapters, ho
           </div>
         )}
         <div style={{ display: 'grid', gridTemplateColumns: isMobile ? '1fr' : 'minmax(0, 1fr) minmax(0, 1fr)', gap: 12 }}>
-          <div className="form-group">
+          <div className="form-group" data-tour="hwf-pdf">
             <label className="label">File đề bài (PDF, Word, PowerPoint)</label>
             <div className="dropzone" style={{ padding: '1rem' }} onClick={() => pdfRef.current?.click()}>
               {hwFiles.pdf ? <span style={{ color: '#3A7D5C', fontSize: '0.85rem' }}>✓ {hwFiles.pdf.name}</span> : <span style={{ fontSize: '0.82rem' }}><Upload size={16} style={{ verticalAlign: 'middle' }} /> Chọn file đề</span>}
             </div>
             <input ref={pdfRef} type="file" accept={ACCEPT_HW_DOCS} hidden onChange={(e) => { if (e.target.files?.[0]) setHwFiles({ ...hwFiles, pdf: e.target.files[0] }); }} />
           </div>
-          <div className="form-group">
+          <div className="form-group" data-tour="hwf-answer">
             <label className="label">File đáp án (PDF, Word, PowerPoint)</label>
             <div className="dropzone" style={{ padding: '1rem' }} onClick={() => answerRef.current?.click()}>
               {hwFiles.answer ? <span style={{ color: '#3A7D5C', fontSize: '0.85rem' }}>✓ {hwFiles.answer.name}</span> : <span style={{ fontSize: '0.82rem' }}><Upload size={16} style={{ verticalAlign: 'middle' }} /> Chọn file đáp án</span>}

@@ -47,7 +47,7 @@ export default function ParentNotifications() {
     <div>
       <PageHeader title="Thông báo" subtitle={`Hoạt động học tập của ${current.full_name} trong 30 ngày gần đây`} />
       {children && children.length > 1 && (
-        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '-0.75rem 0 1.5rem' }}>
+        <div data-tour="pn-children" style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '-0.75rem 0 1.5rem' }}>
           {children.map((c) => (
             <button key={c.id} className={`ph-chip ${c.id === current.id ? 'active' : ''}`} onClick={() => select(c.id)}>
               {c.full_name}{c.unread > 0 && <span className="ph-badge">{c.unread}</span>}
@@ -59,8 +59,8 @@ export default function ParentNotifications() {
         <EmptyState icon={<Bell size={32} />} title="Chưa có hoạt động nào" />
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 22 }}>
-          {groups.map((g) => (
-            <section key={g.day}>
+          {groups.map((g, gi) => (
+            <section key={g.day} data-tour={gi === 0 ? 'pn-day' : undefined}>
               <div style={{ fontSize: '0.82rem', fontWeight: 700, color: '#6E6E73', margin: '0 4px 8px', textTransform: 'capitalize' }}>{g.day}</div>
               <div className="list">
                 {g.list.map((e, i) => {

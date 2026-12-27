@@ -29,7 +29,7 @@ export default function NewsAdminList() {
     <div>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
         <Link to="/tin-tuc" target="_blank" className="btn btn-ghost btn-sm"><ExternalLink size={14} /> Xem trang Tin tức</Link>
-        <Link to="/admin/news/new" className="btn btn-primary"><PenSquare size={16} /> Viết bài mới</Link>
+        <Link to="/admin/news/new" className="btn btn-primary" data-tour="ad-news-new"><PenSquare size={16} /> Viết bài mới</Link>
       </div>
       {rows === null ? <div style={{ color: '#86868B' }}>Đang tải...</div> : rows.length === 0 ? (
         <div style={{ textAlign: 'center', color: '#86868B', padding: '2.5rem', background: 'white', borderRadius: 12 }}>
@@ -38,8 +38,8 @@ export default function NewsAdminList() {
         </div>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-          {rows.map((r) => (
-            <div key={r.id} className="card" style={{ padding: '0.75rem', display: 'flex', gap: 14, alignItems: 'center', opacity: r.active ? 1 : 0.55 }}>
+          {rows.map((r, i) => (
+            <div key={r.id} data-tour={i === 0 ? 'ad-news-first' : undefined} className="card" style={{ padding: '0.75rem', display: 'flex', gap: 14, alignItems: 'center', opacity: r.active ? 1 : 0.55 }}>
               <Link to={`/admin/news/${r.id}`} style={{ flexShrink: 0 }}>
                 {r.image
                   ? <img src={fileUrl(`/uploads/news/${r.image}`)} alt="" style={{ width: 120, height: 72, objectFit: 'cover', borderRadius: 8, display: 'block' }} />

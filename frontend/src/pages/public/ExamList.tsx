@@ -73,7 +73,7 @@ export default function ExamList() {
           </div>
         )}
 
-        <div style={{ position: 'relative', marginBottom: 16 }}>
+        <div data-tour="el-search" style={{ position: 'relative', marginBottom: 16 }}>
           <Search size={17} color="#86868B" style={{ position: 'absolute', left: 14, top: '50%', transform: 'translateY(-50%)' }} />
           <input className="input" value={typing} onChange={(e) => setTyping(e.target.value)} placeholder="Tìm đề theo tên, trường, kỳ thi..." style={{ paddingLeft: 40 }} />
         </div>

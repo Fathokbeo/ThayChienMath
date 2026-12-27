@@ -52,6 +52,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   const idxRef = useRef(-1);
   const opRef = useRef(0); // mỗi lượt đổi bước một mã; mã đổi = lượt cũ dừng lại
   const closedRef = useRef(false);
+  const formRef = useRef<string | null>(null); // nút đã bấm để mở hộp thoại cho hướng dẫn (null: không mở gì)
   const locRef = useRef(location);
   const navRef = useRef(navigate);
   const onCloseRef = useRef(onClose);
@@ -60,10 +61,38 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
 
   const go2 = (path: string) => { void navRef.current(path, { replace: true }); };
 
+  // Hộp thoại do hướng dẫn tự mở thì tự đóng (hộp người dùng đang mở thì không đụng tới)
+  const closeForm = () => {
+    if (!formRef.current) return;
+    formRef.current = null;
+    document.querySelector<HTMLElement>('.modal-overlay .modal-close')?.click();
+  };
+
+  // Chuẩn bị trang cho bước: đóng/mở hộp thoại, chuyển trang, bấm tab. Trả false nếu lượt này đã bị hủy.
+  const prepare = async (step: TourStep, op: number) => {
+    let changed = false;
+    if (formRef.current && formRef.current !== step.form) { closeForm(); await sleep(POLL); changed = true; }
+    if (op !== opRef.current) return false;
+    if (step.to && step.to !== locRef.current.pathname) { go2(step.to); changed = true; }
+    if (step.press && await waitFor(step.press, changed ? 3000 : 400, op)) {
+      const tab = findTarget(step.press, dialogRef.current);
+      const on = tab && (tab.getAttribute('aria-pressed') === 'true' || tab.getAttribute('aria-selected') === 'true' || tab.classList.contains('active'));
+      if (tab && !on) { tab.click(); changed = true; }
+    }
+    if (op !== opRef.current) return false;
+    if (step.form && !formRef.current && await waitFor(step.form, changed ? 3000 : 400, op)) {
+      formRef.current = step.form;
+      findTarget(step.form, dialogRef.current)?.click();
+      changed = true;
+    }
+    return op === opRef.current && { wait: changed ? 3000 : 400 };
+  };
+
   const finish = () => {
     if (closedRef.current) return;
     closedRef.current = true;
     opRef.current++;
+    closeForm();
     if (locRef.current.pathname !== startAddr.split(/[?#]/)[0]) go2(startAddr);
     onCloseRef.current();
   };
@@ -88,9 +117,9 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       if (i < 0) { setPending(false); return; } // lùi hết → ở lại bước hiện tại
       if (i >= cur.length) { finish(); return; }
       const step = cur[i];
-      let changed = false;
-      if (step.to && step.to !== locRef.current.pathname) { go2(step.to); changed = true; }
-      const ok = !step.target || await waitFor(step.target, changed ? 3000 : 400, op);
+      const ready = await prepare(step, op);
+      if (!ready) return;
+      const ok = !step.target || await waitFor(step.target, ready.wait, op);
       if (op !== opRef.current) return;
       if (ok) {
         idxRef.current = i;
@@ -124,7 +153,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       const path = locRef.current.pathname;
       let page: string | undefined;
       // Trang của mỗi bước = `to` gần nhất tính tới bước đó (bước không `to` giữ trang của bước trước)
-      const check = steps.map((s) => { if (s.to) page = s.to; return !!s.target && (!page || page === path); });
+      const check = steps.map((s) => { if (s.to) page = s.to; return !!s.target && !s.press && !s.form && (!page || page === path); });
       const has = (s: TourStep, k: number) => !check[k] || !!findTarget(s.target, dialogRef.current);
       const end = Date.now() + 1500;
       while (!steps.every(has) && Date.now() < end) {
@@ -185,6 +214,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       } else {
         const r = el.getBoundingClientRect();
         const top = 76, bottom = window.innerHeight - 90;
+        if (r.left < 0 || r.right > window.innerWidth) el.scrollIntoView({ block: 'nearest', inline: 'center', behavior: 'instant' }); // dải tab vuốt ngang
         if (r.top < top || r.bottom > bottom) {
           if (r.height > bottom - top) {
             // Đích cao hơn vùng nhìn: mép trên cách đỉnh 84px
@@ -215,7 +245,8 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   }, []);
 
   // ── Vị trí hộp chú thích ──
-  const { hole, vw, vh } = view;
+  const { hole: found, vw, vh } = view;
+  let hole = found;
   const W = Math.min(340, vw - 24);
   const H = cardH;
   const clampX = (x: number) => Math.max(GAP, Math.min(x, vw - GAP - W));
@@ -232,6 +263,9 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
     left = hole.x - GAP - W; top = hole.y + hole.h / 2 - H / 2;
   } else { // ghim sát đáy
     left = clampX((vw - W) / 2); top = vh;
+    // Đích quá cao: thu vùng sáng lại, phần sáng dừng ngay trên hộp để hộp không che lên nó
+    const room = vh - GAP * 2 - H - hole.y;
+    if (H && room >= 80) hole = { ...hole, h: Math.min(hole.h, room) };
   }
   // Kẹp trong khung nhìn, chừa vùng tai thỏ / thanh điều hướng của máy
   const topCss = `clamp(calc(${GAP}px + var(--sa-top, 0px)), ${Math.round(top)}px, calc(100dvh - ${GAP}px - var(--sa-bottom, 0px) - ${H}px))`;

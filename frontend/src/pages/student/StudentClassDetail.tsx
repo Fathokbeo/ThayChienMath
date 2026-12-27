@@ -331,7 +331,7 @@ export default function StudentClassDetail() {
     ].filter(Boolean) as { key: string; cls: string; icon: React.ReactNode; label: string; onClick: () => void }[];
 
     return (
-      <div key={hw.id} id={`hw-${hw.id}`} className="card" style={{ padding: isMobile ? '0.95rem' : '1.25rem', ...focusRing(`hw-${hw.id}`) }}>
+      <div key={hw.id} id={`hw-${hw.id}`} data-tour="sc-hw" className="card" style={{ padding: isMobile ? '0.95rem' : '1.25rem', ...focusRing(`hw-${hw.id}`) }}>
         <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, flexDirection: isMobile ? 'column' : 'row' }}>
           <div style={{ display: 'flex', gap: 12, flex: 1, minWidth: 0, width: isMobile ? '100%' : 'auto' }}>
           {/* Ô biểu tượng trạng thái: điện thoại bỏ đi cho rộng chỗ (trạng thái đã có nhãn "Đã nộp"/"Hết hạn") */}
@@ -462,7 +462,7 @@ export default function StudentClassDetail() {
 
           {/* Actions — máy tính: cột nút bên phải. Điện thoại (.hw-actions-m): lưới 2 cột đều nhau, nút chính
               (Nộp bài / Làm bài) lên đầu rộng cả hàng; số nút phụ lẻ thì nút cuối rộng cả hàng cho cân */}
-          <div className={isMobile ? 'hw-actions-m' : 'hw-actions-d'}>
+          <div data-tour="sc-actions" className={isMobile ? 'hw-actions-m' : 'hw-actions-d'}>
             {secondaryActions.map((a, k) => (
               <button key={a.key} className={`btn ${a.cls} btn-sm${isMobile && secondaryActions.length % 2 === 1 && k === secondaryActions.length - 1 ? ' hw-wide' : ''}`} onClick={a.onClick}>
                 {a.icon} {a.label}
@@ -474,7 +474,7 @@ export default function StudentClassDetail() {
               </span>
             )}
             {canSubmit ? (
-              <div className="hw-primary" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
+              <div className="hw-primary" data-tour="sc-submit" style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 3 }}>
                 {hw.exam_type === 'hsa' ? (
                   <button className={`btn btn-submit${isSubmitted ? '' : ' is-new'}`} onClick={() => startExam(hw)}>
                     <Timer size={16} /> {hw.attempt_started_at ? 'Tiếp tục làm bài' : isSubmitted ? 'Làm lại' : 'Làm bài'}
@@ -557,7 +557,7 @@ export default function StudentClassDetail() {
     const open = expandedChapters.has(group.key);
     const lc = group.lessons.length, hc = group.homework.length;
     return (
-      <div key={group.key} className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div key={group.key} data-tour="sc-group" className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div onClick={() => toggleChapter(group.key)} style={{ display: 'flex', alignItems: 'center', gap: isMobile ? 10 : 12, padding: isMobile ? '0.9rem 0.95rem' : '1rem 1.25rem', cursor: 'pointer' }}>
           {open ? <ChevronDown size={18} color="#6E6E73" /> : <ChevronRight size={18} color="#6E6E73" />}
           <div style={{ width: 36, height: 36, background: '#E6F0F3', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -596,7 +596,7 @@ export default function StudentClassDetail() {
       </div>
 
       {/* Điểm TB + xếp hạng THÁNG NÀY (reset theo tháng; bài quá hạn chưa nộp tính 0 điểm) */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: '1.5rem', flexWrap: 'wrap' }}>
+      <div data-tour="sc-score" style={{ display: 'flex', gap: 12, marginBottom: '1.5rem', flexWrap: 'wrap' }}>
         <div className="card" style={{ flex: '1 1 180px', display: 'flex', alignItems: 'center', gap: 12, padding: '0.9rem 1.1rem' }}>
           <div style={{ width: 42, height: 42, borderRadius: 10, background: '#FBEEE6', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
             <Star size={20} color="#B8673E" />
@@ -620,13 +620,13 @@ export default function StudentClassDetail() {
       </div>
 
       {/* Tabs: Nội dung / Bài tập cần làm / Xếp hạng */}
-      <div className="class-tabs" style={{ marginBottom: '1.25rem' }}>
+      <div className="class-tabs" data-tour="sc-tabs" style={{ marginBottom: '1.25rem' }}>
         {[
           { key: 'content' as const, label: 'Nội dung', icon: Layers },
           { key: 'todo' as const, label: `Bài tập cần làm (${todoHomework.length})`, icon: ClipboardList },
           { key: 'ranking' as const, label: 'Xếp hạng', icon: Trophy },
         ].map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setActiveTab(key)} className={`btn${activeTab === key ? ' active' : ''}`} aria-pressed={activeTab === key}>
+          <button key={key} data-tour={`sc-tab:${key}`} onClick={() => setActiveTab(key)} className={`btn${activeTab === key ? ' active' : ''}`} aria-pressed={activeTab === key}>
             <Icon size={15} />{label}
           </button>
         ))}

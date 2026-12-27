@@ -257,6 +257,11 @@ tbody tr:hover { background: var(--tc-surface-2); }
 .modal-xl { max-width: 940px; }
 .modal-header { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 1.25rem; }
 .modal-title { font-size: 1.2rem; font-weight: 700; color: var(--tc-ink); letter-spacing: -0.02em; }
+.modal-guide {
+  display: inline-flex; align-items: center; gap: 5px; margin-left: auto; min-height: 32px; padding: 0 12px; border-radius: 99px; cursor: pointer;
+  border: 1px solid var(--tc-line); background: #fff; color: var(--tc-accent); font-family: inherit; font-size: 0.82rem; font-weight: 600; white-space: nowrap;
+}
+.modal-guide:hover { background: var(--tc-accent-tint); }
 .modal-close { background: var(--tc-fill); border: none; cursor: pointer; color: var(--tc-ink-2); width: 30px; height: 30px; border-radius: 50%; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .modal-close:hover { background: #DCDCE1; color: var(--tc-ink); }
 .modal-footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 1.4rem; padding-top: 0; }
@@ -721,6 +726,8 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .pub-drop { position: absolute; right: 0; top: 100%; padding-top: 8px; z-index: 130; }
 .pub-drop > .menu-panel { position: static; width: 290px; }
 .pub-nav { flex-shrink: 0; }
+.pub-contact { display: flex; align-items: center; padding: 7px 12px; border-radius: 99px; color: #1D1D1F; font-weight: 600; font-size: 0.88rem; text-decoration: none; }
+.pub-contact:hover { background: #F2F2F4; }
 
 /* ── Ô tìm đề trên thanh trang công khai (ExamSearch) ───────
    Máy tính: ô bo tròn nền xám giữa thanh, bấm vào thì nở rộng + viền màu nhấn; kết quả thả xuống ngay dưới, gắn liền với ô.
@@ -1536,6 +1543,20 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
   font-family: inherit; font-size: 0.84rem; font-weight: 600; line-height: 1; white-space: nowrap; text-decoration: none;
   box-shadow: 0 4px 14px rgba(0, 0, 0, 0.12);
 }
+/* Đang mở danh sách: nổi trên thanh đầu trang (100) và menu đề (90) */
+.guide-dock:has(.guide-menu) { z-index: 150; }
+.guide-menu {
+  width: min(270px, calc(100vw - 24px)); max-height: min(60dvh, 460px); overflow-y: auto; overscroll-behavior: contain;
+  background: #fff; border: 1px solid var(--tc-line); border-radius: 16px; padding: 8px; box-shadow: 0 14px 40px rgba(0, 0, 0, 0.18);
+}
+.guide-menu-head { padding: 8px 10px 4px; font-size: 0.76rem; font-weight: 600; color: var(--tc-ink-3, #86868B); }
+.guide-menu-item {
+  display: block; width: 100%; min-height: 40px; padding: 8px 10px; border: 0; border-radius: 10px; background: none; cursor: pointer;
+  text-align: left; font-family: inherit; font-size: 0.9rem; font-weight: 500; color: var(--tc-ink, #1D1D1F);
+}
+.guide-menu-item:hover { background: var(--tc-fill); }
+.guide-menu-item:focus-visible { outline: 2px solid var(--tc-accent); outline-offset: -2px; }
+.guide-menu-item.is-here { background: var(--tc-accent-tint); color: var(--tc-accent); font-weight: 600; }
 .guide-help { background: #fff; color: var(--tc-accent); border: 1px solid var(--tc-line); }
 .guide-help:hover { background: var(--tc-accent-tint); }
 .guide-phone { background: var(--tc-green); color: #fff; border: 1px solid transparent; }

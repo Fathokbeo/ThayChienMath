@@ -86,7 +86,7 @@ export default function AiUsageCard() {
   const maxDay = Math.max(0.0001, ...r.byDay.map((d) => d.cost));
 
   return (
-    <div className="card" style={{ padding: '1rem 1.15rem', marginBottom: '2rem' }}>
+    <div className="card" data-tour="ad-dash-ai" style={{ padding: '1rem 1.15rem', marginBottom: '2rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <span style={{ width: 36, height: 36, borderRadius: 10, background: '#F0ECF7', color: '#6E5A94', display: 'flex', alignItems: 'center', justifyContent: 'center' }}><Bot size={19} /></span>
         <div style={{ flex: '1 1 220px', minWidth: 0 }}>

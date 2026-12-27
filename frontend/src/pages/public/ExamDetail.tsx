@@ -147,14 +147,14 @@ export default function ExamDetail() {
                 Điện thoại: mục Tải đề ngay dưới tiêu đề (khỏi phải kéo qua cả khung đề mới thấy), rồi tới đề, mô tả. */}
             {isMobile ? (
               <>
-                <div style={{ marginBottom: 14 }}>{downloadsEl(exam)}</div>
+                <div data-tour="ed-download" style={{ marginBottom: 14 }}>{downloadsEl(exam)}</div>
                 {viewerEl(exam)}
                 {exam.description && <div style={{ marginTop: 14 }}>{descEl(exam.description)}</div>}
               </>
             ) : (
               <div className="exam-detail-grid">
                 <div style={{ minWidth: 0 }}>{viewerEl(exam)}</div>
-                <aside className="exam-detail-side">
+                <aside className="exam-detail-side" data-tour="ed-download">
                   {downloadsEl(exam)}
                   {exam.description && descEl(exam.description)}
                 </aside>

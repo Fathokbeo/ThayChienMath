@@ -204,13 +204,13 @@ export default function UserManagement() {
     <div className="fade-in">
       <div className="page-head">
         <h1 className="page-title" style={{ margin: 0 }}>Quản lý tài khoản</h1>
-        <button className="btn btn-primary" onClick={openCreate}>
+        <button className="btn btn-primary" data-tour="ad-user-create" onClick={openCreate}>
           <Plus size={16} /> Tạo tài khoản
         </button>
       </div>
 
       {/* Filters */}
-      <div style={{ display: 'flex', gap: 12, marginBottom: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+      <div data-tour="ad-user-filters" style={{ display: 'flex', gap: 12, marginBottom: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
         <div style={{ position: 'relative', flex: 1, minWidth: 200 }}>
           <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#86868B' }} />
           <input className="input" style={{ paddingLeft: 32 }} placeholder="Tìm kiếm..." value={search} onChange={(e) => setSearch(e.target.value)} />
@@ -228,7 +228,7 @@ export default function UserManagement() {
             <option key={c.id} value={c.id}>{c.course_title ? `${c.course_title} · ` : ''}{c.title}</option>
           ))}
         </select>
-        <button className="btn btn-outline btn-sm" onClick={() => setShowPw(!showPw)} title={showPw ? 'Ẩn tất cả mật khẩu' : 'Hiện tất cả mật khẩu'}>
+        <button className="btn btn-outline btn-sm" data-tour="ad-user-showpw" onClick={() => setShowPw(!showPw)} title={showPw ? 'Ẩn tất cả mật khẩu' : 'Hiện tất cả mật khẩu'}>
           {showPw ? <EyeOff size={15} /> : <Eye size={15} />} {showPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
         </button>
       </div>
@@ -246,7 +246,7 @@ export default function UserManagement() {
         </div>
       )}
 
-      <div className="table-wrap table-cards tc-pick">
+      <div className="table-wrap table-cards tc-pick" data-tour="ad-user-table">
         <table>
           <thead>
             <tr>
@@ -366,7 +366,7 @@ export default function UserManagement() {
         </table>
       </div>
 
-      <Modal
+      <Modal guide="/admin/users"
         open={modal}
         onClose={() => setModal(false)}
         title={editing ? 'Chỉnh sửa tài khoản' : 'Tạo tài khoản mới'}
@@ -379,21 +379,21 @@ export default function UserManagement() {
           </>
         }
       >
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-user-form-name">
           <label className="label">Họ và tên *</label>
           <input className="input" placeholder="Nguyễn Văn A" value={form.full_name} onChange={(e) => setForm({ ...form, full_name: e.target.value })} />
         </div>
         {!editing && (
-          <div className="form-group">
+          <div className="form-group" data-tour="ad-user-form-username">
             <label className="label">Tên đăng nhập *</label>
             <input className="input" placeholder="vd: nguyenvana" value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} />
           </div>
         )}
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-user-form-password">
           <label className="label">{editing ? 'Mật khẩu mới (để trống nếu không đổi)' : 'Mật khẩu *'}</label>
           <input className="input" type="text" placeholder="Mật khẩu" value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} />
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-user-form-phone">
           <label className="label">Số điện thoại</label>
           <input className="input" type="tel" placeholder="vd: 0912 345 678" value={form.parent_phone} onChange={(e) => setForm({ ...form, parent_phone: e.target.value })} />
         </div>
@@ -433,7 +433,7 @@ export default function UserManagement() {
           </div>
         )}
         {!editing && (
-          <div className="form-group">
+          <div className="form-group" data-tour="ad-user-form-role">
             <label className="label">Vai trò *</label>
             <select className="input" value={form.role} onChange={(e) => setForm({ ...form, role: e.target.value })}>
               <option value="student">Học sinh</option>

@@ -133,7 +133,7 @@ export default function AdminCourseDetail() {
 
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', marginBottom: '1rem' }}>
         <h2 style={{ margin: 0, fontSize: '1rem', fontWeight: 700, color: '#1D1D1F' }}>Các lớp học trong khóa</h2>
-        <button className="btn btn-primary btn-sm" onClick={openCreate}>
+        <button className="btn btn-primary btn-sm" data-tour="ad-class-add" onClick={openCreate}>
           <Plus size={14} /> Thêm lớp
         </button>
       </div>
@@ -146,8 +146,8 @@ export default function AdminCourseDetail() {
         </div>
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 12 }}>
-          {classes.map((cls: any) => (
-            <div key={cls.id} className="card" style={{ padding: '1rem' }}>
+          {classes.map((cls: any, i: number) => (
+            <div key={cls.id} data-tour={i === 0 ? 'ad-class-first' : undefined} className="card" style={{ padding: '1rem' }}>
               <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12 }}>
                 <div style={{ width: 38, height: 38, background: '#E4EFF1', borderRadius: 9, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
                   <School size={18} color="#1F5C68" />
@@ -185,7 +185,7 @@ export default function AdminCourseDetail() {
         </div>
       )}
 
-      <Modal
+      <Modal guide="/admin/courses/:id"
         open={modal}
         onClose={() => setModal(false)}
         title={editing ? 'Chỉnh sửa lớp học' : 'Thêm lớp học vào khóa'}
@@ -198,7 +198,7 @@ export default function AdminCourseDetail() {
           </>
         }
       >
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-class-form-title">
           <label className="label">Tên lớp học *</label>
           <input className="input" placeholder="vd: Lớp Toán 8A" value={form.title}
             onChange={(e) => setForm({ ...form, title: e.target.value })} />
@@ -208,12 +208,12 @@ export default function AdminCourseDetail() {
           <textarea className="input" placeholder="Mô tả..." value={form.description}
             onChange={(e) => setForm({ ...form, description: e.target.value })} rows={2} />
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-class-form-schedule">
           <label className="label">Lịch học</label>
           <input className="input" placeholder="vd: T3–T5 18h–19h30" maxLength={200} value={form.schedule}
             onChange={(e) => setForm({ ...form, schedule: e.target.value })} />
         </div>
-        <div className="form-group" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'end' }}>
+        <div className="form-group" data-tour="ad-class-form-cap" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 10, alignItems: 'end' }}>
           <label className="form-field">
             <span>Sĩ số tối đa</span>
             <input className="input" inputMode="numeric" placeholder="Để trống = không giới hạn" value={form.capacity}
@@ -224,7 +224,7 @@ export default function AdminCourseDetail() {
             Nhận mua online
           </label>
         </div>
-        <div style={{ fontSize: '0.78rem', color: '#6E6E73' }}>
+        <div data-tour="ad-class-form-teacher" style={{ fontSize: '0.78rem', color: '#6E6E73' }}>
           Lớp học sẽ do <strong>{course.creator_name}</strong> — giáo viên phụ trách khóa học này — quản lý.
         </div>
       </Modal>

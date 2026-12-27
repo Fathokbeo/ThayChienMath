@@ -17,6 +17,7 @@ const UPLOADS = path.join(__dirname, '../../uploads');
 const PASSWORD = '123456';
 const DAY = 86400000;
 const TEACHER = { username: 'thaychien', full_name: 'Thầy Chiến' };
+const GUEST = { username: 'khach@demo.vn', full_name: 'Khách Demo' };
 
 // due: số ngày so với lúc nạp (âm = đã qua hạn). submissions: [số thứ tự học sinh, file bài làm (khóa trong grading.json)]
 // Lớp 6A = Học sinh 1–12, Lớp 9A = Học sinh 13–22 (13–15 có bài ở cả 3 bài tập lớp 9)
@@ -80,7 +81,7 @@ const studentUsername = (n) => `hs${n}`;
 const studentName = (n) => `Học sinh ${n}`;
 
 // Danh sách tài khoản demo cho trang đăng nhập (chỉ trả về khi database đang là bản demo)
-function demoAccounts() {
+function demoAccounts(db) {
   const classes = CLASSES.map((c) => ({ title: c.title, students: c.students.map(studentUsername) }));
   return {
     password: PASSWORD,
@@ -88,6 +89,8 @@ function demoAccounts() {
       { username: TEACHER.username, password: PASSWORD, label: 'Giáo viên' },
       { username: 'admin', password: 'admin123', label: 'Quản trị' },
     ],
+    // Bản demo nạp từ trước chưa có tài khoản khách thì không hiện
+    guest: db.prepare("SELECT 1 FROM users WHERE username=? AND role='guest'").get(GUEST.username) ? [GUEST.username] : [],
     classes,
   };
 }
@@ -110,6 +113,8 @@ function seedDemo(db) {
 
   db.transaction(() => {
     const teacherId = insUser.run(TEACHER.username, hash, PASSWORD, TEACHER.full_name, 'teacher', null).lastInsertRowid;
+    db.prepare("INSERT INTO users (username,password,plain_password,full_name,email,role) VALUES (?,?,?,?,?,'guest')")
+      .run(GUEST.username, hash, PASSWORD, GUEST.full_name, GUEST.username);
     const courseId = db.prepare('INSERT INTO courses (title,description,created_by) VALUES (?,?,?)')
       .run('Toán THCS — Thầy Chiến', 'Lớp 6 và lớp 9: bài tập về nhà, kiểm tra, chấm điểm bằng AI', teacherId).lastInsertRowid;
     const assistantId = db.prepare('INSERT INTO assistants (full_name,phone) VALUES (?,?)').run('Trợ giảng 1', '0912 345 678').lastInsertRowid;

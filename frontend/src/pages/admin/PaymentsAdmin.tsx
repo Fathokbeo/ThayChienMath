@@ -115,7 +115,7 @@ export default function PaymentsAdmin() {
       <PageHeader title="Thanh toán & VIP" subtitle="Khách quét mã QR để mua file đề lẻ hoặc gói VIP — tiền vào thẳng tài khoản của trung tâm." />
 
       {/* Bật / tắt + doanh thu tháng */}
-      <div className={`pay-switch ${cfg.enabled && cfg.ready ? 'on' : ''}`}>
+      <div className={`pay-switch ${cfg.enabled && cfg.ready ? 'on' : ''}`} data-tour="ad-pay-switch">
         <div style={{ flex: 1, minWidth: 0 }}>
           <div style={{ fontWeight: 700 }}>{cfg.enabled && cfg.ready ? 'Đang nhận thanh toán' : 'Chưa bật thanh toán'}</div>
           <div style={{ fontSize: '0.84rem', color: '#6E6E73' }}>
@@ -130,7 +130,7 @@ export default function PaymentsAdmin() {
 
       <div className="pay-admin-grid">
         {/* 1. Tài khoản nhận tiền */}
-        <section className="card pay-admin-card">
+        <section className="card pay-admin-card" data-tour="ad-pay-bank">
           <h3><Landmark size={17} /> Tài khoản nhận tiền</h3>
           <label className="form-field"><span>Ngân hàng</span>
             <select className="input" value={otherBank ? '__other' : cfg.bank_bin} onChange={(e) => {
@@ -162,7 +162,7 @@ export default function PaymentsAdmin() {
         </section>
 
         {/* 2. Gói VIP */}
-        <section className="card pay-admin-card">
+        <section className="card pay-admin-card" data-tour="ad-pay-vip">
           <h3><Crown size={17} /> Gói VIP</h3>
           <p className="pay-admin-sub">VIP tải được các file admin tích "Tài khoản VIP". File Word trừ 1 lượt cho mỗi file mới; PDF không giới hạn. Mỗi lần mua hoặc gia hạn được cộng thêm số "Lượt chấm bài" của gói.</p>
           {cfg.vip_plans.map((p, i) => (
@@ -184,7 +184,7 @@ export default function PaymentsAdmin() {
         </section>
 
         {/* 3. Tự xác nhận thanh toán */}
-        <section className="card pay-admin-card">
+        <section className="card pay-admin-card" data-tour="ad-pay-webhook">
           <h3><Webhook size={17} /> Tự xác nhận khi tiền về</h3>
           <p className="pay-admin-sub">
             Đăng ký một dịch vụ đọc giao dịch ngân hàng (vd <b>SePay</b>, <b>Casso</b>), liên kết tài khoản nhận tiền ở trên, rồi trong phần <b>Webhook</b> của dịch vụ đó dán 2 thông tin dưới đây. Mỗi khi có tiền vào kèm nội dung là mã đơn (vd EGK7M2QX), web tự mở quyền cho khách.
@@ -221,7 +221,7 @@ export default function PaymentsAdmin() {
       </div>
 
       {/* 4. Đơn thanh toán */}
-      <section style={{ marginTop: '1.75rem' }}>
+      <section data-tour="ad-pay-orders" style={{ marginTop: '1.75rem' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
           <h2 style={{ margin: 0, fontSize: '1.15rem', display: 'flex', alignItems: 'center', gap: 8 }}><Receipt size={18} /> Đơn thanh toán</h2>
           <div style={{ marginLeft: 'auto', display: 'flex', gap: 6, flexWrap: 'wrap' }}>

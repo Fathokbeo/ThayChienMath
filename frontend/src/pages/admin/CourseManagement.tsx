@@ -182,13 +182,13 @@ export default function CourseManagement() {
             </div>
           )}
         </div>
-        <button className="btn btn-primary" onClick={openCreate}>
+        <button className="btn btn-primary" data-tour="ad-course-create" onClick={openCreate}>
           <Plus size={16} /> Tạo khóa học
         </button>
       </div>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: 16 }}>
-        {courses.map((c) => (
+        {courses.map((c, i) => (
           <div key={c.id} style={{ background: 'white', borderRadius: 12, overflow: 'hidden', boxShadow: '0 2px 8px rgba(0,0,0,0.07)', opacity: c.show_on_home === 0 ? 0.72 : 1 }}>
             {c.thumbnail ? (
               <img src={fileUrl(`/uploads/courses/${c.thumbnail}`)} alt={c.title} style={{ width: '100%', height: 140, objectFit: 'cover' }} />
@@ -225,16 +225,16 @@ export default function CourseManagement() {
               </div>
               <div style={{ display: 'flex', gap: 6 }}>
                 <Link to={`/admin/courses/${c.id}`} style={{ textDecoration: 'none', flex: 1 }}>
-                  <button className="btn btn-outline btn-sm" style={{ width: '100%', justifyContent: 'center' }}>
+                  <button className="btn btn-outline btn-sm" data-tour={i === 0 ? 'ad-course-classes' : undefined} style={{ width: '100%', justifyContent: 'center' }}>
                     <School size={13} /> Lớp học <ChevronRight size={12} />
                   </button>
                 </Link>
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => toggleHome(c)}
+                <button className="btn btn-ghost btn-sm btn-icon" data-tour={i === 0 ? 'ad-course-home' : undefined} onClick={() => toggleHome(c)}
                   title={c.show_on_home === 0 ? 'Đang ẩn — bấm để hiện ở trang chủ' : 'Đang hiện ở trang chủ — bấm để ẩn'}
                   style={c.show_on_home === 0 ? { color: '#AEAEB2' } : { color: '#3A7D5C', background: '#E8F3EC' }}>
                   <Home size={14} />
                 </button>
-                <button className="btn btn-ghost btn-sm btn-icon" onClick={() => openEdit(c)} title="Sửa">
+                <button className="btn btn-ghost btn-sm btn-icon" data-tour={i === 0 ? 'ad-course-edit' : undefined} onClick={() => openEdit(c)} title="Sửa">
                   <Edit size={14} />
                 </button>
                 <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} onClick={() => deleteCourse(c)} title="Xóa" aria-label="Xóa khóa học">
@@ -252,7 +252,7 @@ export default function CourseManagement() {
         )}
       </div>
 
-      <Modal
+      <Modal guide="/admin/courses"
         open={modal}
         onClose={() => setModal(false)}
         title={editing ? 'Chỉnh sửa khóa học' : 'Tạo khóa học mới'}
@@ -265,7 +265,7 @@ export default function CourseManagement() {
           </>
         }
       >
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-course-form-title">
           <label className="label">Tiêu đề *</label>
           <input className="input" placeholder="Tên khóa học" value={form.title} onChange={(e) => setForm({ ...form, title: e.target.value })} />
         </div>
@@ -273,7 +273,7 @@ export default function CourseManagement() {
           <label className="label">Mô tả</label>
           <textarea className="input" placeholder="Mô tả khóa học..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} rows={3} />
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-course-form-type">
           <label className="label">Loại khóa học</label>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: 8 }}>
             {([
@@ -299,7 +299,7 @@ export default function CourseManagement() {
             })}
           </div>
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-course-form-price">
           <label className="label">Học phí (hiện ở trang chủ)</label>
           <input className="input" placeholder="vd 800.000đ/tháng — để trống sẽ hiện “Liên hệ”" value={form.price} onChange={(e) => setForm({ ...form, price: e.target.value })} maxLength={80} />
           {form.course_type === 'offline' && (
@@ -349,7 +349,7 @@ export default function CourseManagement() {
             )}
           </div>
         )}
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-course-form-teacher">
           <label className="label">Giáo viên phụ trách</label>
           <select className="input" value={form.teacher_id} onChange={(e) => setForm({ ...form, teacher_id: e.target.value })}>
             <option value="">— Admin quản lý (không chỉ định) —</option>
@@ -361,7 +361,7 @@ export default function CourseManagement() {
             Khóa học sẽ hiện trong "Khóa học của tôi" của giáo viên được chọn để họ tự quản lý.
           </div>
         </div>
-        <div className="form-group">
+        <div className="form-group" data-tour="ad-course-form-thumb">
           <label className="label">Ảnh đại diện</label>
           <div className="dropzone" onClick={() => fileRef.current?.click()}>
             {preview ? (

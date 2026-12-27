@@ -27,8 +27,8 @@ export default function StudentClasses() {
         <EmptyState icon={<School size={34} />} title="Bạn chưa được thêm vào lớp học nào" text="Hãy liên hệ thầy cô để được thêm vào lớp." />
       ) : (
         <div className="list">
-          {(classes || []).map((c) => (
-            <Link key={c.id} to={`/student/classes/${c.id}`} className="list-row" style={{ padding: '16px 18px' }}>
+          {(classes || []).map((c, i) => (
+            <Link key={c.id} data-tour={i === 0 ? 'sl-class' : undefined} to={`/student/classes/${c.id}`} className="list-row" style={{ padding: '16px 18px' }}>
               <span style={{ width: 44, height: 44, borderRadius: 12, background: '#E6F0F2', color: '#1F5C68', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0, fontWeight: 700, fontSize: '0.85rem' }}>
                 {c.title?.slice(0, 4)}
               </span>

@@ -277,7 +277,7 @@ export default function HomeworkDetail() {
 
       {/* PDF buttons */}
       {(hw.pdf_file || hw.answer_file) && (
-        <div style={{ display: 'flex', gap: 10, marginBottom: '1.5rem' }}>
+        <div data-tour="hd-files" style={{ display: 'flex', gap: 10, marginBottom: '1.5rem' }}>
           {hw.pdf_file && (
             <button className="btn btn-secondary" onClick={() => setViewFiles([fileUrl(`/uploads/homework/${hw.pdf_file}`)])}>
               <Eye size={15} /> Xem đề bài
@@ -307,7 +307,7 @@ export default function HomeworkDetail() {
               { key: 'stats', label: 'Thống kê' },
               { key: 'supplement', label: 'Bổ trợ' },
             ] as const).map(({ key, label }) => (
-              <button key={key} role="tab" aria-selected={filter === key} className={`btn btn-sm${filter === key ? ' active' : ''}`}
+              <button key={key} data-tour={`hd-tab:${key}`} role="tab" aria-selected={filter === key} className={`btn btn-sm${filter === key ? ' active' : ''}`}
                 style={key === 'flagged' && flaggedCount > 0 && filter !== 'flagged' ? { color: '#B04A2A' } : undefined}
                 onClick={(e) => { setFilter(key); e.currentTarget.scrollIntoView({ behavior: 'smooth', block: 'nearest', inline: 'center' }); }}>
                 {label}
@@ -315,20 +315,20 @@ export default function HomeworkDetail() {
             ))}
           </div>
           <div className="hd-actions">
-          <button className="btn btn-primary btn-sm" onClick={() => setProxy({ open: true, start: null })} disabled={roster.length === 0}
+          <button className="btn btn-primary btn-sm" data-tour="hd-proxy" onClick={() => setProxy({ open: true, start: null })} disabled={roster.length === 0}
             title="Thu bài trên lớp: chụp ảnh / chọn file rồi nộp hộ từng em, không cần đăng nhập tài khoản học sinh">
             <Camera size={14} /> Nộp hộ
           </button>
-          <button className="btn btn-secondary btn-sm" onClick={() => setClassPdfOpen(true)} disabled={roster.length === 0}
+          <button className="btn btn-secondary btn-sm" data-tour="hd-classpdf" onClick={() => setClassPdfOpen(true)} disabled={roster.length === 0}
             title="Nộp bài cả lớp từ 1 file PDF quét liền: AI tự đọc tên và chia cho từng học sinh">
             <FileStack size={14} /> Nộp cả lớp (PDF)
           </button>
           {/* Bài cả lớp → 1 file PDF: ảnh xoay đúng chiều, trang đúng thứ tự, bài đã chấm trên ảnh dùng bản có nét bút đỏ */}
-          <button className="btn btn-secondary btn-sm" onClick={() => downloadPdf('class')} disabled={submittedCount === 0 || pdfBusy !== null}
+          <button className="btn btn-secondary btn-sm" data-tour="hd-pdf" onClick={() => downloadPdf('class')} disabled={submittedCount === 0 || pdfBusy !== null}
             title="Tải bài làm cả lớp thành 1 file PDF (bài đã chấm trên ảnh lấy bản có nét chấm; mỗi học sinh 1 mục trong mục lục)">
             {pdfBusy === 'class' ? <Loader2 size={14} className="spin" /> : <FileDown size={14} />} Tải PDF
           </button>
-          <button className="btn btn-success btn-sm" onClick={exportExcel} disabled={roster.length === 0} title="Xuất bảng điểm cả lớp ra Excel">
+          <button className="btn btn-success btn-sm" data-tour="hd-excel" onClick={exportExcel} disabled={roster.length === 0} title="Xuất bảng điểm cả lớp ra Excel">
             <Download size={14} /> Xuất Excel
           </button>
           </div>
@@ -357,12 +357,12 @@ export default function HomeworkDetail() {
             </tr>
           </thead>
           <tbody>
-            {visibleRoster.map((s: any) => {
+            {visibleRoster.map((s: any, i: number) => {
               const submitted = !!s.submission_id;
               const sc = submitted && s.score !== null ? scoreColor(s.score, hw.max_score) : null;
               const fileUrls = submitted ? submissionFileUrls(s) : [];
               return (
-                <tr key={s.student_id}>
+                <tr key={s.student_id} data-tour={i === 0 ? 'hd-row' : undefined}>
                   <td className="hd-name tc-l"><strong>{s.full_name}</strong><div style={{ fontSize: '0.78rem', color: '#86868B' }}>{s.username}</div></td>
                   <td className="hd-c3 tc-l">
                     {submitted

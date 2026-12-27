@@ -575,7 +575,7 @@ export default function ClassDetail() {
     const open = expandedChapters.has(group.key);
     const lc = group.lessons.length, hc = group.homework.length;
     return (
-      <div key={group.key} className="card" style={{ padding: 0, overflow: 'hidden' }}>
+      <div key={group.key} data-tour="cc-group" className="card" style={{ padding: 0, overflow: 'hidden' }}>
         <div onClick={() => toggleChapter(group.key)} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '1rem 1.25rem', cursor: 'pointer' }}>
           {open ? <ChevronDown size={18} color="#6E6E73" /> : <ChevronRight size={18} color="#6E6E73" />}
           <div style={{ width: 36, height: 36, background: group.chapter ? '#E6F0F3' : '#F2F2F4', borderRadius: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
@@ -654,9 +654,9 @@ export default function ClassDetail() {
       </div>
 
       {/* Tabs */}
-      <div className="class-tabs" style={{ marginBottom: '1.5rem' }}>
+      <div className="class-tabs" data-tour="class-tabs" style={{ marginBottom: '1.5rem' }}>
         {tabs.map(({ key, label, icon: Icon }) => (
-          <button key={key} onClick={() => setActiveTab(key as any)} className={`btn${activeTab === key ? ' active' : ''}`} aria-pressed={activeTab === key}>
+          <button key={key} data-tour={`class-tab:${key}`} onClick={() => setActiveTab(key as any)} className={`btn${activeTab === key ? ' active' : ''}`} aria-pressed={activeTab === key}>
             <Icon size={15} />{label}
           </button>
         ))}
@@ -677,13 +677,13 @@ export default function ClassDetail() {
               />
             </div>
             <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-              <button className="btn btn-outline btn-sm" onClick={() => setShowStudentPw(!showStudentPw)} title={showStudentPw ? 'Ẩn tất cả mật khẩu' : 'Hiện tất cả mật khẩu'}>
+              <button className="btn btn-outline btn-sm" data-tour="cs-password" onClick={() => setShowStudentPw(!showStudentPw)} title={showStudentPw ? 'Ẩn tất cả mật khẩu' : 'Hiện tất cả mật khẩu'}>
                 {showStudentPw ? <EyeOff size={15} /> : <Eye size={15} />} {showStudentPw ? 'Ẩn mật khẩu' : 'Hiện mật khẩu'}
               </button>
-              <button className="btn btn-secondary" onClick={openExcelModal} title="Tạo tài khoản hàng loạt từ file Excel">
+              <button className="btn btn-secondary" data-tour="cs-excel" onClick={openExcelModal} title="Tạo tài khoản hàng loạt từ file Excel">
                 <FileSpreadsheet size={15} /> Nhập Excel
               </button>
-              <button className="btn btn-primary" onClick={openAddStudent}><UserPlus size={15} /> Thêm học sinh</button>
+              <button className="btn btn-primary" data-tour="cs-add" onClick={openAddStudent}><UserPlus size={15} /> Thêm học sinh</button>
             </div>
           </div>
 
@@ -751,7 +751,7 @@ export default function ClassDetail() {
                     </td>
                     <td className={s.parent_phone ? 'tc-body' : 'tc-hide'} data-label="SĐT" style={{ color: '#6E6E73' }}>{s.parent_phone || '—'}</td>
                     <td className="tc-l">
-                      <button className="btn btn-ghost btn-sm" onClick={() => setParentFor(s.id)} title="Tài khoản phụ huynh & nhận xét tổng quát"
+                      <button className="btn btn-ghost btn-sm" data-tour={i === 0 ? 'cs-parent' : undefined} onClick={() => setParentFor(s.id)} title="Tài khoản phụ huynh & nhận xét tổng quát"
                         style={{ whiteSpace: 'nowrap', color: s.comment ? '#1F5C68' : undefined }}>
                         {s.comment ? <MessageSquareQuote size={14} /> : <HeartHandshake size={14} />} {s.comment ? 'Đã nhận xét' : 'Phụ huynh'}
                       </button>
@@ -780,9 +780,9 @@ export default function ClassDetail() {
       {activeTab === 'content' && (
         <div>
           <div className="class-actions">
-            <button className="btn btn-secondary" onClick={openCreateChapter}><Layers size={15} /> Thêm chương</button>
-            <button className="btn btn-secondary" onClick={() => openCreateLesson()}><BookOpen size={15} /> Thêm bài giảng</button>
-            <button className="btn btn-primary" onClick={() => openCreateHw()}><ClipboardList size={15} /> Thêm bài tập</button>
+            <button className="btn btn-secondary" data-tour="cc-chapter" onClick={openCreateChapter}><Layers size={15} /> Thêm chương</button>
+            <button className="btn btn-secondary" data-tour="cc-lesson" onClick={() => openCreateLesson()}><BookOpen size={15} /> Thêm bài giảng</button>
+            <button className="btn btn-primary" data-tour="cc-homework" onClick={() => openCreateHw()}><ClipboardList size={15} /> Thêm bài tập</button>
           </div>
           {contentSections.length === 0 && !orphanGroup ? (
             <div style={{ textAlign: 'center', color: '#86868B', padding: '2rem', background: 'white', borderRadius: 12 }}>

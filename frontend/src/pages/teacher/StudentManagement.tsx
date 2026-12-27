@@ -82,10 +82,10 @@ export default function StudentManagement() {
     <div className="fade-in">
       <div className="page-head">
         <h1 className="page-title" style={{ margin: 0 }}>Quản lý học sinh</h1>
-        <button className="btn btn-primary" onClick={() => setModal(true)}><Plus size={16} /> Thêm học sinh</button>
+        <button className="btn btn-primary" data-tour="ts-add" onClick={() => setModal(true)}><Plus size={16} /> Thêm học sinh</button>
       </div>
 
-      <div style={{ position: 'relative', marginBottom: '1rem', maxWidth: 360 }}>
+      <div data-tour="ts-search" style={{ position: 'relative', marginBottom: '1rem', maxWidth: 360 }}>
         <Search size={15} style={{ position: 'absolute', left: 10, top: '50%', transform: 'translateY(-50%)', color: '#86868B' }} />
         <input className="input" style={{ paddingLeft: 32 }} placeholder="Tìm học sinh..." value={search} onChange={(e) => setSearch(e.target.value)} />
       </div>
@@ -95,7 +95,7 @@ export default function StudentManagement() {
           <thead><tr><th>#</th><th>Họ tên</th><th>Tên đăng nhập</th><th>Lớp học</th><th>Số điện thoại</th><th>Thao tác</th></tr></thead>
           <tbody>
             {filtered.map((s, i) => (
-              <tr key={s.id}>
+              <tr key={s.id} data-tour={i === 0 ? 'ts-row' : undefined}>
                 <td className="tc-hide" style={{ color: '#86868B' }}>{i + 1}</td>
                 <td className="tc-l"><strong>{s.full_name}</strong></td>
                 <td className="tc-r" style={{ color: '#6E6E73', fontFamily: 'monospace' }}>{s.username}</td>
