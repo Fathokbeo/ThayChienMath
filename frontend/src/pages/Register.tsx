@@ -53,7 +53,7 @@ export default function Register() {
       <header style={{ borderBottom: '1px solid rgba(0,0,0,0.08)', paddingTop: 'var(--sa-top)' }}>
         <div style={{ height: 52, padding: '0 22px', display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
           <Link to="/" style={{ display: 'flex', alignItems: 'center', gap: 9, textDecoration: 'none', color: '#1D1D1F', fontWeight: 700, letterSpacing: '-0.02em' }}>
-            <img src="/logo.png" alt="" style={{ width: 26, height: 26, borderRadius: 7 }} /> {brand}
+            <img src="/logo-192.png" alt="" style={{ width: 26, height: 26, borderRadius: 7 }} /> {brand}
           </Link>
           <Link to="/" style={{ color: '#6E6E73', fontSize: '0.88rem', textDecoration: 'none' }}>Trang chủ</Link>
         </div>
@@ -61,7 +61,7 @@ export default function Register() {
 
       <main className="fade-in" style={{ flex: 1, display: 'flex', justifyContent: 'center', padding: '7vh 20px 3rem' }}>
         <div style={{ width: '100%', maxWidth: 400, textAlign: 'center' }}>
-          <img src="/logo.png" alt={brand} style={{ width: 64, height: 64, borderRadius: 16, margin: '0 auto' }} />
+          <img src="/logo-192.png" alt={brand} style={{ width: 64, height: 64, borderRadius: 16, margin: '0 auto' }} />
           <h1 style={{ margin: '20px 0 8px', fontSize: '1.9rem', fontWeight: 700, letterSpacing: '-0.03em' }}>Tạo tài khoản</h1>
           <p style={{ margin: '0 0 24px', color: '#6E6E73' }}>Miễn phí — để tải đề, theo dõi tin tức và đăng ký học nhanh hơn.</p>
 

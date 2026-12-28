@@ -21,7 +21,7 @@ export default function TopNav() {
     <header className="topnav">
       <div className="topnav-inner">
         <Link to={`/${user?.role || ''}`} className="topnav-brand">
-          <img src="/logo.png" alt="" style={{ width: 28, height: 28, borderRadius: 7 }} />
+          <img src="/logo-192.png" alt="" style={{ width: 28, height: 28, borderRadius: 7 }} />
           <span>{brand}</span>
         </Link>
 

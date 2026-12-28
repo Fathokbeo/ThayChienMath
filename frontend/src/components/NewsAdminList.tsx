@@ -39,7 +39,7 @@ export default function NewsAdminList() {
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {rows.map((r, i) => (
-            <div key={r.id} data-tour={i === 0 ? 'ad-news-first' : undefined} className="card" style={{ padding: '0.75rem', display: 'flex', gap: 14, alignItems: 'center', opacity: r.active ? 1 : 0.55 }}>
+            <div key={r.id} data-tour={i === 0 ? 'ad-news-first' : undefined} className="card adm-row" style={{ padding: '0.75rem', display: 'flex', gap: 14, alignItems: 'center', opacity: r.active ? 1 : 0.55 }}>
               <Link to={`/admin/news/${r.id}`} style={{ flexShrink: 0 }}>
                 {r.image
                   ? <img src={fileUrl(`/uploads/news/${r.image}`)} alt="" style={{ width: 120, height: 72, objectFit: 'cover', borderRadius: 8, display: 'block' }} />

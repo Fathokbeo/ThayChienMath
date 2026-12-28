@@ -110,18 +110,6 @@ export function keyIsSet(part: PartKey, val: any): boolean {
   return typeof val === 'string' && val.trim() !== ''; // short_answer
 }
 
-// Phần objective có câu nào chưa đặt đáp án (sẽ nhờ AI đọc từ file đáp án)?
-export function hasUnsetKey(cfg: PartsConfig | null, key: PartKey): boolean {
-  const p = cfg && (cfg as any)[key];
-  if (!p || !p.enabled) return false;
-  for (let i = 0; i < (p.count || 0); i++) if (!keyIsSet(key, (p.answers || [])[i])) return true;
-  return false;
-}
-
-export function anyUnsetKey(cfg: PartsConfig | null): boolean {
-  return (['multiple_choice', 'true_false', 'short_answer'] as PartKey[]).some((k) => hasUnsetKey(cfg, k));
-}
-
 // Chuẩn hóa parts_config nhận từ server (có thể null / chuỗi JSON / thiếu trường) về dạng đầy đủ.
 export function normalizePartsConfig(raw: any): PartsConfig {
   const base = emptyPartsConfig();
@@ -235,12 +223,6 @@ export function resizeHsaQuestions(questions: HsaQuestion[], count: number): Hsa
   }));
   while (next.length < n) next.push(defaultHsaQuestion());
   return next;
-}
-
-// Một câu HSA đã có đáp án chưa (theo đúng kiểu TN/TLN của câu đó)?
-export function hsaKeyIsSet(q: HsaQuestion): boolean {
-  if (q.kind === 'multiple_choice') return /^[ABCD]$/i.test((q.answer || '').trim());
-  return (q.answer || '').trim() !== '';
 }
 
 // Thang điểm HSA = số câu (mỗi câu 1 điểm, không quy đổi).

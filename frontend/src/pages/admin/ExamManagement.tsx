@@ -228,7 +228,7 @@ export default function ExamManagement() {
       ) : (
         <div data-tour="ad-exam-list" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           {shown.map((e) => (
-            <div key={e.id} className="card" style={{ padding: '0.8rem 1rem', display: 'flex', gap: 12, alignItems: 'center', opacity: e.active ? 1 : 0.55 }}>
+            <div key={e.id} className="card adm-row" style={{ padding: '0.8rem 1rem', display: 'flex', gap: 12, alignItems: 'center', opacity: e.active ? 1 : 0.55 }}>
               <div className="exam-card-thumb" style={{ width: 54, height: 72 }}>
                 {e.thumbnail ? <img src={fileUrl(`/uploads/exams/${e.thumbnail}`)} alt="" /> : <FileText size={22} color="#9CC7D2" />}
               </div>

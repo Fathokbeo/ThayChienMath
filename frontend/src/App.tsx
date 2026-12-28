@@ -1,64 +1,73 @@
-import React from 'react';
+import { Suspense, useEffect, type ReactElement } from 'react';
 import { BrowserRouter, Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import { AuthProvider, useAuth } from './contexts/AuthContext';
 import ToastContainer from './components/Toast';
 import GoogleLinkModal from './components/GoogleLink';
 import Layout from './components/Layout';
-import GuideDock from './components/guide/GuideDock';
-
-import Login from './pages/Login';
+import ErrorBoundary from './components/ErrorBoundary';
 import Home from './pages/Home';
-import CourseDetail from './pages/public/CourseDetail';
-import ExamList from './pages/public/ExamList';
-import ExamDetail from './pages/public/ExamDetail';
-import NewsList from './pages/public/NewsList';
-import NewsDetail from './pages/public/NewsDetail';
-import NewsEditor from './pages/admin/NewsEditor';
-import Register from './pages/Register';
-import AccountPage from './pages/AccountPage';
-import PrivacyPolicy from './pages/public/PrivacyPolicy';
-import TrialGrading from './pages/public/TrialGrading';
-
-import AdminDashboard from './pages/admin/AdminDashboard';
-import UserManagement from './pages/admin/UserManagement';
-import AdManagement from './pages/admin/AdManagement';
-import CourseManagement from './pages/admin/CourseManagement';
-import AdminCourseDetail from './pages/admin/AdminCourseDetail';
-import SiteContent, { SiteInfo } from './pages/admin/SiteContent';
-import PaymentsAdmin from './pages/admin/PaymentsAdmin';
-import Registrations from './pages/admin/Registrations';
-import ExamManagement from './pages/admin/ExamManagement';
-
-import TeacherDashboard from './pages/teacher/TeacherDashboard';
-import TeacherCourses from './pages/teacher/TeacherCourses';
-import TeacherCourseDetail from './pages/teacher/TeacherCourseDetail';
-import ClassDetail from './pages/teacher/ClassDetail';
-import HomeworkDetail from './pages/teacher/HomeworkDetail';
-import StudentManagement from './pages/teacher/StudentManagement';
+import { lazyPage } from './lib/lazyPage';
 import { NavTracker } from './lib/backNav';
 import { safeNext, homeAfterLogin } from './lib/navigation';
-import TeacherHomework from './pages/teacher/TeacherHomework';
-import QuickGrading from './pages/teacher/QuickGrading';
-import QuickGradingDetail from './pages/teacher/QuickGradingDetail';
 
-import StudentDashboard from './pages/student/StudentDashboard';
-import StudentClasses from './pages/student/StudentClasses';
-import StudentCourseDetail from './pages/student/StudentCourseDetail';
-import StudentClassDetail from './pages/student/StudentClassDetail';
+// Trang chủ nằm sẵn trong file đầu tiên; các trang khác tải khi mở. Mỗi khu (admin, giáo viên...) tải một lần cả khu.
+const GuideDock = lazyPage(() => import('./components/guide/GuideDock'), 'default');
+const Login = lazyPage(() => import('./pages/Login'), 'default');
+const Register = lazyPage(() => import('./pages/Register'), 'default');
+const AccountPage = lazyPage(() => import('./pages/AccountPage'), 'default');
+const CourseDetail = lazyPage(() => import('./pages/public/CourseDetail'), 'default');
+const ExamList = lazyPage(() => import('./pages/public/ExamList'), 'default');
+const ExamDetail = lazyPage(() => import('./pages/public/ExamDetail'), 'default');
+const NewsList = lazyPage(() => import('./pages/public/NewsList'), 'default');
+const NewsDetail = lazyPage(() => import('./pages/public/NewsDetail'), 'default');
+const PrivacyPolicy = lazyPage(() => import('./pages/public/PrivacyPolicy'), 'default');
+const TrialGrading = lazyPage(() => import('./pages/public/TrialGrading'), 'default');
+const NewsEditor = lazyPage(() => import('./pages/admin/NewsEditor'), 'default');
+const ExamManagement = lazyPage(() => import('./pages/admin/ExamManagement'), 'default');
 
-import ParentDashboard from './pages/parent/ParentDashboard';
-import ParentClassDetail from './pages/parent/ParentClassDetail';
-import ParentNotifications from './pages/parent/ParentNotifications';
+const areas = {
+  admin: () => import('./pages/admin'),
+  teacher: () => import('./pages/teacher'),
+  student: () => import('./pages/student'),
+  parent: () => import('./pages/parent'),
+};
+const AdminDashboard = lazyPage(areas.admin, 'AdminDashboard');
+const UserManagement = lazyPage(areas.admin, 'UserManagement');
+const AdManagement = lazyPage(areas.admin, 'AdManagement');
+const CourseManagement = lazyPage(areas.admin, 'CourseManagement');
+const AdminCourseDetail = lazyPage(areas.admin, 'AdminCourseDetail');
+const SiteContent = lazyPage(areas.admin, 'SiteContent');
+const SiteInfo = lazyPage(areas.admin, 'SiteInfo');
+const PaymentsAdmin = lazyPage(areas.admin, 'PaymentsAdmin');
+const Registrations = lazyPage(areas.admin, 'Registrations');
+const TeacherDashboard = lazyPage(areas.teacher, 'TeacherDashboard');
+const TeacherCourses = lazyPage(areas.teacher, 'TeacherCourses');
+const TeacherCourseDetail = lazyPage(areas.teacher, 'TeacherCourseDetail');
+const ClassDetail = lazyPage(areas.teacher, 'ClassDetail');
+const HomeworkDetail = lazyPage(areas.teacher, 'HomeworkDetail');
+const StudentManagement = lazyPage(areas.teacher, 'StudentManagement');
+const TeacherHomework = lazyPage(areas.teacher, 'TeacherHomework');
+const QuickGrading = lazyPage(areas.teacher, 'QuickGrading');
+const QuickGradingDetail = lazyPage(areas.teacher, 'QuickGradingDetail');
+const StudentDashboard = lazyPage(areas.student, 'StudentDashboard');
+const StudentClasses = lazyPage(areas.student, 'StudentClasses');
+const StudentCourseDetail = lazyPage(areas.student, 'StudentCourseDetail');
+const StudentClassDetail = lazyPage(areas.student, 'StudentClassDetail');
+const ParentDashboard = lazyPage(areas.parent, 'ParentDashboard');
+const ParentClassDetail = lazyPage(areas.parent, 'ParentClassDetail');
+const ParentNotifications = lazyPage(areas.parent, 'ParentNotifications');
 
-function ProtectedRoute({ children, role }: { children: React.ReactElement; role?: string | string[] }) {
+const Loading = () => (
+  <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6E6E73', flexDirection: 'column', gap: 12 }}>
+    <div style={{ width: 36, height: 36, border: '3px solid #EDEDF0', borderTopColor: '#1F5C68', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
+    Đang tải...
+  </div>
+);
+
+function ProtectedRoute({ children, role }: { children: ReactElement; role?: string | string[] }) {
   const { user, loading } = useAuth();
   const location = useLocation();
-  if (loading) return (
-    <div style={{ height: '100vh', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6E6E73', flexDirection: 'column', gap: 12 }}>
-      <div style={{ width: 36, height: 36, border: '3px solid #EDEDF0', borderTopColor: '#1F5C68', borderRadius: '50%', animation: 'spin 0.7s linear infinite' }} />
-      Đang tải...
-    </div>
-  );
+  if (loading) return <Loading />;
   if (!user) {
     const next = location.pathname + location.search;
     return <Navigate to={next && next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login'} replace />;
@@ -78,6 +87,9 @@ function AfterLogin({ role }: { role: string }) {
 
 function AppRoutes() {
   const { user } = useAuth();
+  const role = user?.role;
+  // Đã biết vai trò → tải sẵn khu của người đó, bấm vào là có ngay
+  useEffect(() => { if (role && role in areas) areas[role as keyof typeof areas]().catch(() => {}); }, [role]);
   return (
     <Routes>
       <Route path="/" element={<Home />} />
@@ -157,8 +169,8 @@ export default function App() {
         <GoogleLinkModal />
         <style>{`@keyframes spin { to { transform: rotate(360deg); } }`}</style>
         <NavTracker />
-        <AppRoutes />
-        <GuideDock />
+        <ErrorBoundary><Suspense fallback={<Loading />}><AppRoutes /></Suspense></ErrorBoundary>
+        <ErrorBoundary fallback={null}><Suspense fallback={null}><GuideDock /></Suspense></ErrorBoundary>
       </AuthProvider>
     </BrowserRouter>
   );

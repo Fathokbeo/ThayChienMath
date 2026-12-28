@@ -9,8 +9,8 @@ import { tryFor } from '../../lib/tourTry';
 // Bấm vào ô đang sáng (hoặc nút Bấm thử): web mở thật cho xem, bấm Tiếp tục thì trả trang về như cũ rồi sang bước kế.
 // Dùng <dialog> showModal(): nằm trên mọi lớp khác, giữ focus bên trong, Esc = bỏ qua.
 
-// shown: đã hiện được ít nhất một bước; form: đã chỉ tới các ô trong hộp thoại
-export type TourResult = { shown: boolean; form: boolean };
+// empty: trang không có ô nào để chỉ (khác với người dùng tự đóng sớm); form: đã chỉ tới các ô trong hộp thoại
+export type TourResult = { empty: boolean; form: boolean };
 
 type Hole = { x: number; y: number; w: number; h: number };
 type View = { hole: Hole | null; vw: number; vh: number };
@@ -64,7 +64,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
   const opRef = useRef(0); // mỗi lượt đổi bước một mã; mã đổi = lượt cũ dừng lại
   const closedRef = useRef(false);
   const formRef = useRef<string | null>(null); // nút đã bấm để mở hộp thoại cho hướng dẫn (null: không mở gì)
-  const resultRef = useRef<TourResult>({ shown: false, form: false });
+  const resultRef = useRef<TourResult>({ empty: false, form: false });
   const tabRef = useRef<HTMLElement | null>(null); // tab người dùng đang mở trước khi hướng dẫn bấm sang tab khác → xong thì trả lại
   const undoRef = useRef<(() => void) | null>(null); // trả trang về như trước khi bấm thử
   const openedRef = useRef<HTMLElement[]>([]); // các phần hướng dẫn đã mở ra → xong thì gập lại
@@ -199,7 +199,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
     for (;;) {
       const cur = listRef.current;
       if (i < 0) { setPending(false); return; } // lùi hết → ở lại bước hiện tại
-      if (i >= cur.length) { finish(); return; }
+      if (i >= cur.length) { resultRef.current.empty = !cur.length; finish(); return; }
       const step = cur[i];
       const ready = await prepare(step, op);
       if (!ready) return;
@@ -207,7 +207,7 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       if (op !== opRef.current) return;
       if (ok) {
         idxRef.current = i;
-        resultRef.current = { shown: true, form: resultRef.current.form || !!step.form };
+        resultRef.current.form ||= !!step.form;
         setIdx(i);
         setPending(false);
         setActiveKey((k) => k + 1);
@@ -249,7 +249,6 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       listRef.current = first;
       setList(first);
       idxRef.current = -1;
-      if (!first.length) { finish(); return; }
       void move(1);
     })();
     return () => { opRef.current++; };

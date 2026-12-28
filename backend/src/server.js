@@ -109,9 +109,12 @@ require('./services/trialGrading').recoverInterrupted();
 // Serve frontend build (single-service deploy). Nếu đã build frontend, phục vụ luôn.
 const frontendDist = path.join(__dirname, '../../frontend/dist');
 if (fs.existsSync(frontendDist)) {
-  app.use(express.static(frontendDist));
-  // SPA fallback: mọi request không phải /api hay /uploads trả về index.html
-  app.get(/^\/(?!api|uploads).*/, (req, res) => {
+  app.use(express.static(frontendDist, {
+    // nginx trên máy chủ chỉ nén kiểu application/javascript, còn Express mặc định trả text/javascript → không được nén
+    setHeaders: (res, filePath) => { if (/\.m?js$/.test(filePath)) res.setHeader('Content-Type', 'application/javascript; charset=utf-8'); },
+  }));
+  // SPA fallback: mọi request không phải /api, /uploads, /assets trả về index.html (file /assets của bản cũ thì báo 404 để tab cũ biết mà tải lại)
+  app.get(/^\/(?!api|uploads|assets\/).*/, (req, res) => {
     res.sendFile(path.join(frontendDist, 'index.html'));
   });
   console.log('🌐 Đang phục vụ frontend từ frontend/dist');

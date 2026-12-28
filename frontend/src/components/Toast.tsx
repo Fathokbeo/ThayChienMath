@@ -68,6 +68,8 @@ export default function ToastContainer() {
             <Icon size={18} style={{ flexShrink: 0 }} />
             <span style={{ flex: 1, fontSize: '0.9rem', fontWeight: 500 }}>{message}</span>
             <button
+              type="button"
+              aria-label="Đóng thông báo"
               onClick={() => remove(id)}
               style={{ background: 'none', border: 'none', color: 'rgba(255,255,255,0.7)', cursor: 'pointer', padding: 2, borderRadius: 4, display: 'flex' }}
             >

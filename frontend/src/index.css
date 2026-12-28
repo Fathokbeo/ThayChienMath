@@ -439,7 +439,7 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 /* Trang Thanh toán & VIP (admin) */
 .pay-switch { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 1rem 1.15rem; border-radius: 16px; background: #FBEEE6; margin-bottom: 1.25rem; }
 .pay-switch.on { background: #E8F3EC; }
-.pay-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 14px; align-items: start; }
+.pay-admin-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(320px, 100%), 1fr)); gap: 14px; align-items: start; }
 .pay-admin-card { display: flex; flex-direction: column; gap: 10px; }
 .pay-admin-card h3 { margin: 0; font-size: 1rem; display: flex; align-items: center; gap: 8px; }
 .pay-admin-sub { margin: 0; font-size: 0.82rem; color: #6E6E73; line-height: 1.55; }
@@ -745,7 +745,7 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 /* ── Ô tìm đề trên thanh trang công khai (ExamSearch) ───────
    Máy tính: ô bo tròn nền xám giữa thanh, bấm vào thì nở rộng + viền màu nhấn; kết quả thả xuống ngay dưới, gắn liền với ô.
    Điện thoại: nút kính lúp → trang tìm kiếm phủ màn hình (ô nhập + "Hủy" như Spotlight trên iPhone). */
-.xs-bar { position: relative; flex: 1 1 auto; max-width: 400px; margin: 0 24px; transition: max-width 0.25s ease; }
+.xs-bar { position: relative; flex: 1 1 0; min-width: 0; max-width: 400px; margin: 0 24px; transition: max-width 0.25s ease; }
 .xs-bar.open { max-width: 520px; }
 .xs-field {
   display: flex; align-items: center; gap: 8px; height: 38px; padding: 0 8px 0 13px; border-radius: 12px;
@@ -816,6 +816,13 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 @media (prefers-reduced-motion: reduce) { .xs-panel, .xs-sheet { animation: none; } .xs-bar { transition: none; } }
 @media (prefers-reduced-transparency: reduce) { .xs-panel { background: #fff; backdrop-filter: none; -webkit-backdrop-filter: none; } }
 
+/* Máy tính bảng: thanh trang công khai đủ nút + ô tìm đề là chật → tài khoản chỉ còn ảnh đại diện, không bị tràn ngang */
+@media (min-width: 769px) and (max-width: 1100px) {
+  .pub-account .pub-label { display: none; }
+  .pub-account { padding: 3px !important; }
+  .xs-bar { margin: 0 12px; }
+}
+
 /* ── Điện thoại ──────────────────────────────────────────── */
 @media (max-width: 768px) {
   .topnav-links { display: none; }
@@ -878,6 +885,11 @@ a.myvip-row:hover { background: rgba(0,0,0,0.03); }
 .exam-card { display: flex; gap: 14px; align-items: flex-start; padding: 14px 0; border-bottom: 1px solid var(--tc-line); text-decoration: none; color: inherit; }
 .exam-card:last-child { border-bottom: none; }
 .exam-card-thumb { flex-shrink: 0; display: flex; align-items: center; justify-content: center; overflow: hidden; background: #F3F7F8; border: 1px solid #E3E3E8; border-radius: 4px; box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08); }
+/* Hàng ảnh + chữ + nút (admin: Tin tức, Đề thi). Điện thoại: nút xuống dòng riêng để tên không bị ép còn 1–2 chữ mỗi dòng */
+@media (max-width: 640px) {
+  .adm-row { flex-wrap: wrap; }
+  .adm-row > :last-child { width: 100%; justify-content: flex-end; }
+}
 .exam-card-thumb img { width: 100%; height: 100%; object-fit: cover; object-position: top; }
 .exam-card-title { font-weight: 700; line-height: 1.45; color: var(--tc-ink); display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .exam-card:hover .exam-card-title { color: var(--tc-accent); }

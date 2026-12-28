@@ -163,9 +163,9 @@ export default function GuideDock() {
     return () => { document.removeEventListener('pointerdown', onDown); document.removeEventListener('keydown', onKey); };
   }, [menuOpen]);
 
-  const close = ({ shown, form }: TourResult) => {
-    if (tour && !shown) toast.info('Trang này chưa có dữ liệu để hướng dẫn. Có dữ liệu rồi hãy bấm lại nhé.');
-    if (tour && shown && canAuto(user?.role, tour.id)) {
+  const close = ({ empty, form }: TourResult) => {
+    if (tour && empty) toast.info('Trang này chưa có dữ liệu để hướng dẫn. Có dữ liệu rồi hãy bấm lại nhé.');
+    if (tour && !empty && canAuto(user?.role, tour.id)) {
       const ids = [tour.id, ...(form && tour.form ? [`form:${tour.form}`] : [])];
       const seen = (user ? user.tours_seen : localSeen()) || [];
       const all = [...new Set([...seen, ...ids])];

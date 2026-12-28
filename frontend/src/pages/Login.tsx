@@ -179,7 +179,7 @@ export default function Login() {
           ))
         ) : (
           <div className="login-hero-fallback">
-            <img src="/logo.png" alt={brand} />
+            <img src="/logo-192.png" alt={brand} />
           </div>
         )}
 
@@ -211,7 +211,7 @@ export default function Login() {
         <header className="login-header">
           <div className="login-header-inner">
             <Link to="/" className="login-brand">
-              <img src="/logo.png" alt="" /> {brand}
+              <img src="/logo-192.png" alt="" /> {brand}
             </Link>
             <Link to="/" className="login-home-link">Trang chủ</Link>
           </div>

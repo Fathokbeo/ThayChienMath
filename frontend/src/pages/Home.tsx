@@ -103,7 +103,7 @@ export default function Home() {
           <div style={{ position: 'absolute', inset: 0, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', textAlign: 'center', padding: '0 20px', color: '#fff',
             background: 'radial-gradient(circle at 85% 15%, rgba(233,165,126,0.45), transparent 42%), radial-gradient(circle at 10% 90%, rgba(156,199,210,0.35), transparent 45%), linear-gradient(135deg, #174A55, #1F5C68 45%, #2F6F82)' }}>
             {/* Khung 3:1 trên điện thoại chỉ cao ~115px → bỏ logo, chữ nhỏ lại cho vừa */}
-            {!isMobile && <img src="/logo.png" alt="" style={{ width: 84, height: 84, borderRadius: '50%', background: '#fff', padding: 6 }} />}
+            {!isMobile && <img src="/logo-192.png" alt="" style={{ width: 84, height: 84, borderRadius: '50%', background: '#fff', padding: 6 }} />}
             <h1 style={{ fontSize: isMobile ? '1.5rem' : 'clamp(2rem, 4.4vw, 3.6rem)', fontWeight: 800, letterSpacing: '-0.035em', lineHeight: 1.05, margin: isMobile ? '0 0 6px' : '20px 0 10px' }}>
               {settings.hero_title || BRAND_DEFAULT}
             </h1>

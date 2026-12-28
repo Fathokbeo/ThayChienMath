@@ -33,7 +33,7 @@ export default function Modal({ open, onClose, title, children, size = 'default'
           {guide && (
             <button type="button" className="modal-guide" onClick={() => openGuide(guide)}><CircleHelp size={16} /> Hướng dẫn</button>
           )}
-          <button className="modal-close" onClick={onClose}><X size={18} /></button>
+          <button type="button" className="modal-close" aria-label="Đóng" onClick={onClose}><X size={18} /></button>
         </div>
         <div>{children}</div>
         {footer && <div className="modal-footer">{footer}</div>}
