@@ -58,6 +58,11 @@ export default function CourseDetail() {
   const classes: any[] = course.classes || [];
   const isOnline = course.course_type === 'online';
   const isBlockedRole = !!user && user.role !== 'guest' && user.role !== 'student';
+  // Nút theo dữ liệu, không theo loại khóa: đang bán → Mua (nút chính); nhận đăng ký → Đăng ký; không có gì → Liên hệ
+  const canBuy = !IS_NATIVE && !!course.sale;
+  const canRegister = !!course.open_registration;
+  const askToBuy = !IS_NATIVE && !course.sale && !canRegister;
+  const onlineChapters: { id: number; title: string }[] = isOnline ? (classes[0]?.chapters || []) : [];
 
   const handleBuyClick = () => {
     if (isBlockedRole) return;
@@ -83,17 +88,6 @@ export default function CourseDetail() {
             <BookOpen size={40} />
           )}
           <div data-tour="pg-cp-info" style={{ minWidth: 0 }}>
-            <div style={{ marginBottom: 8 }}>
-              <span style={{
-                display: 'inline-flex', alignItems: 'center', padding: '3px 10px', borderRadius: 99,
-                fontSize: '0.76rem', fontWeight: 700,
-                background: isOnline ? 'rgba(156, 199, 210, 0.24)' : 'rgba(246, 212, 143, 0.22)',
-                color: isOnline ? '#C8ECF5' : '#FBE2AA',
-                border: isOnline ? '1px solid rgba(156, 199, 210, 0.45)' : '1px solid rgba(246, 212, 143, 0.45)',
-              }}>
-                {isOnline ? 'Khóa học online' : 'Khóa học trực tiếp'}
-              </span>
-            </div>
             <h1 style={{ margin: 0, fontSize: 'clamp(1.6rem, 4vw, 2rem)', fontWeight: 800 }}>{course.title}</h1>
             {course.description && <p style={{ margin: '8px 0 0', color: 'rgba(255,255,255,0.85)' }}>{course.description}</p>}
             <div style={{ marginTop: 14, fontSize: '1.05rem' }}>
@@ -101,7 +95,7 @@ export default function CourseDetail() {
             </div>
             <div data-tour="pg-cp-action" style={{ display: 'flex', flexDirection: 'column', alignItems: isMobile || !course.thumbnail ? 'center' : 'flex-start', gap: 8, marginTop: 16 }}>
               <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', justifyContent: isMobile || !course.thumbnail ? 'center' : 'flex-start' }}>
-                {isOnline && !IS_NATIVE && !!course.sale && (
+                {canBuy && (
                   <button
                     type="button"
                     className="btn btn-lg"
@@ -115,19 +109,21 @@ export default function CourseDetail() {
                     <ShoppingBag size={18} /> Mua khóa học{course.sale_price_effective ? ` · ${vnd(course.sale_price_effective)}` : ''}
                   </button>
                 )}
-                {isOnline && !IS_NATIVE && !course.sale && (
+                {askToBuy && (
                   <a href="#contact" className="btn btn-lg" style={{ background: '#fff', color: '#1F5C68', fontWeight: 700, minHeight: 44 }}>
                     <Phone size={18} /> Liên hệ để mua khóa học
                   </a>
                 )}
-                {!isOnline && !!course.open_registration && (
+                {canRegister && (
                   <button type="button" className="btn btn-lg" onClick={() => setRegistering(true)}
-                    style={{ background: '#fff', color: '#1F5C68', fontWeight: 700, minHeight: 44 }}>
+                    style={canBuy
+                      ? { background: 'transparent', color: '#fff', border: '1px solid rgba(255,255,255,0.6)', fontWeight: 700, minHeight: 44 }
+                      : { background: '#fff', color: '#1F5C68', fontWeight: 700, minHeight: 44 }}>
                     <ClipboardCheck size={18} /> Đăng ký học & thi thử đầu vào
                   </button>
                 )}
               </div>
-              {isOnline && !IS_NATIVE && !!course.sale && isBlockedRole && (
+              {canBuy && isBlockedRole && (
                 <div style={{ fontSize: '0.82rem', color: 'rgba(255,255,255,0.82)' }}>
                   Dùng tài khoản học sinh hoặc khách để mua
                 </div>
@@ -142,9 +138,11 @@ export default function CourseDetail() {
       <section style={{ maxWidth: 900, margin: '0 auto', padding: '2rem 16px 2.5rem' }}>
         {notEnrolled && (
           <div style={{ background: '#FBEEE6', border: '1px solid #F5D7C3', borderRadius: 12, padding: '1rem 1.25rem', marginBottom: '1.5rem', color: '#B8673E', fontSize: '0.9rem' }}>
-            {isOnline && course.sale
+            {canBuy
               ? 'Bạn chưa sở hữu khóa học này. Bấm "Mua khóa học" ở trên để vào học ngay.'
-              : 'Bạn chưa có trong lớp học nào của khóa này. Vui lòng liên hệ trung tâm để được đăng ký.'}
+              : isOnline
+                ? 'Bạn chưa sở hữu khóa học này. Vui lòng liên hệ trung tâm để được hỗ trợ.'
+                : 'Bạn chưa có trong lớp học nào của khóa này. Vui lòng liên hệ trung tâm để được đăng ký.'}
           </div>
         )}
         {!user && (
@@ -154,7 +152,21 @@ export default function CourseDetail() {
           </div>
         )}
 
-        {classes.length === 0 ? (
+        {isOnline ? (
+          // Khóa online không chia lớp: hiện thẳng các chương, không có chương thì ẩn phần này
+          onlineChapters.length > 0 && (
+            <div data-tour="pg-cp-class" style={{ background: 'white', borderRadius: 14, boxShadow: '0 2px 12px rgba(0,0,0,0.07)', padding: '1.25rem 1.5rem' }}>
+              <h3 style={{ margin: '0 0 12px', fontSize: '1.05rem', fontWeight: 800, color: '#1D1D1F' }}>Nội dung khóa học</h3>
+              <ul style={{ margin: 0, padding: 0, listStyle: 'none', display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {onlineChapters.map((ch) => (
+                  <li key={ch.id} style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.88rem', color: '#424245' }}>
+                    <Lock size={12} color="#C7C7CC" /> {ch.title}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )
+        ) : classes.length === 0 ? (
           <div style={{ textAlign: 'center', color: '#86868B', padding: '3rem', background: 'white', borderRadius: 12 }}>Chưa có lớp học nào cho khóa này</div>
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>

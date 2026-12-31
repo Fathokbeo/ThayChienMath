@@ -44,10 +44,10 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
       {!edge.end && <button type="button" className="course-nav next" aria-label="Khóa tiếp" onClick={() => slide(1)}><ChevronRight size={22} /></button>}
       <div ref={track} className="course-track">
         {courses.map((c) => {
-          const isOnline = c.course_type === 'online';
-          const canRegister = !isOnline && !!c.open_registration;
-          const canBuy = !IS_NATIVE && isOnline && !!c.sale;
-          const askToBuy = isOnline && !c.sale && !IS_NATIVE; // khóa online chưa bật bán qua QR → vẫn có lối liên hệ để mua
+          // Nút theo dữ liệu, không theo loại khóa: đang bán → Mua (nút chính); nhận đăng ký → Đăng ký; không có gì → Liên hệ
+          const canRegister = !!c.open_registration;
+          const canBuy = !IS_NATIVE && !!c.sale;
+          const askToBuy = !IS_NATIVE && !c.sale && !canRegister;
           return (
           <div key={c.id} className="course-slide">
             <Link to={`/courses/${c.id}`} style={{ display: 'block', position: 'relative' }}>
@@ -61,12 +61,11 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
               {personalized && !!c.match && c.match >= 6 && <span className="course-fit"><Sparkles size={12} /> Phù hợp với bạn</span>}
             </Link>
             <div style={{ padding: '1rem', display: 'flex', flexDirection: 'column', flex: 1 }}>
-              <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
-                <span className={`badge ${isOnline ? 'badge-blue' : 'badge-orange'}`} style={{ fontSize: '0.7rem' }}>
-                  {isOnline ? 'Online' : 'Trực tiếp'}
-                </span>
-                {c.fit_grades?.map((g) => <span key={g} className="badge badge-green" style={{ fontSize: '0.7rem' }}>Dành cho {gradeLabel(g).toLowerCase()}</span>)}
-              </div>
+              {!!c.fit_grades?.length && (
+                <div style={{ display: 'flex', gap: 4, flexWrap: 'wrap', marginBottom: 6 }}>
+                  {c.fit_grades.map((g) => <span key={g} className="badge badge-green" style={{ fontSize: '0.7rem' }}>Dành cho {gradeLabel(g).toLowerCase()}</span>)}
+                </div>
+              )}
               <h3 style={{ margin: '0 0 6px', fontSize: '1.05rem', fontWeight: 700, color: '#1D1D1F' }}>{c.title}</h3>
               {c.description && <p className="clamp-3" style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#6E6E73', lineHeight: 1.5 }}>{c.description}</p>}
               <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', gap: 10, flexWrap: 'wrap', marginTop: 'auto', paddingTop: 4 }}>
@@ -96,7 +95,12 @@ export default function CourseCarousel({ courses, onRegister, personalized }: { 
                 <div style={{ display: 'grid', gridTemplateColumns: canRegister || askToBuy ? '1fr 1fr' : '1fr', gap: 8 }}>
                   <Link to={`/courses/${c.id}`} className="btn btn-outline btn-sm" style={{ justifyContent: 'center' }}>Chi tiết</Link>
                   {canRegister && (
-                    <button type="button" className="btn btn-ghost btn-sm" style={{ justifyContent: 'center', border: '1px solid #DCDCE1' }} onClick={() => onRegister(c)}>
+                    <button
+                      type="button"
+                      className={canBuy ? 'btn btn-ghost btn-sm' : 'btn btn-primary btn-sm'}
+                      style={{ justifyContent: 'center', ...(canBuy ? { border: '1px solid #DCDCE1' } : {}) }}
+                      onClick={() => onRegister(c)}
+                    >
                       <ClipboardCheck size={14} /> Đăng ký
                     </button>
                   )}
