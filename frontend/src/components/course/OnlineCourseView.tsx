@@ -61,11 +61,13 @@ export default function OnlineCourseView({ cls }: Props) {
     : `${lessons.length} bài học`;
 
   return (
-    <div className="fade-in" data-course-kind="online">
+    <div className="fade-in ol-page" data-course-kind="online">
       <div className="ol-course-head">
-        <BackButton fallback="/student" style={{ marginBottom: 8, fontSize: '0.9rem' }} />
-        <h1 className="ol-course-title">{cls.title}</h1>
-        <div className="ol-course-meta">{metaText}</div>
+        <BackButton fallback="/student" style={{ fontSize: '0.9rem' }} />
+        <div className="ol-course-line">
+          <h1 className="ol-course-title">{cls.title}</h1>
+          <span className="ol-course-meta">{metaText}</span>
+        </div>
         {description && (
           <details className="ol-course-desc">
             <summary>Giới thiệu khóa học</summary>

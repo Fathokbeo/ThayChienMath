@@ -203,7 +203,7 @@ const EXAMS_TEACHER = adminSteps('/admin/exams');
 const STUDENT_CLASS: TourStep[] = [
   { need: OFFLINE, target: T('sc-score'), title: 'Điểm và xếp hạng', text: 'Điểm trung bình và thứ hạng của em trong tháng này. Sang tháng mới sẽ tính lại từ đầu.' },
   { need: OFFLINE, target: T('sc-tabs'), title: 'Ba mục của lớp', text: 'Nội dung bài học, bài tập cần làm và bảng xếp hạng.' },
-  ...ONLINE_STUDY.map((s) => ({ ...s, need: ONLINE })),
+  ...ONLINE_STUDY.map((s) => ({ ...s, need: s.need || ONLINE })),
   { need: OFFLINE, press: T('sc-tab:content'), target: T('sc-group'), title: 'Chương học', text: 'Bấm vào tên chương để mở các bài giảng và bài tập bên trong.' },
   { need: OFFLINE, press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-lessons')], target: `${T('sc-lesson-list')} > :first-child button`, title: 'Nút Xem bài', text: 'Bấm Xem bài để xem video và tài liệu thầy cô đăng.' },
   { need: OFFLINE, press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-homeworks')], target: `${T('sc-homework-list')} > :first-child`, title: 'Xem từng bài tập', text: 'Tên bài, hạn nộp, điểm và lời nhận xét sau khi chấm.' },

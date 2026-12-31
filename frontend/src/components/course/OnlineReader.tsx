@@ -523,28 +523,70 @@ export default function OnlineReader({
           </div>
         )}
 
-        {/* Dải thẻ nội dung (chỉ hiện khi có từ 2 mục trở lên) */}
-        {items.length >= 2 && (
-          <div className="ol-tabs" role="tablist" aria-label="Nội dung bài học">
-            {items.map((it, i) => {
-              const selected = it.key === activeItem?.key;
-              return (
-                <button
-                  key={it.key}
-                  type="button"
-                  role="tab"
-                  aria-selected={selected}
-                  tabIndex={selected ? 0 : -1}
-                  className={`ol-tab${selected ? ' is-active' : ''}`}
-                  title={it.label}
-                  onClick={() => handleSelectTab(it.key)}
-                  onKeyDown={(e) => handleTabKeyDown(e, i)}
-                >
-                  {it.kind === 'video' ? <Play size={13} /> : <FileText size={13} />}
-                  <span className="ol-tab-label">{it.label}</span>
-                </button>
-              );
-            })}
+        {/* Một hàng: dải thẻ nội dung (từ 2 mục; chỉ 1 file thì hiện tên file) + công cụ của file */}
+        {(items.length >= 2 || isZoomableFile) && (
+          <div className="ol-bar">
+            {items.length >= 2 ? (
+                <div className="ol-tabs" role="tablist" aria-label="Nội dung bài học">
+                  {items.map((it, i) => {
+                    const selected = it.key === activeItem?.key;
+                    return (
+                      <button
+                        key={it.key}
+                        type="button"
+                        role="tab"
+                        aria-selected={selected}
+                        tabIndex={selected ? 0 : -1}
+                        className={`ol-tab${selected ? ' is-active' : ''}`}
+                        title={it.label}
+                        onClick={() => handleSelectTab(it.key)}
+                        onKeyDown={(e) => handleTabKeyDown(e, i)}
+                      >
+                        {it.kind === 'video' ? <Play size={13} /> : <FileText size={13} />}
+                        <span className="ol-tab-label">{it.label}</span>
+                      </button>
+                    );
+                  })}
+                </div>
+            ) : (
+              <span className="ol-bar-name" title={activeItem?.label}>{activeItem?.label}</span>
+            )}
+
+            {/* Thanh công cụ của file (phóng to, thu nhỏ, tải về) */}
+            {isZoomableFile && activeAtt && (
+              <div className="ol-file-tools" data-tour="os-tools">
+                <div className="ol-zoom-group">
+                  <button
+                    type="button"
+                    className="ol-tool-btn"
+                    aria-label="Thu nhỏ"
+                    disabled={zoom <= MIN_ZOOM}
+                    onClick={() => setZoom((z) => clampZoom(z - ZOOM_STEP))}
+                  >
+                    <Minus size={15} />
+                  </button>
+                  <button
+                    type="button"
+                    className="ol-zoom-pct"
+                    title="Về 100%"
+                    aria-label="Về 100%"
+                    onClick={() => setZoom(1)}
+                  >
+                    {Math.round(zoom * 100)}%
+                  </button>
+                  <button
+                    type="button"
+                    className="ol-tool-btn"
+                    aria-label="Phóng to"
+                    disabled={zoom >= MAX_ZOOM}
+                    onClick={() => setZoom((z) => clampZoom(z + ZOOM_STEP))}
+                  >
+                    <Plus size={15} />
+                  </button>
+                </div>
+                {renderDownloadButton(activeAtt, 'bar')}
+              </div>
+            )}
           </div>
         )}
 
@@ -568,42 +610,6 @@ export default function OnlineReader({
                       <VideoPlayer url={lesson.video_url} type={videoType} />
                     </div>
                   </div>
-                </div>
-              )}
-
-              {/* Thanh công cụ của file (phóng to, thu nhỏ, tải về) */}
-              {isZoomableFile && activeAtt && (
-                <div className="ol-file-tools" data-tour="os-tools">
-                  <div className="ol-zoom-group">
-                    <button
-                      type="button"
-                      className="ol-tool-btn"
-                      aria-label="Thu nhỏ"
-                      disabled={zoom <= MIN_ZOOM}
-                      onClick={() => setZoom((z) => clampZoom(z - ZOOM_STEP))}
-                    >
-                      <Minus size={15} />
-                    </button>
-                    <button
-                      type="button"
-                      className="ol-zoom-pct"
-                      title="Về 100%"
-                      aria-label="Về 100%"
-                      onClick={() => setZoom(1)}
-                    >
-                      {Math.round(zoom * 100)}%
-                    </button>
-                    <button
-                      type="button"
-                      className="ol-tool-btn"
-                      aria-label="Phóng to"
-                      disabled={zoom >= MAX_ZOOM}
-                      onClick={() => setZoom((z) => clampZoom(z + ZOOM_STEP))}
-                    >
-                      <Plus size={15} />
-                    </button>
-                  </div>
-                  {renderDownloadButton(activeAtt, 'bar')}
                 </div>
               )}
 
