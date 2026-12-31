@@ -4,7 +4,11 @@ import PdfCanvasViewer from './PdfCanvasViewer';
 import { openGuide } from '../lib/guideEvent';
 import { IS_NATIVE } from '../lib/native';
 
-const isPdf = (url: string) => url.split('?')[0].toLowerCase().endsWith('.pdf');
+const isPreviewPdf = (url: string) => url.split('?')[0].includes('/uploads/lesson-preview/');
+const isPdf = (url: string) => {
+  const path = url.split('?')[0].toLowerCase();
+  return path.endsWith('.pdf') || path.includes('/uploads/lesson-preview/');
+};
 
 // Xem 1 hoặc nhiều tài liệu (ảnh / PDF). Có điều hướng + dải thumbnail khi nhiều file.
 // graded: đang xem bài đã chấm bút đỏ → có hướng dẫn (tự hiện lần đầu + nút xem lại)
@@ -34,11 +38,18 @@ export default function FileViewer({ files, onClose, graded }: { files: string[]
 
         <div data-tour="fv-page" style={{ flex: 1, position: 'relative', overflow: 'auto', background: '#26343A', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
           {isPdf(url)
-            // App Android: WebView không tự hiển thị PDF trong iframe → vẽ bằng pdf.js (kèm nút phóng to/nhỏ)
-            ? IS_NATIVE
+            // App Android hoặc bản xem trước Word/PPT: vẽ bằng pdf.js kèm nút phóng to/nhỏ
+            ? (IS_NATIVE || isPreviewPdf(url))
               ? (
                 <>
-                  <PdfCanvasViewer url={url} zoom={zoom} onZoomChange={setZoom} />
+                  <PdfCanvasViewer
+                    key={url}
+                    url={url}
+                    zoom={zoom}
+                    onZoomChange={setZoom}
+                    loadingText={isPreviewPdf(url) ? 'Đang chuẩn bị file để xem, lần đầu có thể mất vài giây...' : undefined}
+                    errorText={isPreviewPdf(url) ? 'Không mở được file này trên web. Hãy bấm Tải về.' : undefined}
+                  />
                   <div data-tour="fv-zoom" style={{ position: 'absolute', bottom: 14, right: 14, display: 'flex', gap: 4, background: 'rgba(32,32,40,0.72)', borderRadius: 99, padding: 3 }}>
                     <button type="button" className="zoom-pill-btn" onClick={() => setZoom((z) => Math.max(0.5, z - 0.25))} disabled={zoom <= 0.5} aria-label="Thu nhỏ"><ZoomOut size={17} /></button>
                     <button type="button" className="zoom-pill-btn" onClick={() => setZoom((z) => Math.min(3, z + 0.25))} disabled={zoom >= 3} aria-label="Phóng to"><ZoomIn size={17} /></button>

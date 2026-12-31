@@ -31,6 +31,11 @@ function closeTopLayer(): boolean {
     overlays[overlays.length - 1].click();
     return true;
   }
+  // Bộ đọc khóa online đang toàn màn hình (khi cho phép đóng bằng Esc)
+  if (document.querySelector('.ol-reader.is-full[data-esc]')) {
+    document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    return true;
+  }
   // Màn hình toàn trang (làm bài / nộp bài): bấm nút Đóng của màn đó
   const screen = document.querySelector<HTMLElement>('.safe-screen');
   if (screen) {

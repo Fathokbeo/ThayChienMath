@@ -155,7 +155,19 @@ export const ONLINE_STUDY: TourStep[] = [
     open: [`${T('os-group')}[data-open="false"]`],
     target: T('os-lesson'),
     title: 'Bài học',
-    text: 'Bấm vào bài học để xem tài liệu và video bài giảng.',
+    text: 'Bấm vào bài học, nội dung hiện ngay bên cạnh.',
+  },
+  {
+    need: T('os-file'),
+    target: T('os-file'),
+    title: 'Nội dung bài học',
+    text: 'Video và file của bài hiện ở đây. Bài có nhiều mục thì chọn ở dải thẻ phía trên.',
+  },
+  {
+    need: T('os-tools'),
+    target: T('os-tools'),
+    title: 'Phóng to, thu nhỏ, tải về',
+    text: 'Phóng to, thu nhỏ hoặc bấm Tải về để lưu file gốc.',
   },
 ];
 

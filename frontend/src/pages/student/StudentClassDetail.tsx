@@ -244,7 +244,7 @@ export default function StudentClassDetail() {
   if (!cls) return <div style={{ padding: '2rem', textAlign: 'center', color: '#86868B' }}>Đang tải...</div>;
 
   if (cls.course_type === 'online') {
-    return <OnlineCourseView cls={cls} focusLessonId={Number(searchParams.get('lesson')) || undefined} />;
+    return <OnlineCourseView cls={cls} />;
   }
 
   const chapters: any[] = cls.chapters || [];

@@ -25,11 +25,13 @@ interface Props {
   onZoomChange?: (zoom: number) => void; // có → bật chụm 2 ngón / Ctrl + lăn chuột để thu phóng
   minZoom?: number;
   maxZoom?: number;
+  loadingText?: string;
+  errorText?: string;
 }
 
 type Size = { w: number; h: number };
 
-export default function PdfCanvasViewer({ url, zoom, onZoomChange, minZoom = TWO_UP_ZOOM, maxZoom = 3 }: Props) {
+export default function PdfCanvasViewer({ url, zoom, onZoomChange, minZoom = TWO_UP_ZOOM, maxZoom = 3, loadingText, errorText }: Props) {
   const containerRef = useRef<HTMLDivElement>(null);
   const docRef = useRef<any>(null);
   const renderTasksRef = useRef<Map<number, any>>(new Map());
@@ -241,9 +243,9 @@ export default function PdfCanvasViewer({ url, zoom, onZoomChange, minZoom = TWO
 
   if (status === 'error') {
     return (
-      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#86868B', fontSize: '0.85rem', flexDirection: 'column', gap: 8 }}>
-        <span>Không tải được đề bài.</span>
-        <a href={url} target="_blank" rel="noreferrer" style={{ color: '#2F6F82' }}>Mở file trong tab mới</a>
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', height: '100%', color: '#86868B', fontSize: '0.85rem', flexDirection: 'column', gap: 8, padding: 16, textAlign: 'center' }}>
+        <span>{errorText || 'Không tải được đề bài.'}</span>
+        {!errorText && <a href={url} target="_blank" rel="noreferrer" style={{ color: '#2F6F82' }}>Mở file trong tab mới</a>}
       </div>
     );
   }
@@ -256,7 +258,7 @@ export default function PdfCanvasViewer({ url, zoom, onZoomChange, minZoom = TWO
         ? { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'flex-start', alignContent: 'flex-start' }
         : { flexDirection: 'column', alignItems: 'safe center' as any }),
     }}>
-      {status === 'loading' && <div style={{ color: '#86868B', fontSize: '0.85rem', margin: 'auto' }}>Đang tải đề bài...</div>}
+      {status === 'loading' && <div style={{ color: '#86868B', fontSize: '0.85rem', margin: 'auto', padding: 16, textAlign: 'center' }}>{loadingText || 'Đang tải đề bài...'}</div>}
       {sizes.map((s, k) => (
         <canvas key={k} data-page={k + 1}
           style={{ width: s.w * scale, height: s.h * scale, boxShadow: '0 2px 10px rgba(0,0,0,0.18)', background: 'white', flexShrink: 0 }} />

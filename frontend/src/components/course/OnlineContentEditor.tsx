@@ -27,14 +27,15 @@ import {
   type ChapterGroup,
   type ChapterSubject,
 } from '../../lib/classContent';
-import { isViewableFile, parseAttachments, type LessonAttachment } from '../../lib/attachments';
+import { isOfficePreviewFile, isViewableFile, parseAttachments, type LessonAttachment } from '../../lib/attachments';
+import type { OnlineChapter, OnlineCourseClass, OnlineLesson } from '../../lib/onlineCourse';
 import useIsMobile from '../../lib/useIsMobile';
 import Modal from '../Modal';
 import VideoPlayer from '../VideoPlayer';
 import FileViewer from '../FileViewer';
 import { EmptyState } from '../ui';
 import { toast } from '../Toast';
-import OnlineLessonView, { type OnlineChapter, type OnlineCourseClass, type OnlineLesson } from './OnlineLessonView';
+import OnlineReader from './OnlineReader';
 
 interface Props {
   cls: OnlineCourseClass;
@@ -93,14 +94,6 @@ export default function OnlineContentEditor({ cls, onChanged, focusLessonId }: P
   const lessons = useMemo(() => cls.lessons || [], [cls.lessons]);
 
   const { sections, orphan } = useMemo(() => buildOnlineSections(chapters, lessons), [chapters, lessons]);
-
-  const orderedLessons = useMemo<OnlineLesson[]>(
-    () => [
-      ...sections.flatMap((s) => s.groups.flatMap((g) => g.lessons as OnlineLesson[])),
-      ...(orphan ? (orphan.lessons as OnlineLesson[]) : []),
-    ],
-    [sections, orphan]
-  );
 
   const sectionSuggestions = useMemo(() => {
     const base = ['Đại số', 'Hình học', ...existingSectionTitles(chapters)];
@@ -1031,12 +1024,14 @@ export default function OnlineContentEditor({ cls, onChanged, focusLessonId }: P
                     {a.name}
                   </span>
                   <span className="badge badge-gray">Đã lưu</span>
-                  {isViewableFile(a.file) ? (
+                  {isViewableFile(a.file) || isOfficePreviewFile(a.file) ? (
                     <button
                       type="button"
                       className="btn btn-ghost btn-sm"
                       disabled={savingLesson}
-                      onClick={() => setViewFiles([fileUrl(`/uploads/lessons/${a.file}`)])}
+                      onClick={() => setViewFiles([
+                        fileUrl(isOfficePreviewFile(a.file) ? `/uploads/lesson-preview/${a.file}` : `/uploads/lessons/${a.file}`),
+                      ])}
                     >
                       <Eye size={13} /> Xem
                     </button>
@@ -1316,13 +1311,18 @@ export default function OnlineContentEditor({ cls, onChanged, focusLessonId }: P
         )}
       </Modal>
 
-      {/* Xem bài học (dùng chung) */}
-      <OnlineLessonView
-        lessons={orderedLessons}
-        currentId={viewingLessonId}
-        onSelect={setViewingLessonId}
-        onClose={() => setViewingLessonId(null)}
-      />
+      {/* Xem bài học (dùng chung với học sinh) */}
+      {viewingLessonId !== null && (
+        <OnlineReader
+          title={cls.title}
+          chapters={chapters}
+          lessons={lessons}
+          currentId={viewingLessonId}
+          onSelect={setViewingLessonId}
+          onClose={() => setViewingLessonId(null)}
+          overlay
+        />
+      )}
 
       {/* FileViewer khi bấm Xem file ngay trong hộp sửa */}
       {viewFiles && <FileViewer files={viewFiles} onClose={() => setViewFiles(null)} />}
