@@ -534,6 +534,8 @@ export default function OnlineContentEditor({ cls, onChanged, focusLessonId }: P
       } else {
         toast.success(editingLesson ? 'Đã cập nhật bài học' : 'Đã thêm bài học');
         setLessonModal(false);
+        // mở sẵn chương vừa thêm / sửa để thấy bài ngay
+        setChapterOverrides((prev) => ({ ...prev, [lessonForm.chapter_id || 'orphan']: true }));
       }
     } catch (err: unknown) {
       toast.error(errMsg(err, 'Không thể lưu bài học'));

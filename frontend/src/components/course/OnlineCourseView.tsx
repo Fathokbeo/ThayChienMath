@@ -224,7 +224,7 @@ export default function OnlineCourseView({ cls, focusLessonId }: Props) {
   };
 
   return (
-    <div className="fade-in">
+    <div className="fade-in" data-course-kind="online">
       <BackButton fallback="/student" style={{ marginBottom: 12, fontSize: '0.9rem' }} />
 
       {/* Đầu trang: ảnh khóa, tên, mô tả, số chương và số bài học */}

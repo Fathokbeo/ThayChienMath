@@ -630,7 +630,7 @@ export default function StudentClassDetail() {
       </div>
 
       {/* Tabs: Nội dung / Bài tập cần làm / Xếp hạng */}
-      <div className="class-tabs" data-tour="sc-tabs" style={{ marginBottom: '1.25rem' }}>
+      <div className="class-tabs" data-tour="sc-tabs" data-course-kind="offline" style={{ marginBottom: '1.25rem' }}>
         {[
           { key: 'content' as const, label: 'Nội dung', icon: Layers },
           { key: 'todo' as const, label: `Bài tập cần làm (${todoHomework.length})`, icon: ClipboardList },

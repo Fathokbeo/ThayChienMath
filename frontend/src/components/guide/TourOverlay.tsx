@@ -201,10 +201,13 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       if (i < 0) { setPending(false); return; } // lùi hết → ở lại bước hiện tại
       if (i >= cur.length) { resultRef.current.empty = !cur.length; finish(); return; }
       const step = cur[i];
-      const ready = await prepare(step, op);
-      if (!ready) return;
-      const ok = !step.target || await waitFor(step.target, ready.wait, op);
-      if (op !== opRef.current) return;
+      let ok = !step.need || !!document.querySelector(step.need); // bước của loại khóa khác: bỏ ngay, không chờ
+      if (ok) {
+        const ready = await prepare(step, op);
+        if (!ready) return;
+        ok = !step.target || await waitFor(step.target, ready.wait, op);
+        if (op !== opRef.current) return;
+      }
       if (ok) {
         idxRef.current = i;
         resultRef.current.form ||= !!step.form;
@@ -238,10 +241,13 @@ export default function TourOverlay({ steps, onClose }: { steps: TourStep[]; onC
       const path = locRef.current.pathname;
       let page: string | undefined;
       // Trang của mỗi bước = `to` gần nhất tính tới bước đó (bước không `to` giữ trang của bước trước)
-      const check = steps.map((s) => { if (s.to) page = s.to; return !!s.target && !s.press && !s.form && (!page || page === path); });
-      const has = (s: TourStep, k: number) => !check[k] || !!findTarget(s.target, dialogRef.current);
+      const check = steps.map((s) => { if (s.to) page = s.to; return !!s.target && !s.press && !s.form && !s.open && (!page || page === path); });
+      const kindShown = () => !!document.querySelector('[data-course-kind]');
+      const has = (s: TourStep, k: number) => (s.need && kindShown() ? !!document.querySelector(s.need) : true)
+        && (!check[k] || !!findTarget(s.target, dialogRef.current));
       const end = Date.now() + 1500;
-      while (!steps.every(has) && Date.now() < end) {
+      const wrongKind = (s: TourStep) => !!s.need && kindShown() && !document.querySelector(s.need);
+      while (!steps.every((s, k) => wrongKind(s) || has(s, k)) && Date.now() < end) {
         await sleep(POLL);
         if (op !== opRef.current) return;
       }

@@ -10,8 +10,9 @@ import type { HomeTitles } from './publicSite';
 // to: trang phải mở trước khi hiện bước (chỉ dùng khi xem từ danh sách). ":class", ":course", ":hw" = lớp / khóa / bài đầu tiên của tài khoản.
 // press: nút tab phải bấm trước (đang mở sẵn thì thôi).
 // form: nút mở hộp thoại; các bước liền nhau cùng `form` thì hộp thoại mở sẵn, sang bước khác thì tự đóng (không lưu gì).
-export type TourStep = { target?: string | string[]; to?: string; title: string; text: string; press?: string; form?: string; open?: string[] };
+export type TourStep = { target?: string | string[]; to?: string; title: string; text: string; press?: string; form?: string; open?: string[]; need?: string };
 // open: các phần đang gập phải mở ra trước (theo thứ tự) thì mới thấy ô cần chỉ; hướng dẫn xong tự gập lại
+// need: chỉ có ở loại trang này (vd khóa chia lớp / không chia lớp), không thấy phần tử thì bỏ bước ngay
 // id: mã trang, dùng để nhớ "đã xem" theo tài khoản; form: mã hộp thoại mà hướng dẫn này đã chỉ luôn các ô (xem rồi thì mở hộp không tự hiện nữa)
 // ready: chỉ tự hiện khi đã có phần tử này (vd trang kết quả chấm: chờ có điểm mới hướng dẫn)
 export type Tour = { id: string; label: string; steps: TourStep[]; form?: string; ready?: string };
@@ -26,6 +27,8 @@ export const inAutoArea = (role: string | undefined, pathname: string) => pathna
 
 const T = (x: string) => `[data-tour="${x}"]`;
 
+const ONLINE = '[data-course-kind="online"]';
+const OFFLINE = '[data-course-kind="offline"]';
 const closed = (x: string) => `${T(x)}[data-open="false"]`; // phần đang gập
 const DOCK: TourStep = {
   target: T('guide-dock'),
@@ -118,29 +121,29 @@ const ONLINE_LESSON: TourStep[] = [
 ];
 // Trang lớp và trang nội dung khóa online dùng chung đường dẫn: bước nào không có trên màn hình thì hướng dẫn tự bỏ qua
 const CLASS: TourStep[] = [
-  { target: T('class-tabs'), title: 'Các mục chính', text: 'Bấm để chuyển mục. Lớp có Học sinh, Nội dung (chương, bài giảng, bài tập) và Xếp hạng theo tháng.' },
-  { target: T('oc-chapter'), title: 'Thêm chương', text: 'Tạo chương trước, rồi thêm bài học vào từng chương.' },
-  { target: T('oc-group'), title: 'Từng chương', text: 'Bấm vào tên chương để mở các bài học bên trong.' },
-  { target: T('oc-lesson'), title: 'Thêm bài học', text: 'Mỗi bài học thêm được nhiều file và một video. Xem từng ô ở bước sau.' },
-  ...ONLINE_LESSON,
+  { target: T('class-tabs'), title: 'Các mục chính', text: 'Bấm để chuyển giữa danh sách học sinh và nội dung học. Khóa chia lớp có thêm Xếp hạng theo tháng.' },
+  { need: ONLINE, target: T('oc-chapter'), title: 'Thêm chương', text: 'Tạo chương trước, rồi thêm bài học vào từng chương.' },
+  { need: ONLINE, target: T('oc-group'), title: 'Từng chương', text: 'Bấm vào tên chương để mở các bài học bên trong.' },
+  { need: ONLINE, target: T('oc-lesson'), title: 'Thêm bài học', text: 'Mỗi bài học thêm được nhiều file và một video. Xem từng ô ở bước sau.' },
+  ...ONLINE_LESSON.map((s) => ({ ...s, need: ONLINE })),
   { press: T('class-tab:students'), target: T('cs-add'), title: 'Thêm học sinh', text: 'Tạo tài khoản mới cho từng em, hoặc chọn em đã có tài khoản.' },
   { press: T('class-tab:students'), target: T('cs-excel'), title: 'Nhập Excel', text: 'Tạo tài khoản cho cả lớp một lượt từ file Excel.' },
   { press: T('class-tab:students'), target: T('cs-search'), title: 'Tìm học sinh', text: 'Gõ tên đệm hoặc tên riêng, có dấu hay không dấu đều được.' },
   { press: T('class-tab:students'), target: T('cs-password'), title: 'Xem mật khẩu', text: 'Hiện mật khẩu của các em để gửi cho học sinh đăng nhập.' },
   { press: T('class-tab:students'), target: T('cs-row'), title: 'Một học sinh', text: 'Tích ô để chọn nhiều em cùng lúc. Nút cuối hàng để gỡ em khỏi lớp.' },
   { press: T('class-tab:students'), target: T('cs-parent'), title: 'Tài khoản phụ huynh', text: 'Lấy tài khoản để gửi phụ huynh, và viết nhận xét chung về học sinh.' },
-  { press: T('class-tab:content'), target: T('cc-chapter'), title: 'Thêm chương', text: 'Tạo chương trước để bài giảng và bài tập được xếp gọn theo từng phần.' },
-  { press: T('class-tab:content'), target: T('cc-lesson'), title: 'Thêm bài giảng', text: 'Đăng video, tài liệu và đáp án bài tập trên lớp cho học sinh xem.' },
-  { press: T('class-tab:content'), target: T('cc-homework'), title: 'Thêm bài tập', text: 'Giao bài về nhà cho cả lớp. Mở hộp này lên sẽ có hướng dẫn từng ô.' },
-  { press: T('class-tab:content'), target: T('cc-group'), title: 'Chi tiết từng chương', text: 'Bấm vào tên chương để mở các bài giảng và bài tập bên trong.' },
-  { press: T('class-tab:content'), open: [closed('cc-group')], target: T('cc-plus-lesson'), title: 'Dấu + thêm nhanh bài giảng', text: 'Tạo bài giảng ngay trong chương này, không phải chọn lại chương.' },
-  { press: T('class-tab:content'), open: [closed('cc-group')], target: T('cc-plus-homework'), title: 'Dấu + thêm nhanh bài tập', text: 'Giao bài tập ngay trong chương này, không phải chọn lại chương.' },
-  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-lessons')], target: `${T('cc-lesson-list')} > :first-child .btn-secondary`, title: 'Nút Xem bài giảng', text: 'Mở bài giảng để xem video và tài liệu, giống như học sinh nhìn thấy.' },
-  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-lessons')], target: `${T('cc-lesson-list')} > :first-child > :last-child`, title: 'Sửa, xóa bài giảng', text: 'Cây bút để sửa nội dung, thùng rác để xóa.' },
-  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child`, title: 'Từng bài tập', text: 'Thang điểm, hạn nộp, và bài đã có đề, đáp án hay chưa.' },
-  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child .btn-secondary`, title: 'Nút Xem bài', text: 'Mở bài tập này: ai đã nộp, bài làm, điểm, nhận xét và thống kê của cả lớp.' },
-  { press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child [aria-label="Sửa bài tập"]`, title: 'Sửa bài tập', text: 'Đổi đề, đáp án, hạn nộp hoặc thang điểm. Thùng rác bên cạnh để xóa bài.' },
-  { target: T('class-tab:ranking'), title: 'Xếp hạng', text: 'Bảng xếp hạng cả lớp theo điểm trung bình từng tháng.' },
+  { need: OFFLINE, press: T('class-tab:content'), target: T('cc-chapter'), title: 'Thêm chương', text: 'Tạo chương trước để bài giảng và bài tập được xếp gọn theo từng phần.' },
+  { need: OFFLINE, press: T('class-tab:content'), target: T('cc-lesson'), title: 'Thêm bài giảng', text: 'Đăng video, tài liệu và đáp án bài tập trên lớp cho học sinh xem.' },
+  { need: OFFLINE, press: T('class-tab:content'), target: T('cc-homework'), title: 'Thêm bài tập', text: 'Giao bài về nhà cho cả lớp. Mở hộp này lên sẽ có hướng dẫn từng ô.' },
+  { need: OFFLINE, press: T('class-tab:content'), target: T('cc-group'), title: 'Chi tiết từng chương', text: 'Bấm vào tên chương để mở các bài giảng và bài tập bên trong.' },
+  { need: OFFLINE, press: T('class-tab:content'), open: [closed('cc-group')], target: T('cc-plus-lesson'), title: 'Dấu + thêm nhanh bài giảng', text: 'Tạo bài giảng ngay trong chương này, không phải chọn lại chương.' },
+  { need: OFFLINE, press: T('class-tab:content'), open: [closed('cc-group')], target: T('cc-plus-homework'), title: 'Dấu + thêm nhanh bài tập', text: 'Giao bài tập ngay trong chương này, không phải chọn lại chương.' },
+  { need: OFFLINE, press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-lessons')], target: `${T('cc-lesson-list')} > :first-child .btn-secondary`, title: 'Nút Xem bài giảng', text: 'Mở bài giảng để xem video và tài liệu, giống như học sinh nhìn thấy.' },
+  { need: OFFLINE, press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-lessons')], target: `${T('cc-lesson-list')} > :first-child > :last-child`, title: 'Sửa, xóa bài giảng', text: 'Cây bút để sửa nội dung, thùng rác để xóa.' },
+  { need: OFFLINE, press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child`, title: 'Từng bài tập', text: 'Thang điểm, hạn nộp, và bài đã có đề, đáp án hay chưa.' },
+  { need: OFFLINE, press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child .btn-secondary`, title: 'Nút Xem bài', text: 'Mở bài tập này: ai đã nộp, bài làm, điểm, nhận xét và thống kê của cả lớp.' },
+  { need: OFFLINE, press: T('class-tab:content'), open: [closed('cc-group'), closed('cc-homeworks')], target: `${T('cc-homework-list')} > :first-child [aria-label="Sửa bài tập"]`, title: 'Sửa bài tập', text: 'Đổi đề, đáp án, hạn nộp hoặc thang điểm. Thùng rác bên cạnh để xóa bài.' },
+  { need: OFFLINE, target: T('class-tab:ranking'), title: 'Xếp hạng', text: 'Bảng xếp hạng cả lớp theo điểm trung bình từng tháng.' },
 ];
 const HW_FORM: TourStep[] = [
   { target: T('hwf-title'), title: 'Tiêu đề', text: 'Tên bài tập học sinh sẽ thấy. Đây là ô bắt buộc.' },
@@ -198,16 +201,16 @@ const EXAMS_TEACHER = adminSteps('/admin/exams');
 
 // ── Học sinh ──
 const STUDENT_CLASS: TourStep[] = [
-  { target: T('sc-score'), title: 'Điểm và xếp hạng', text: 'Điểm trung bình và thứ hạng của em trong tháng này. Sang tháng mới sẽ tính lại từ đầu.' },
-  { target: T('sc-tabs'), title: 'Ba mục của lớp', text: 'Nội dung bài học, bài tập cần làm và bảng xếp hạng.' },
-  ...ONLINE_STUDY,
-  { press: T('sc-tab:content'), target: T('sc-group'), title: 'Chương học', text: 'Bấm vào tên chương để mở các bài giảng và bài tập bên trong.' },
-  { press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-lessons')], target: `${T('sc-lesson-list')} > :first-child button`, title: 'Nút Xem bài', text: 'Bấm Xem bài để xem video và tài liệu thầy cô đăng.' },
-  { press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-homeworks')], target: `${T('sc-homework-list')} > :first-child`, title: 'Xem từng bài tập', text: 'Tên bài, hạn nộp, điểm và lời nhận xét sau khi chấm.' },
-  { press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-homeworks')], target: `${T('sc-homework-list')} > :first-child ${T('sc-actions')}`, title: 'Các nút của bài', text: 'Xem đề, xem lại bài đã nộp, bài thầy chấm và đáp án. Bài còn hạn thì có nút Nộp bài.' },
-  { press: T('sc-tab:todo'), target: T('sc-hw'), title: 'Bài cần làm', text: 'Ghi rõ hạn nộp và các phần phải làm. Quá hạn mà chưa nộp thì tính 0 điểm.' },
-  { press: T('sc-tab:todo'), target: T('sc-submit'), title: 'Nộp bài', text: 'Điền đáp án, chụp ảnh hoặc chọn file bài làm rồi nộp. AI chấm và trả điểm sau ít phút.' },
-  { target: T('sc-tab:ranking'), title: 'Xếp hạng', text: 'Xem thứ hạng của cả lớp theo từng tháng.' },
+  { need: OFFLINE, target: T('sc-score'), title: 'Điểm và xếp hạng', text: 'Điểm trung bình và thứ hạng của em trong tháng này. Sang tháng mới sẽ tính lại từ đầu.' },
+  { need: OFFLINE, target: T('sc-tabs'), title: 'Ba mục của lớp', text: 'Nội dung bài học, bài tập cần làm và bảng xếp hạng.' },
+  ...ONLINE_STUDY.map((s) => ({ ...s, need: ONLINE })),
+  { need: OFFLINE, press: T('sc-tab:content'), target: T('sc-group'), title: 'Chương học', text: 'Bấm vào tên chương để mở các bài giảng và bài tập bên trong.' },
+  { need: OFFLINE, press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-lessons')], target: `${T('sc-lesson-list')} > :first-child button`, title: 'Nút Xem bài', text: 'Bấm Xem bài để xem video và tài liệu thầy cô đăng.' },
+  { need: OFFLINE, press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-homeworks')], target: `${T('sc-homework-list')} > :first-child`, title: 'Xem từng bài tập', text: 'Tên bài, hạn nộp, điểm và lời nhận xét sau khi chấm.' },
+  { need: OFFLINE, press: T('sc-tab:content'), open: [closed('sc-group'), closed('sc-homeworks')], target: `${T('sc-homework-list')} > :first-child ${T('sc-actions')}`, title: 'Các nút của bài', text: 'Xem đề, xem lại bài đã nộp, bài thầy chấm và đáp án. Bài còn hạn thì có nút Nộp bài.' },
+  { need: OFFLINE, press: T('sc-tab:todo'), target: T('sc-hw'), title: 'Bài cần làm', text: 'Ghi rõ hạn nộp và các phần phải làm. Quá hạn mà chưa nộp thì tính 0 điểm.' },
+  { need: OFFLINE, press: T('sc-tab:todo'), target: T('sc-submit'), title: 'Nộp bài', text: 'Điền đáp án, chụp ảnh hoặc chọn file bài làm rồi nộp. AI chấm và trả điểm sau ít phút.' },
+  { need: OFFLINE, target: T('sc-tab:ranking'), title: 'Xếp hạng', text: 'Xem thứ hạng của cả lớp theo từng tháng.' },
 ];
 const STUDENT_CLASSES: TourStep[] = [
   { target: T('sl-class'), title: 'Vào lớp', text: 'Bấm vào lớp để xem bài giảng, làm bài tập và xem điểm.' },

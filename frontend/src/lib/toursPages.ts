@@ -152,6 +152,7 @@ export const ONLINE_STUDY: TourStep[] = [
     text: 'Bấm vào tên chương để mở danh sách bài học bên trong.',
   },
   {
+    open: [`${T('os-group')}[data-open="false"]`],
     target: T('os-lesson'),
     title: 'Bài học',
     text: 'Bấm vào bài học để xem tài liệu và video bài giảng.',

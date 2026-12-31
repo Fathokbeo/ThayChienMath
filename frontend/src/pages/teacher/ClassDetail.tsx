@@ -676,7 +676,7 @@ export default function ClassDetail() {
       </div>
 
       {/* Tabs */}
-      <div className="class-tabs" data-tour="class-tabs" style={{ marginBottom: '1.5rem' }}>
+      <div className="class-tabs" data-tour="class-tabs" data-course-kind={isOnline ? 'online' : 'offline'} style={{ marginBottom: '1.5rem' }}>
         {tabs.map(({ key, label, icon: Icon }) => (
           <button key={key} data-tour={`class-tab:${key}`} onClick={() => setActiveTab(key as any)} className={`btn${currentTab === key ? ' active' : ''}`} aria-pressed={currentTab === key}>
             <Icon size={15} />{label}
