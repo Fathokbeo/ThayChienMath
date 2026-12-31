@@ -19,6 +19,7 @@ export type PaymentOrder = {
 export type CourseOrderRequest = {
   kind: 'course';
   course_id: number;
+  class_id?: number; // khóa chia lớp: lớp người mua chọn
 };
 export type OrderRequest =
   | { kind: 'vip'; plan_id: string }

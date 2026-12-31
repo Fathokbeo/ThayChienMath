@@ -64,13 +64,14 @@ export default function CommandPalette() {
           id: `h${x.id}`, group: 'Bài tập', label: x.title, sub: where(x), icon: ClipboardList,
           to: role === 'student' ? `${base}/${x.class_id}?hw=${x.id}` : `/teacher/homework/${x.id}`,
         })),
-        classes: (c.data || []).map((x: any) => ({
+        // Khóa không chia lớp chỉ hiện ở nhóm Khóa học
+        classes: (c.data || []).filter((x: any) => x.course_type !== 'online').map((x: any) => ({
           id: `c${x.id}`, group: 'Lớp học', label: x.title, sub: x.course_title || '', icon: School,
           to: role === 'student' ? `/student/classes/${x.id}` : `/teacher/classes/${x.id}`,
         })),
         courses: (co.data || []).map((x: any) => ({
           id: `k${x.id}`, group: 'Khóa học', label: x.title, sub: '', icon: BookOpen,
-          to: role === 'student' ? `/student/courses/${x.id}` : role === 'teacher' ? `/teacher/courses/${x.id}` : `/admin/courses/${x.id}`,
+          to: x.online_class_id ? `${base}/${x.online_class_id}` : role === 'student' ? `/student/courses/${x.id}` : role === 'teacher' ? `/teacher/courses/${x.id}` : `/admin/courses/${x.id}`,
         })),
       });
     });

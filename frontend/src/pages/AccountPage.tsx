@@ -33,7 +33,7 @@ type AccountData = {
   password: { has_plain: boolean; plain: string | null };
   vip: VipStatus;
   files: { exam_id: number; title: string; kind: 'pdf' | 'docx'; source: string; created_at: string; docx_is_ppt?: number }[];
-  courses: { course_id: number; course_title: string; class_id: number; class_title: string; enrolled_at?: string }[];
+  courses: { course_id: number; course_title: string; class_id: number; class_title: string | null; enrolled_at?: string }[];
   orders: {
     code: string;
     kind: 'vip' | 'file' | 'course';
@@ -354,7 +354,7 @@ export default function AccountPage() {
               <h2 className="acc-card-title"><BookOpen size={18} /> Khóa học đang học ({data.courses.length})</h2>
               {data.courses.length === 0 ? (
                 <div className="acc-empty">
-                  Chưa tham gia lớp học nào. <Link to="/#khoa-hoc" className="link">Xem các khóa học</Link>
+                  Chưa tham gia khóa học nào. <Link to="/#khoa-hoc" className="link">Xem các khóa học</Link>
                 </div>
               ) : (
                 <div className="acc-list">
@@ -368,7 +368,7 @@ export default function AccountPage() {
                       <span>
                         <b>{c.course_title}</b>
                         <small style={{ display: 'block' }}>
-                          Lớp: {c.class_title}{c.enrolled_at ? ` · vào lớp ${fmtDate(c.enrolled_at)}` : ''}
+                          {[c.class_title && `Lớp: ${c.class_title}`, c.enrolled_at && `Vào học ${fmtDate(c.enrolled_at)}`].filter(Boolean).join(' · ')}
                         </small>
                       </span>
                     </Link>

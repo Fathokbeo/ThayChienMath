@@ -339,6 +339,7 @@ router.get('/courses', (req, res) => {
     SELECT c.*, u.full_name creator_name,
     (SELECT COUNT(*) FROM classes cl WHERE cl.course_id=c.id AND cl.active=1) class_count,
     (SELECT MIN(cl.id) FROM classes cl WHERE cl.course_id=c.id AND cl.active=1 AND c.course_type='online') online_class_id,
+    (SELECT COUNT(*) FROM lessons l JOIN classes cl ON cl.id=l.class_id WHERE cl.course_id=c.id AND cl.active=1) lesson_count,
     (SELECT COUNT(*) FROM classes cl WHERE cl.course_id=c.id AND cl.active=1 AND COALESCE(cl.open_enroll,1)=1
       AND (cl.capacity IS NULL OR (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id=cl.id)<cl.capacity)) open_class_count
     FROM courses c LEFT JOIN users u ON c.created_by=u.id

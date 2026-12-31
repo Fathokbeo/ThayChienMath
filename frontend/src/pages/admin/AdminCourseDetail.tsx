@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, Navigate } from 'react-router-dom';
 import { BackButton, useBackLabel } from '../../lib/backNav';
 import api, { fileUrl } from '../../lib/api';
 import Modal from '../../components/Modal';
@@ -108,6 +108,8 @@ export default function AdminCourseDetail() {
   );
 
   const classes: any[] = course.classes || [];
+  // Khóa online không chia lớp → vào thẳng phần nội dung
+  if (course.course_type === 'online' && classes[0]) return <Navigate to={`/teacher/classes/${classes[0].id}`} replace />;
 
   return (
     <div className="fade-in">

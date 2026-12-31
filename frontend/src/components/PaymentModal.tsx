@@ -61,7 +61,7 @@ export default function PaymentModal({ request, onClose, onPaid }: { request: Or
             {order.kind === 'vip'
               ? 'Tài khoản của bạn đã lên VIP.'
               : order.kind === 'course'
-                ? 'Bạn đã được xếp vào lớp học.'
+                ? 'Bạn đã được thêm vào khóa học.'
                 : 'Bạn đã tải được file này — bấm nút tải ở trang đề.'}
           </div>
         </div>
