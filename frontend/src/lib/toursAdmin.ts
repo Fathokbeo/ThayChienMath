@@ -167,13 +167,13 @@ export const ADMIN_PAGES: { path: string; label: string; steps: TourStep[] }[] =
         form: T('ad-course-create'),
         target: T('ad-course-form-type'),
         title: 'Loại khóa học',
-        text: 'Chọn Trực tiếp (đăng ký qua trung tâm) hoặc Online (có thể bật bán online qua QR).',
+        text: 'Offline: chia lớp, có bài giảng và bài tập. Online: không chia lớp, chỉ có chương và bài học, mỗi bài thêm được nhiều file và một video.',
       },
       {
         form: T('ad-course-create'),
         target: T('ad-course-form-price'),
         title: 'Học phí và hiển thị',
-        text: 'Nhập học phí hiện ở trang chủ (để trống hiện Liên hệ), chọn nhận đăng ký và hiện ở trang chủ.',
+        text: 'Nhập học phí hiện ở trang chủ (để trống hiện Liên hệ), chọn nhận đăng ký và hiện ở trang chủ. Bật bán qua QR thì khách trả tiền xong tự vào khóa, khóa offline tự vào lớp.',
       },
       {
         form: T('ad-course-create'),
@@ -229,7 +229,7 @@ export const ADMIN_PAGES: { path: string; label: string; steps: TourStep[] }[] =
         form: T('ad-class-add'),
         target: T('ad-class-form-cap'),
         title: 'Sĩ số và mua online',
-        text: 'Đặt sĩ số tối đa (để trống là không giới hạn) và chọn có nhận mua online hay không.',
+        text: 'Đặt sĩ số tối đa (để trống là không giới hạn). Nhận mua online: lớp này nhận học sinh mua khóa qua QR.',
       },
       {
         form: T('ad-class-add'),

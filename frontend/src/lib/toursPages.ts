@@ -145,21 +145,34 @@ export const STUDENT_COURSE: TourStep[] = [
   },
 ];
 
+export const ONLINE_STUDY: TourStep[] = [
+  {
+    target: T('os-group'),
+    title: 'Chương học',
+    text: 'Bấm vào tên chương để mở danh sách bài học bên trong.',
+  },
+  {
+    target: T('os-lesson'),
+    title: 'Bài học',
+    text: 'Bấm vào bài học để xem tài liệu và video bài giảng.',
+  },
+];
+
 export const COURSE_PUBLIC: TourStep[] = [
   {
     target: T('pg-cp-info'),
     title: 'Thông tin khóa học',
-    text: 'Hiển thị hình thức học (online hoặc trực tiếp), tên khóa, mô tả và mức học phí.',
+    text: 'Hiển thị tên khóa học, mô tả và mức học phí.',
   },
   {
     target: T('pg-cp-action'),
-    title: 'Đăng ký hoặc liên hệ',
-    text: 'Các nút của khóa này: gửi đăng ký học hoặc liên hệ trung tâm để được tư vấn.',
+    title: 'Mua khóa, đăng ký hoặc liên hệ',
+    text: 'Các nút của khóa này: mua khóa học, gửi đăng ký học hoặc liên hệ trung tâm để được tư vấn.',
   },
   {
     target: T('pg-cp-class'),
-    title: 'Lớp và nội dung học',
-    text: 'Liệt kê từng lớp trong khóa, giáo viên phụ trách và danh sách các chương học.',
+    title: 'Nội dung khóa học',
+    text: 'Liệt kê các chương học, hoặc từng lớp kèm giáo viên phụ trách của khóa này.',
   },
 ];
 
