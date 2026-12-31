@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate, Link, Navigate } from 'react-router-dom';
 import { BackButton, useBackLabel } from '../../lib/backNav';
 import api, { fileUrl } from '../../lib/api';
 import { toast } from '../../components/Toast';
@@ -30,6 +30,10 @@ export default function StudentCourseDetail() {
   );
 
   const classes: any[] = course.classes || [];
+
+  if (course.course_type === 'online' && classes.length > 0) {
+    return <Navigate to={`/student/classes/${classes[0].id}`} replace />;
+  }
 
   return (
     <div className="fade-in">
