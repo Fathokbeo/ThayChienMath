@@ -11,6 +11,7 @@ const { classRankingReport, classAverages } = require('../services/classRanking'
 const { compareVietnameseName } = require('../services/vietnameseName');
 const { ensureParentAccount, parentOf } = require('../services/parentAccounts');
 const { COURSE_TYPES, toOnline, setCourseType, convertInfo, isOnlineClass } = require('../services/courseKind');
+const { warmPreviews, removePreview } = require('../services/lessonPreview');
 
 router.use(authMiddleware, requireRole('teacher', 'admin'));
 
@@ -890,6 +891,7 @@ function parseAttachments(raw) {
 }
 
 function rmLessonFile(name) {
+  removePreview(name);
   const f = path.join(__dirname, '../../uploads/lessons', name);
   if (fs.existsSync(f)) { try { fs.unlinkSync(f); } catch { /* ignore */ } }
 }
@@ -932,7 +934,8 @@ router.post('/lessons/:id/attachments', uploadLessonFile.array('files', 10), (re
   if (files.length === 0) return res.status(400).json({ message: 'Cần ít nhất một file' });
 
   // Khóa online: mọi file đều là file của bài học, không tách tài liệu / đáp án
-  const kind = req.body.kind === 'answer' && !isOnlineClass(db, lesson.class_id) ? 'answer' : 'doc';
+  const online = isOnlineClass(db, lesson.class_id);
+  const kind = req.body.kind === 'answer' && !online ? 'answer' : 'doc';
   const list = parseAttachments(lesson.attachments);
   files.forEach((f) => {
     // Trình duyệt gửi tên file UTF-8 nhưng multer đọc theo latin1 → giải mã lại cho tên tiếng Việt
@@ -941,6 +944,7 @@ router.post('/lessons/:id/attachments', uploadLessonFile.array('files', 10), (re
     list.push({ file: f.filename, name, kind });
   });
   db.prepare('UPDATE lessons SET attachments=? WHERE id=?').run(JSON.stringify(list), req.params.id);
+  if (online) warmPreviews(files.map((f) => f.filename)); // Word, PowerPoint: tạo sẵn bản xem trên web
   res.status(201).json({ attachments: list });
 });
 

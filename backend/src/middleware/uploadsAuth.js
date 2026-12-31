@@ -5,7 +5,7 @@ const { userFromRequest, userFromFileTicket } = require('../services/security');
 const PUBLIC_DIRS = new Set(['ads', 'courses', 'featured_students', 'staff', 'featured_courses', 'achievements', 'exams', 'news']);
 
 // Thư mục cần đăng nhập + đúng quyền: đề bài, đáp án, bài nộp, video và tài liệu bài giảng, ảnh trợ giảng.
-const PROTECTED_DIRS = new Set(['homework', 'submissions', 'videos', 'lessons', 'assistants', 'trial']);
+const PROTECTED_DIRS = new Set(['homework', 'submissions', 'videos', 'lessons', 'lesson-preview', 'assistants', 'trial']);
 
 // Chặn ký tự đại diện của LIKE để tên file do người dùng gửi lên không khớp nhầm sang bản ghi khác.
 const likeSafe = (s) => s.replace(/[\\%_]/g, (m) => '\\' + m);
@@ -69,7 +69,7 @@ function checkFileAccess(db, user, dir, file) {
     return verdict(canAccessClass(db, user, lesson.class_id));
   }
 
-  if (dir === 'lessons') {
+  if (dir === 'lessons' || dir === 'lesson-preview') { // lesson-preview/<file gốc>: bản PDF xem trên web, quyền như file gốc
     const lesson = db.prepare(`SELECT class_id FROM lessons WHERE attachments LIKE ? ESCAPE '\\'`).get(`%"${likeSafe(file)}"%`);
     if (!lesson) return 'notfound';
     return verdict(canAccessClass(db, user, lesson.class_id));

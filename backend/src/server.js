@@ -49,7 +49,8 @@ const SAFE_INLINE_EXT = new Set(['.pdf', '.jpg', '.jpeg', '.png', '.webp', '.gif
 // File tải lên: kiểm tra quyền TRƯỚC khi phục vụ. Ảnh trang giới thiệu vẫn công khai; đề bài, đáp án,
 // bài nộp, video và tài liệu bài giảng thì phải đăng nhập đúng lớp mới tải được.
 const { uploadsAuth, PUBLIC_DIRS } = require('./middleware/uploadsAuth');
-app.use('/uploads', uploadsAuth, express.static(path.join(__dirname, '../uploads'), {
+const { servePreview } = require('./services/lessonPreview');
+app.use('/uploads', uploadsAuth, servePreview, express.static(path.join(__dirname, '../uploads'), {
   setHeaders: (res, filePath) => {
     const dir = path.basename(path.dirname(filePath));
     // Lớp phòng thủ thứ 2 cho file cũ đã lưu với đuôi nguy hiểm (.html/.svg...): luôn tải xuống, không cho

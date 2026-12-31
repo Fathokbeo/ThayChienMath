@@ -2,6 +2,7 @@ const path = require('path');
 const fs = require('fs');
 const { bestFilenames, filenamesOf } = require('./bestAttempt');
 const { removeOrphanParents } = require('./parentAccounts');
+const { removePreview } = require('./lessonPreview');
 
 const UP = path.join(__dirname, '../../uploads');
 
@@ -56,7 +57,7 @@ function hardDeleteClass(db, classId, { purgeStudents = true } = {}) {
     if (l.video_type === 'local') rmFile('videos', l.video_url);
     // File đính kèm bài giảng (tài liệu / đáp án BT trên lớp)
     if (l.attachments) {
-      try { JSON.parse(l.attachments).forEach((a) => rmFile('lessons', a.file)); } catch {}
+      try { JSON.parse(l.attachments).forEach((a) => { rmFile('lessons', a.file); removePreview(a.file); }); } catch {}
     }
   });
   db.prepare('DELETE FROM lessons WHERE class_id=?').run(classId);
