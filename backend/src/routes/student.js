@@ -11,7 +11,7 @@ router.use(authMiddleware, requireRole('student'));
 router.get('/my-classes', (req, res) => {
   const db = getDb();
   const classes = db.prepare(`
-    SELECT cl.*,co.title course_title,u.full_name teacher_name,
+    SELECT cl.*,NULLIF(co.title, cl.title) course_title,COALESCE(co.course_type,'offline') course_type,u.full_name teacher_name,
     (SELECT COUNT(*) FROM lessons l WHERE l.class_id=cl.id) lesson_count,
     (SELECT COUNT(*) FROM homework h WHERE h.class_id=cl.id) homework_count,
     (SELECT COUNT(*) FROM submissions s JOIN homework h2 ON s.homework_id=h2.id WHERE h2.class_id=cl.id AND s.student_id=?) submitted_count
@@ -33,7 +33,7 @@ router.get('/my-classes/:id', (req, res) => {
   if (!enrolled) return res.status(403).json({ message: 'Bạn không thuộc lớp này' });
 
   const cls = db.prepare(`
-    SELECT cl.*,co.title course_title,u.full_name teacher_name
+    SELECT cl.*,co.title course_title,co.course_type,co.thumbnail course_thumbnail,co.description course_description,u.full_name teacher_name
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id LEFT JOIN users u ON cl.teacher_id=u.id
     WHERE cl.id=? AND cl.active=1
   `).get(req.params.id);
@@ -111,7 +111,11 @@ router.get('/my-classes/:id/ranking', (req, res) => {
 router.get('/my-courses', (req, res) => {
   const db = getDb();
   const courses = db.prepare(`
-    SELECT co.id, co.title, co.description, co.thumbnail,
+    SELECT co.id, co.title, co.description, co.thumbnail, co.course_type,
+    (SELECT MIN(cl.id) FROM classes cl JOIN class_students cs ON cs.class_id=cl.id
+      WHERE cl.course_id=co.id AND cl.active=1 AND cs.student_id=? AND co.course_type='online') online_class_id,
+    (SELECT COUNT(*) FROM lessons l JOIN classes cl ON cl.id=l.class_id JOIN class_students cs ON cs.class_id=cl.id
+      WHERE cl.course_id=co.id AND cl.active=1 AND cs.student_id=?) lesson_count,
     (SELECT COUNT(*) FROM classes cl JOIN class_students cs ON cs.class_id=cl.id
       WHERE cl.course_id=co.id AND cl.active=1 AND cs.student_id=?) class_count
     FROM courses co
@@ -120,7 +124,7 @@ router.get('/my-courses', (req, res) => {
       WHERE cl.course_id=co.id AND cl.active=1 AND cs.student_id=?
     )
     ORDER BY co.title
-  `).all(req.user.id, req.user.id);
+  `).all(req.user.id, req.user.id, req.user.id, req.user.id);
   res.json(courses);
 });
 
@@ -157,7 +161,7 @@ router.get('/overview', (req, res) => {
     SELECT cl.id, cl.title, co.title course_title, u.full_name teacher_name
     FROM class_students cs JOIN classes cl ON cs.class_id=cl.id
     LEFT JOIN courses co ON cl.course_id=co.id LEFT JOIN users u ON cl.teacher_id=u.id
-    WHERE cs.student_id=? AND cl.active=1 ORDER BY cl.created_at DESC
+    WHERE cs.student_id=? AND cl.active=1 AND COALESCE(co.course_type,'offline')='offline' ORDER BY cl.created_at DESC
   `).all(uid).map((c) => {
     const mine = classRanking(db, c.id).get(uid) || {};
     return { ...c, my_avg: mine.avg ?? null, my_rank: mine.rank ?? null, rank_total: mine.total ?? 0 };
@@ -204,7 +208,7 @@ router.get('/search-index', (req, res) => {
 // Student's profile/stats
 router.get('/stats', (req, res) => {
   const db = getDb();
-  const classCount = db.prepare('SELECT COUNT(*) c FROM class_students WHERE student_id=?').get(req.user.id).c;
+  const classCount = db.prepare("SELECT COUNT(*) c FROM class_students cs JOIN classes cl ON cl.id=cs.class_id LEFT JOIN courses co ON co.id=cl.course_id WHERE cs.student_id=? AND cl.active=1 AND COALESCE(co.course_type,'offline')='offline'").get(req.user.id).c;
   const submittedCount = db.prepare('SELECT COUNT(*) c FROM submissions WHERE student_id=?').get(req.user.id).c;
   const gradedCount = db.prepare('SELECT COUNT(*) c FROM submissions WHERE student_id=? AND COALESCE(score,best_score) IS NOT NULL').get(req.user.id).c;
   // Điểm TB (thang 10): bài đã quá hạn mà chưa nộp được tính 0 điểm.

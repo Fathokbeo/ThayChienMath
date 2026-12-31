@@ -32,7 +32,7 @@ function publicCourses(db, grade, category, interest, viewed, type) {
     FROM courses c WHERE c.active=1 AND COALESCE(c.show_on_home,1)=1${validType ? ' AND c.course_type=?' : ''} ORDER BY c.created_at DESC
   `).all(...(validType ? [validType] : []));
   return (interest || viewed ? rankCoursesByInterest(rows, interest || [], category, viewed) : rankCourses(rows, grade, category)).map(({ ai_tags, active, sale_enabled, sale_price, sale_discount_price, sale_vip_price, ...c }) => {
-    const info = pay.courseSaleInfo({ active, course_type: c.course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
+    const info = pay.courseSale(db, { id: c.id, active, course_type: c.course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
     return {
       ...c,
       open_registration: c.course_type === 'online' ? 0 : c.open_registration,
@@ -111,22 +111,12 @@ router.get('/courses/recommend', (req, res) => {
 // Thông tin bán khóa học qua QR + danh sách lớp mở bán (chỉ báo chỗ còn lại, không lộ sĩ số)
 router.get('/courses/:id/sale', (req, res) => {
   const db = getDb();
-  const course = db.prepare('SELECT id,active,course_type,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
+  const course = db.prepare('SELECT id,title,created_by,active,course_type,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
   if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
   const viewer = userFromRequest(req);
   const viewerIsVip = viewer ? pay.vipStatus(db, viewer).vip : false;
-  const info = pay.courseSaleInfo(course, viewerIsVip);
-  const classes = db.prepare(`
-    SELECT cl.id, cl.title, u.full_name teacher_name, cl.schedule, cl.capacity,
-      (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id=cl.id) student_count
-    FROM classes cl LEFT JOIN users u ON cl.teacher_id=u.id
-    WHERE cl.course_id=? AND cl.active=1 AND COALESCE(cl.open_enroll,1)=1
-    ORDER BY cl.created_at ASC
-  `).all(course.id).map(({ student_count, capacity, ...cl }) => ({
-    ...cl,
-    remaining: capacity == null ? null : Math.max(0, capacity - student_count),
-    full: capacity != null && student_count >= capacity,
-  }));
+  const info = pay.courseSale(db, course, viewerIsVip);
+  const classes = course.course_type === 'online' ? [] : pay.saleClasses(db, course); // khóa online không chia lớp
   res.json({
     sale: info.sale,
     price: info.price,
@@ -143,7 +133,7 @@ router.get('/courses/:id', (req, res) => {
   const row = db.prepare('SELECT id,title,description,thumbnail,price,open_registration,course_type,active,sale_enabled,sale_price,sale_discount_price,sale_vip_price FROM courses WHERE id=? AND active=1').get(req.params.id);
   if (!row) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
   const { active, sale_enabled, sale_price, sale_discount_price, sale_vip_price, ...course } = row;
-  const info = pay.courseSaleInfo({ active, course_type: course.course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
+  const info = pay.courseSale(db, { id: course.id, active, course_type: course.course_type, sale_enabled, sale_price, sale_discount_price, sale_vip_price }, false);
 
   const classes = db.prepare(`
     SELECT cl.id, cl.title, u.full_name teacher_name

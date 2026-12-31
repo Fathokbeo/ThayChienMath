@@ -10,6 +10,7 @@ const { hardDeleteCourse } = require('../services/cascade');
 const { filenamesOf, bestFilenames } = require('../services/bestAttempt');
 const { ensureParentAccount, removeOrphanParents, syncParentPhone } = require('../services/parentAccounts');
 const pay = require('../services/payments');
+const { toOnline, setCourseType } = require('../services/courseKind');
 
 router.use(authMiddleware, requireRole('admin'));
 
@@ -336,7 +337,10 @@ router.get('/courses', (req, res) => {
   const db = getDb();
   res.json(db.prepare(`
     SELECT c.*, u.full_name creator_name,
-    (SELECT COUNT(*) FROM classes cl WHERE cl.course_id=c.id AND cl.active=1) class_count
+    (SELECT COUNT(*) FROM classes cl WHERE cl.course_id=c.id AND cl.active=1) class_count,
+    (SELECT MIN(cl.id) FROM classes cl WHERE cl.course_id=c.id AND cl.active=1 AND c.course_type='online') online_class_id,
+    (SELECT COUNT(*) FROM classes cl WHERE cl.course_id=c.id AND cl.active=1 AND COALESCE(cl.open_enroll,1)=1
+      AND (cl.capacity IS NULL OR (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id=cl.id)<cl.capacity)) open_class_count
     FROM courses c LEFT JOIN users u ON c.created_by=u.id
     WHERE c.active=1 ORDER BY c.created_at DESC
   `).all());
@@ -377,6 +381,7 @@ router.post('/courses', (req, res) => {
     open_registration === false ? 0 : 1, show_on_home === false ? 0 : 1, ctype,
     sale_enabled ? 1 : 0, sp, sdp, svp,
   );
+  if (ctype === 'online') toOnline(db, result.lastInsertRowid);
   res.status(201).json({ id: result.lastInsertRowid, title });
 });
 
@@ -408,7 +413,6 @@ router.put('/courses/:id', (req, res) => {
   if (price !== undefined) { sets.push('price=?'); vals.push(String(price || '').trim().slice(0, 80) || null); }
   if (open_registration !== undefined) { sets.push('open_registration=?'); vals.push(open_registration ? 1 : 0); }
   if (show_on_home !== undefined) { sets.push('show_on_home=?'); vals.push(show_on_home ? 1 : 0); }
-  if (course_type !== undefined) { sets.push('course_type=?'); vals.push(course_type); }
   if (active !== undefined) { sets.push('active=?'); vals.push(active ? 1 : 0); }
   if (sale_enabled !== undefined) { sets.push('sale_enabled=?'); vals.push(sale_enabled ? 1 : 0); }
   if (sale_price !== undefined) { sets.push('sale_price=?'); vals.push(nextSp); }
@@ -422,16 +426,19 @@ router.put('/courses/:id', (req, res) => {
     newTeacherId = tid || req.user.id;
     sets.push('created_by=?'); vals.push(newTeacherId);
   }
-  if (sets.length > 0) {
-    vals.push(req.params.id);
-    db.transaction(() => {
+  db.transaction(() => {
+    if (sets.length > 0) {
+      vals.push(req.params.id);
       db.prepare(`UPDATE courses SET ${sets.join(',')} WHERE id=?`).run(...vals);
       // Một khóa học chỉ do 1 giáo viên phụ trách → mọi lớp trong khóa luôn theo giáo viên của khóa.
       if (newTeacherId !== undefined) {
         db.prepare('UPDATE classes SET teacher_id=? WHERE course_id=?').run(newTeacherId, req.params.id);
       }
-    })();
-  }
+    }
+    // Đổi loại khóa → chuyển luôn nội dung bên trong; khóa online giữ tên lớp ẩn theo tên khóa
+    if (course_type !== undefined) setCourseType(db, cur.id, course_type);
+    if (title && (course_type ?? cur.course_type) === 'online') toOnline(db, cur.id);
+  })();
   res.json({ message: 'Đã cập nhật' });
 });
 
@@ -486,6 +493,7 @@ router.post('/courses/:id/classes', (req, res) => {
   const db = getDb();
   const course = db.prepare('SELECT * FROM courses WHERE id=? AND active=1').get(req.params.id);
   if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
+  if (course.course_type === 'online') return res.status(400).json({ message: 'Khóa học online không chia lớp' });
   // Lớp luôn do giáo viên phụ trách khóa học đảm nhận, kể cả khi admin là người tạo lớp.
   const tid = course.created_by || req.user.id;
   const result = db.prepare(
@@ -501,7 +509,7 @@ router.get('/classes', (req, res) => {
     SELECT cl.*,co.title course_title,u.full_name teacher_name,
     (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id=cl.id) student_count
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id LEFT JOIN users u ON cl.teacher_id=u.id
-    WHERE cl.active=1 ORDER BY cl.created_at DESC
+    WHERE cl.active=1 AND COALESCE(co.course_type,'offline')='offline' ORDER BY cl.created_at DESC
   `).all());
 });
 

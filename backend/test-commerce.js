@@ -61,7 +61,7 @@ const future = new Date(Date.now() + 30 * 864e5).toISOString().slice(0, 10);
   ok('VIP mua file đúng giá VIP', r.status === 201 && r.data.amount === 15000, JSON.stringify(r.data).slice(0, 160));
 
   // ── C. Bán khóa học ──
-  r = await req('POST', '/admin/courses', { token: admin, json: { title: `Khóa bán thử ${stamp}`, description: 'Luyện thi', price: '1.000.000đ', course_type: 'online' } });
+  r = await req('POST', '/admin/courses', { token: admin, json: { title: `Khóa bán thử ${stamp}`, description: 'Luyện thi', price: '1.000.000đ', course_type: 'offline' } });
   const courseId = r.data.id;
   ok('tạo khóa học', !!courseId);
   ok('giá KM ≥ giá gốc → 400', (await req('PUT', `/admin/courses/${courseId}`, { token: admin, json: { sale_enabled: true, sale_price: 1000000, sale_discount_price: 1200000 } })).status === 400);

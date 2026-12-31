@@ -10,6 +10,7 @@ const { hardDeleteCourse, hardDeleteClass, hardDeleteStudent } = require('../ser
 const { classRankingReport, classAverages } = require('../services/classRanking');
 const { compareVietnameseName } = require('../services/vietnameseName');
 const { ensureParentAccount, parentOf } = require('../services/parentAccounts');
+const { COURSE_TYPES, toOnline, setCourseType, convertInfo, isOnlineClass } = require('../services/courseKind');
 
 router.use(authMiddleware, requireRole('teacher', 'admin'));
 
@@ -76,7 +77,7 @@ router.get('/students', (req, res) => {
 
   // Gắn danh sách lớp mỗi học sinh đang học
   const classStmt = db.prepare(`
-    SELECT cl.id, cl.title, co.title course_title
+    SELECT cl.id, cl.title, NULLIF(co.title, cl.title) course_title
     FROM class_students cs JOIN classes cl ON cs.class_id=cl.id
     LEFT JOIN courses co ON cl.course_id=co.id
     WHERE cs.student_id=? AND cl.active=1 ORDER BY cl.title
@@ -177,7 +178,7 @@ router.get('/overview', (req, res) => {
         WHERE h.class_id=cl.id AND s.score IS NULL AND (s.grading_status IS NULL OR s.grading_status='failed')) to_grade,
       (SELECT MIN(h.due_date) FROM homework h WHERE h.class_id=cl.id AND h.due_date>=?) next_due
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id
-    WHERE cl.active=1${own}
+    WHERE cl.active=1 AND COALESCE(co.course_type,'offline')='offline'${own}
     ORDER BY co.title, cl.title
   `).all(now, ...p).map((c) => {
     const avgs = [...classAverages(db, c.id).values()].map((v) => v.avg).filter((v) => v !== null);
@@ -213,7 +214,9 @@ router.get('/my-courses', (req, res) => {
     (SELECT COUNT(*) FROM classes cl WHERE cl.course_id=co.id AND cl.active=1) class_count,
     (SELECT COUNT(*) FROM classes cl
       JOIN class_students cs ON cl.id=cs.class_id
-      WHERE cl.course_id=co.id AND cl.active=1) student_count
+      WHERE cl.course_id=co.id AND cl.active=1) student_count,
+    (SELECT COUNT(*) FROM lessons l JOIN classes cl ON cl.id=l.class_id WHERE cl.course_id=co.id AND cl.active=1) lesson_count,
+    (SELECT MIN(cl.id) FROM classes cl WHERE cl.course_id=co.id AND cl.active=1 AND co.course_type='online') online_class_id
     FROM courses co LEFT JOIN users u ON co.created_by=u.id
     WHERE co.active=1`;
   if (req.user.role === 'teacher') { q += ' AND co.created_by=?'; p.push(req.user.id); }
@@ -221,12 +224,15 @@ router.get('/my-courses', (req, res) => {
 });
 
 router.post('/courses', (req, res) => {
-  const { title, description } = req.body;
+  const { title, description, course_type, show_on_home } = req.body;
   if (!title) return res.status(400).json({ message: 'Cần tiêu đề khóa học' });
+  const type = course_type === undefined ? 'offline' : course_type;
+  if (!COURSE_TYPES.includes(type)) return res.status(400).json({ message: 'Loại khóa học không hợp lệ' });
   const db = getDb();
   const result = db.prepare(
-    'INSERT INTO courses (title,description,created_by) VALUES (?,?,?)'
-  ).run(title, description || null, req.user.id);
+    'INSERT INTO courses (title,description,created_by,course_type,show_on_home) VALUES (?,?,?,?,?)'
+  ).run(title, description || null, req.user.id, type, show_on_home === false ? 0 : 1);
+  if (type === 'online') toOnline(db, result.lastInsertRowid);
   res.status(201).json({ id: result.lastInsertRowid, title });
 });
 
@@ -259,8 +265,17 @@ router.get('/courses/:courseId', (req, res) => {
   res.json({ ...course, classes });
 });
 
+// Trước khi đổi loại khóa: trong khóa đang có gì (để hỏi lại cho chắc)
+router.get('/courses/:courseId/convert-info', (req, res) => {
+  const db = getDb();
+  const course = db.prepare('SELECT * FROM courses WHERE id=? AND active=1').get(req.params.courseId);
+  if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
+  if (req.user.role === 'teacher' && course.created_by !== req.user.id) return res.status(403).json({ message: 'Forbidden' });
+  res.json({ course_type: course.course_type, ...convertInfo(db, course.id) });
+});
+
 router.put('/courses/:courseId', (req, res) => {
-  const { title, description } = req.body;
+  const { title, description, course_type, show_on_home } = req.body;
   const db = getDb();
   const course = db.prepare('SELECT * FROM courses WHERE id=?').get(req.params.courseId);
   if (!course) return res.status(404).json({ message: 'Không tìm thấy' });
@@ -268,7 +283,13 @@ router.put('/courses/:courseId', (req, res) => {
   const sets = []; const vals = [];
   if (title) { sets.push('title=?'); vals.push(title); }
   if (description !== undefined) { sets.push('description=?'); vals.push(description); }
-  if (sets.length > 0) { vals.push(req.params.courseId); db.prepare(`UPDATE courses SET ${sets.join(',')} WHERE id=?`).run(...vals); }
+  if (show_on_home !== undefined) { sets.push('show_on_home=?'); vals.push(show_on_home ? 1 : 0); }
+  if (course_type !== undefined && !COURSE_TYPES.includes(course_type)) return res.status(400).json({ message: 'Loại khóa học không hợp lệ' });
+  db.transaction(() => {
+    if (sets.length > 0) { vals.push(req.params.courseId); db.prepare(`UPDATE courses SET ${sets.join(',')} WHERE id=?`).run(...vals); }
+    if (course_type !== undefined) setCourseType(db, course.id, course_type);
+    if (title && (course_type ?? course.course_type) === 'online') toOnline(db, course.id); // tên lớp ẩn theo tên khóa
+  })();
   res.json({ message: 'Đã cập nhật' });
 });
 
@@ -289,6 +310,7 @@ router.post('/courses/:courseId/classes', (req, res) => {
   const course = db.prepare('SELECT * FROM courses WHERE id=? AND active=1').get(req.params.courseId);
   if (!course) return res.status(404).json({ message: 'Không tìm thấy khóa học' });
   if (req.user.role === 'teacher' && course.created_by !== req.user.id) return res.status(403).json({ message: 'Forbidden' });
+  if (course.course_type === 'online') return res.status(400).json({ message: 'Khóa học online không chia lớp' });
   // Lớp luôn do giáo viên phụ trách khóa học đảm nhận, kể cả khi admin là người tạo lớp.
   const tid = course.created_by || req.user.id;
   const result = db.prepare(
@@ -300,7 +322,7 @@ router.post('/courses/:courseId/classes', (req, res) => {
 router.get('/classes/:id', (req, res) => {
   const db = getDb();
   const cls = db.prepare(`
-    SELECT cl.*,co.title course_title,co.id course_id_ref,u.full_name teacher_name
+    SELECT cl.*,co.title course_title,co.id course_id_ref,co.course_type,co.thumbnail course_thumbnail,u.full_name teacher_name
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id LEFT JOIN users u ON cl.teacher_id=u.id
     WHERE cl.id=? AND cl.active=1
   `).get(req.params.id);
@@ -356,7 +378,7 @@ router.put('/classes/:id', (req, res) => {
   if (!cls) return res.status(404).json({ message: 'Không tìm thấy' });
   if (req.user.role === 'teacher' && cls.teacher_id !== req.user.id) return res.status(403).json({ message: 'Forbidden' });
   const sets = []; const vals = [];
-  if (title) { sets.push('title=?'); vals.push(title); }
+  if (title && !isOnlineClass(db, cls.id)) { sets.push('title=?'); vals.push(title); } // khóa online: tên theo tên khóa
   if (description !== undefined) { sets.push('description=?'); vals.push(description); }
   if (open_enroll !== undefined) { sets.push('open_enroll=?'); vals.push(open_enroll ? 1 : 0); }
   if (capacity !== undefined) {
@@ -380,6 +402,7 @@ router.delete('/classes/:id', (req, res) => {
   const cls = db.prepare('SELECT * FROM classes WHERE id=?').get(req.params.id);
   if (!cls) return res.status(404).json({ message: 'Không tìm thấy' });
   if (req.user.role === 'teacher' && cls.teacher_id !== req.user.id) return res.status(403).json({ message: 'Forbidden' });
+  if (isOnlineClass(db, cls.id)) return res.status(400).json({ message: 'Khóa học online không chia lớp — muốn xóa thì xóa cả khóa học' });
   db.transaction(() => hardDeleteClass(db, parseInt(req.params.id)))();
   res.json({ message: 'Đã xóa vĩnh viễn' });
 });
@@ -388,7 +411,7 @@ router.delete('/classes/:id', (req, res) => {
 router.get('/classes', (req, res) => {
   const db = getDb();
   let q = `
-    SELECT cl.id, cl.title, cl.teacher_id, cl.open_enroll, cl.capacity, cl.schedule, co.title course_title
+    SELECT cl.id, cl.title, cl.teacher_id, cl.open_enroll, cl.capacity, cl.schedule, NULLIF(co.title, cl.title) course_title, COALESCE(co.course_type,'offline') course_type
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id
     WHERE cl.active=1`;
   const p = [];
@@ -406,7 +429,7 @@ router.get('/homework', (req, res) => {
     SELECT cl.id, cl.title, cl.course_id, co.title course_title,
       (SELECT COUNT(*) FROM class_students cs JOIN users u ON u.id=cs.student_id WHERE cs.class_id=cl.id AND u.active=1) student_count
     FROM classes cl LEFT JOIN courses co ON cl.course_id=co.id
-    WHERE cl.active=1${own} ORDER BY co.title, cl.title
+    WHERE cl.active=1 AND COALESCE(co.course_type,'offline')='offline'${own} ORDER BY co.title, cl.title
   `).all(...p);
   // Chương của các lớp — bên phải chia bài tập theo chương (Đại số / Hình học / phần khác), như trang lớp
   const chapters = db.prepare(`
@@ -854,6 +877,8 @@ router.put('/lessons/:id', (req, res) => {
   if (video_type) { sets.push('video_type=?'); vals.push(video_type); }
   if (lesson_order !== undefined) { sets.push('lesson_order=?'); vals.push(lesson_order); }
   if (chapter_id !== undefined) { sets.push('chapter_id=?'); vals.push(chapter_id || null); }
+  // Đổi sang link khác / gỡ video: file video cũ trên máy chủ không còn ai dùng
+  if (video_url !== undefined && lesson.video_type === 'local' && lesson.video_url && lesson.video_url !== video_url) rmUpload('videos', lesson.video_url);
   if (sets.length > 0) { vals.push(req.params.id); db.prepare(`UPDATE lessons SET ${sets.join(',')} WHERE id=?`).run(...vals); }
   res.json({ message: 'Đã cập nhật' });
 });
@@ -891,6 +916,7 @@ router.post('/lessons/:id/video', uploadVideo.single('video'), (req, res) => {
   const lesson = db.prepare('SELECT l.video_type,l.video_url,c.teacher_id FROM lessons l JOIN classes c ON l.class_id=c.id WHERE l.id=?').get(req.params.id);
   if (!lesson) { rmUpload('videos', req.file.filename); return res.status(404).json({ message: 'Không tìm thấy bài giảng' }); }
   if (req.user.role === 'teacher' && lesson.teacher_id !== req.user.id) { rmUpload('videos', req.file.filename); return res.status(403).json({ message: 'Forbidden' }); }
+  if (lesson.video_type === 'local' && lesson.video_url) rmUpload('videos', lesson.video_url); // thay video cũ
   db.prepare("UPDATE lessons SET video_url=?,video_type='local' WHERE id=?").run(req.file.filename, req.params.id);
   res.json({ filename: req.file.filename });
 });
@@ -905,7 +931,8 @@ router.post('/lessons/:id/attachments', uploadLessonFile.array('files', 10), (re
   const files = req.files || [];
   if (files.length === 0) return res.status(400).json({ message: 'Cần ít nhất một file' });
 
-  const kind = req.body.kind === 'answer' ? 'answer' : 'doc';
+  // Khóa online: mọi file đều là file của bài học, không tách tài liệu / đáp án
+  const kind = req.body.kind === 'answer' && !isOnlineClass(db, lesson.class_id) ? 'answer' : 'doc';
   const list = parseAttachments(lesson.attachments);
   files.forEach((f) => {
     // Trình duyệt gửi tên file UTF-8 nhưng multer đọc theo latin1 → giải mã lại cho tên tiếng Việt

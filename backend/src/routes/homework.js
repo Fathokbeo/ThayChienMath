@@ -12,6 +12,7 @@ const { computeMaxScore, DEFAULT_POINTS } = require('../services/homeworkScoring
 const { compareVietnameseName } = require('../services/vietnameseName');
 const { generateFeedbackRubric } = require('../services/aiGrading');
 const { redactSecrets } = require('../services/security');
+const { isOnlineClass } = require('../services/courseKind');
 const { getLayout, schedulePageLayout, sanitizeLayout, submissionPages, buildPdf, sendPdf } = require('../services/submissionPdf');
 const supplement = require('../services/supplement');
 const { applyScope } = require('../services/aiCommand');
@@ -151,6 +152,8 @@ router.post(
     const cls = db.prepare('SELECT * FROM classes WHERE id=?').get(req.params.classId);
     if (!cls) return res.status(404).json({ message: 'Không tìm thấy lớp' });
     if (req.user.role === 'teacher' && cls.teacher_id !== req.user.id) return res.status(403).json({ message: 'Forbidden' });
+
+    if (isOnlineClass(db, cls.id)) return res.status(400).json({ message: 'Khóa học online không có bài tập' });
 
     const examType = exam_type === 'hsa' ? 'hsa' : 'thpt';
     let partsJson = null;

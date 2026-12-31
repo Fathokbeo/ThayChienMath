@@ -6,6 +6,7 @@
 const crypto = require('crypto');
 const { ensureParentAccount } = require('./parentAccounts');
 const trial = require('./trialGrading');
+const { onlineClassId } = require('./courseKind');
 
 const ACCESS = ['guest', 'account', 'student', 'vip', 'buy']; // guest = khách chưa đăng nhập
 const STAFF = ['admin', 'teacher'];
@@ -101,7 +102,7 @@ function userRow(db, user) {
 
 function courseSaleInfo(course, viewerIsVip = false) {
   const salePrice = toPrice(course?.sale_price);
-  const sale = !!(course && course.active && course.course_type === 'online' && course.sale_enabled && salePrice);
+  const sale = !!(course && course.active && course.sale_enabled && salePrice);
   const rawDiscount = toPrice(course?.sale_discount_price);
   const discountPrice = salePrice && rawDiscount && rawDiscount < salePrice ? rawDiscount : null;
   const rawVip = toPrice(course?.sale_vip_price);
@@ -111,6 +112,29 @@ function courseSaleInfo(course, viewerIsVip = false) {
     ? Math.min(...[salePrice, discountPrice, viewerIsVip ? vipPrice : null].filter(Boolean))
     : null;
   return { sale, price, sale_price: salePrice, discount_price: discountPrice, vip_price: vipPrice, sale_price_effective: salePriceEffective };
+}
+
+// Các lớp nhận người mua của một khóa. Khóa online: đúng một lớp ẩn, không giới hạn chỗ.
+// Khóa offline: lớp đang bật "Nhận mua online", kèm số chỗ còn lại.
+function saleClasses(db, course) {
+  if (course.course_type === 'online') return [{ id: onlineClassId(db, course), title: course.title, remaining: null, full: false }];
+  return db.prepare(`
+    SELECT cl.id, cl.title, u.full_name teacher_name, cl.schedule, cl.capacity,
+      (SELECT COUNT(*) FROM class_students cs WHERE cs.class_id=cl.id) student_count
+    FROM classes cl LEFT JOIN users u ON cl.teacher_id=u.id
+    WHERE cl.course_id=? AND cl.active=1 AND COALESCE(cl.open_enroll,1)=1 ORDER BY cl.id
+  `).all(course.id).map(({ student_count, capacity, ...cl }) => ({
+    ...cl,
+    remaining: capacity == null ? null : Math.max(0, capacity - student_count),
+    full: capacity != null && student_count >= capacity,
+  }));
+}
+
+// Khóa có đang mua được không: đã bật bán, có giá, và (khóa offline) còn lớp nhận người
+function courseSale(db, course, viewerIsVip = false) {
+  const info = courseSaleInfo(course, viewerIsVip);
+  if (!info.sale || course.course_type === 'online' || saleClasses(db, course).some((c) => !c.full)) return info;
+  return { ...info, sale: false, price: null, sale_price_effective: null };
 }
 
 // Bản nào tích "guest" thì ai cũng tải được, kể cả khách CHƯA đăng nhập (không trừ lượt VIP, không cần mua).
@@ -188,17 +212,20 @@ function createOrder(db, user, body) {
     const course = db.prepare('SELECT * FROM courses WHERE id=? AND active=1').get(body.course_id);
     const saleInfo = courseSaleInfo(course, isVip(u));
     if (!course || !saleInfo.sale || !saleInfo.price) throw new PaymentError(400, 'Khóa học này hiện không mở bán trực tuyến');
-    // Tự chọn lớp đang hoạt động đầu tiên của khóa (không yêu cầu chọn lớp, bỏ qua open_enroll/capacity)
-    const cls = db.prepare('SELECT * FROM classes WHERE course_id=? AND active=1 ORDER BY id ASC LIMIT 1').get(course.id);
-    if (!cls) throw new PaymentError(400, 'Khóa học chưa có lớp học, vui lòng liên hệ trung tâm');
-    if (db.prepare('SELECT 1 FROM class_students WHERE class_id=? AND student_id=?').get(cls.id, u.id)) {
+    if (db.prepare('SELECT 1 FROM class_students cs JOIN classes cl ON cl.id=cs.class_id WHERE cl.course_id=? AND cl.active=1 AND cs.student_id=?').get(course.id, u.id)) {
       throw new PaymentError(400, 'Bạn đã có khóa học này');
     }
+    // Khóa online: vào thẳng khóa. Khóa offline: lớp người mua chọn, không chọn thì lớp đầu tiên còn chỗ.
+    const open = saleClasses(db, course);
+    const cls = body.class_id && course.course_type !== 'online'
+      ? open.find((c) => c.id === Number(body.class_id)) : open.find((c) => !c.full);
+    if (!cls) throw new PaymentError(400, 'Khóa học hiện chưa có lớp nhận học sinh, vui lòng liên hệ trung tâm');
+    if (cls.full) throw new PaymentError(400, 'Lớp này đã đủ chỗ, vui lòng chọn lớp khác');
     item = {
       kind: 'course', plan_id: null, exam_id: null, file_kind: null,
       course_id: course.id, class_id: cls.id, meta: '{}',
       amount: saleInfo.price,
-      title: `Khóa học online: ${course.title}`.slice(0, 200),
+      title: `Khóa học: ${course.title}${cls.title !== course.title ? ` · ${cls.title}` : ''}`.slice(0, 200),
     };
   } else throw new PaymentError(400, 'Loại đơn không hợp lệ');
 
@@ -270,8 +297,14 @@ function markPaid(db, orderId, { amount, via, txn }) {
             .run(meta.parent_phone, u.id);
         }
       }
-      const cls = o.class_id ? db.prepare('SELECT * FROM classes WHERE id=?').get(o.class_id) : null;
       const course = o.course_id ? db.prepare('SELECT * FROM courses WHERE id=?').get(o.course_id) : null;
+      // Tiền đã về thì luôn vào được khóa: lớp lúc đặt đơn không còn (khóa đổi loại, lớp bị xóa) → lớp đang có của khóa
+      let cls = o.class_id ? db.prepare('SELECT * FROM classes WHERE id=? AND active=1').get(o.class_id) : null;
+      if (!cls && course?.active) {
+        const open = saleClasses(db, course);
+        const id = (open.find((c) => !c.full) || open[0])?.id;
+        cls = id ? db.prepare('SELECT * FROM classes WHERE id=?').get(id) : null;
+      }
       if (cls) {
         const maxOrder = db.prepare('SELECT COALESCE(MAX(sort_order),0) m FROM class_students WHERE class_id=?').get(cls.id).m;
         db.prepare('INSERT OR IGNORE INTO class_students (class_id, student_id, sort_order) VALUES (?,?,?)').run(cls.id, o.user_id, maxOrder + 1);
@@ -280,7 +313,7 @@ function markPaid(db, orderId, { amount, via, txn }) {
       const noteParts = [];
       if (meta.parent_name) noteParts.push(`Họ tên phụ huynh: ${meta.parent_name}`);
       if (meta.email) noteParts.push(`email: ${meta.email}`);
-      if (!meta.parent_name && !meta.parent_phone) noteParts.push('Khóa online');
+      if (!meta.parent_name && !meta.parent_phone) noteParts.push('Mua trên web');
       noteParts.push(`đã thanh toán ${Number(paidAmt).toLocaleString('vi-VN')}đ mã ${o.code}`);
       if (meta.note) noteParts.push(meta.note);
       if (!cls) noteParts.push('Lớp đã bị xóa — cần xếp tay');
@@ -297,7 +330,7 @@ function markPaid(db, orderId, { amount, via, txn }) {
         o.user_id,
         o.code,
         cls ? cls.id : (o.class_id || null),
-        cls ? cls.title : null,
+        cls && cls.title !== course?.title ? cls.title : null,
       );
       // Chỉ tạo tài khoản phụ huynh với đơn cũ có SĐT phụ huynh; khóa online không tạo tài khoản phụ huynh
       if (meta.parent_phone) {
@@ -360,5 +393,5 @@ function vipStatus(db, user) {
 
 module.exports = {
   ACCESS, PaymentError, parseAccess, accessString, toPrice, paymentConfig, paymentsReady, saveConfig, rotateWebhookKey,
-  vietQrPayload, courseSaleInfo, fileAccess, consumeVipQuota, createOrder, orderView, markPaid, webhookAuthorized, handleWebhook, logWebhook, vipStatus, vipPlans,
+  vietQrPayload, courseSaleInfo, courseSale, saleClasses, fileAccess, consumeVipQuota, createOrder, orderView, markPaid, webhookAuthorized, handleWebhook, logWebhook, vipStatus, vipPlans,
 };

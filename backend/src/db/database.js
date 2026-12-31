@@ -2,6 +2,7 @@ const Database = require('better-sqlite3');
 const path = require('path');
 const bcrypt = require('bcryptjs');
 const { ensureAllParentAccounts } = require('../services/parentAccounts');
+const { normalizeOnlineCourses } = require('../services/courseKind');
 
 // Thư mục database: mặc định backend/data; đặt DATA_DIR để để ở chỗ khác (vd ổ đĩa riêng, hoặc database thử nghiệm)
 const DATA_DIR = process.env.DATA_DIR ? path.resolve(process.env.DATA_DIR) : path.join(__dirname, '../../data');
@@ -907,6 +908,9 @@ function initSchema() {
   // Mỗi học sinh luôn có 1 tài khoản phụ huynh — tạo bù cho học sinh cũ / tạo trước khi có tính năng này
   const created = ensureAllParentAccounts(db);
   if (created) console.log(`Đã tạo ${created} tài khoản phụ huynh còn thiếu`);
+
+  // Khóa online không chia lớp, không bài tập: đưa các khóa có từ trước về đúng dạng này
+  normalizeOnlineCourses(db);
 }
 
 // Chế độ WAL ghi mọi thay đổi vào mathweb.db-wal trước; SQLite chỉ tự gộp về mathweb.db khi file nhật ký đủ

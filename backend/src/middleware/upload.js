@@ -151,9 +151,9 @@ const LESSON_FILE_TYPES = [
   'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 ];
 const uploadLessonFile = multer({
-  storage: createStorage('lessons'),
+  storage: createDocStorage('lessons'),
   fileFilter: (req, file, cb) => {
-    if (LESSON_FILE_TYPES.includes(file.mimetype)) cb(null, true);
+    if (LESSON_FILE_TYPES.includes(file.mimetype) || isWordFile(file)) cb(null, true);
     else cb(badFile('Chỉ chấp nhận file PDF, ảnh hoặc tài liệu Office'));
   },
   limits: { fileSize: 50 * 1024 * 1024 },

@@ -196,7 +196,7 @@ function childClasses(db, studentId) {
       (SELECT COUNT(*) FROM submissions s JOIN homework h2 ON s.homework_id=h2.id WHERE h2.class_id=cl.id AND s.student_id=?) submitted_count
     FROM class_students cs JOIN classes cl ON cs.class_id=cl.id
     LEFT JOIN courses co ON cl.course_id=co.id LEFT JOIN users u ON cl.teacher_id=u.id
-    WHERE cs.student_id=? AND cl.active=1 ORDER BY cl.created_at DESC
+    WHERE cs.student_id=? AND cl.active=1 AND COALESCE(co.course_type,'offline')='offline' ORDER BY cl.created_at DESC
   `).all(studentId, studentId).map((c) => {
     const ranking = classRanking(db, c.id);
     const mine = ranking.get(studentId) || {};

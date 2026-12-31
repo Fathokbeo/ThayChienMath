@@ -316,7 +316,7 @@ router.get('/account', (req, res) => {
     WHERE eu.user_id=? ORDER BY eu.created_at DESC LIMIT 200
   `).all(u.id);
   const courses = db.prepare(`
-    SELECT cl.course_id, co.title course_title, cl.id class_id, cl.title class_title, cs.added_at enrolled_at
+    SELECT cl.course_id, co.title course_title, cl.id class_id, NULLIF(cl.title, co.title) class_title, cs.added_at enrolled_at
     FROM class_students cs
     JOIN classes cl ON cl.id=cs.class_id
     LEFT JOIN courses co ON co.id=cl.course_id
