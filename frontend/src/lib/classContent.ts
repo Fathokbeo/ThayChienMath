@@ -75,6 +75,30 @@ export function buildContentSections(chapters: any[], lessons: any[], homework: 
   return { sections, orphan };
 }
 
+export type OnlineSection = {
+  key: string;
+  label: string | null; // null = không hiện tiêu đề phần
+  color: string;
+  groups: ChapterGroup[];
+};
+
+// Nội dung khóa học (chỉ chương → bài học, không bài tập). Chương "Khác" không đặt tên phần thì
+// không có tiêu đề và xếp ĐẦU; khóa chỉ có một phần thì cũng bỏ tiêu đề phần cho gọn.
+export function buildOnlineSections(chapters: any[], lessons: any[]): {
+  sections: OnlineSection[];
+  orphan: ChapterGroup | null;
+} {
+  const { sections, orphan } = buildContentSections(chapters, lessons, []);
+  const untitled = sections.filter((s) => s.key === 'other:');
+  const titled = sections.filter((s) => s.key !== 'other:');
+  const ordered: OnlineSection[] = [
+    ...untitled.map((s) => ({ ...s, label: null })),
+    ...titled.map((s) => ({ ...s, label: s.label as string | null })),
+  ];
+  if (ordered.length === 1) ordered[0] = { ...ordered[0], label: null };
+  return { sections: ordered, orphan };
+}
+
 // Tên các phần "Khác" đã có trong lớp — dùng gợi ý khi giáo viên nhập tên phần mới.
 export function existingSectionTitles(chapters: any[]): string[] {
   const seen = new Map<string, string>();

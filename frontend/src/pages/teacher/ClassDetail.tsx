@@ -2,12 +2,14 @@ import { useState, useEffect, useRef } from 'react';
 import { useParams, Link, useSearchParams } from 'react-router-dom';
 import { BackButton, useBackLabel } from '../../lib/backNav';
 import api, { fileUrl } from '../../lib/api';
+import { useAuth } from '../../contexts/AuthContext';
 import { buildContentSections, chapterSubject, existingSectionTitles, sectionKey, type ChapterSubject } from '../../lib/classContent';
 import Modal from '../../components/Modal';
 import VideoPlayer from '../../components/VideoPlayer';
 import FileViewer from '../../components/FileViewer';
 import RankingBoard from '../../components/RankingBoard';
 import HomeworkFormModal from '../../components/HomeworkFormModal';
+import OnlineContentEditor from '../../components/course/OnlineContentEditor';
 import useIsMobile from '../../lib/useIsMobile';
 import { toast } from '../../components/Toast';
 import { saveWorkbook } from '../../lib/native';
@@ -42,6 +44,7 @@ function partBadges(raw: any) {
 
 export default function ClassDetail() {
   const { id } = useParams();
+  const { user } = useAuth();
   const [searchParams] = useSearchParams();
   const [cls, setCls] = useState<any>(null);
   useBackLabel(cls?.title);
@@ -101,6 +104,10 @@ export default function ClassDetail() {
   useEffect(() => {
     if (!cls) return;
     const lessonId = Number(searchParams.get('lesson')) || 0;
+    if (cls.course_type === 'online') {
+      if (lessonId) setActiveTab('content');
+      return;
+    }
     const hwId = Number(searchParams.get('hw')) || 0;
     const target = lessonId ? (cls.lessons || []).find((l: any) => l.id === lessonId)
       : hwId ? (cls.homework || []).find((h: any) => h.id === hwId) : null;
@@ -155,7 +162,7 @@ export default function ClassDetail() {
         if (!selectedStudent) { toast.error('Chọn học sinh'); setLoading(false); return; }
         await api.post(`/teacher/classes/${id}/students`, { student_id: selectedStudent });
       }
-      toast.success('Đã thêm học sinh vào lớp');
+      toast.success(cls?.course_type === 'online' ? 'Đã thêm học sinh vào khóa học' : 'Đã thêm học sinh vào lớp');
       setAddStudentModal(false);
       setSelectedStudent('');
       setNewStudent({ username: '', password: '', full_name: '', parent_phone: '' });
@@ -168,7 +175,8 @@ export default function ClassDetail() {
   };
 
   const removeStudent = async (studentId: number, name: string) => {
-    if (!confirm(`Xóa học sinh "${name}" khỏi lớp?`)) return;
+    const unit = cls?.course_type === 'online' ? 'khóa học' : 'lớp';
+    if (!confirm(`Xóa học sinh "${name}" khỏi ${unit}?`)) return;
     await api.delete(`/teacher/classes/${id}/students/${studentId}`);
     toast.success('Đã xóa học sinh');
     fetchClass();
@@ -208,10 +216,11 @@ export default function ClassDetail() {
   const bulkDeleteStudents = async () => {
     const ids = [...selectedIds];
     if (ids.length === 0) return;
+    const unit = cls?.course_type === 'online' ? 'khóa học' : 'lớp';
     if (!confirm(
-      `Xóa ${ids.length} học sinh đã chọn khỏi lớp?\n\n` +
-      `• Học sinh CHỈ thuộc lớp này sẽ bị XÓA VĨNH VIỄN: tài khoản + toàn bộ bài nộp/dữ liệu (để tiết kiệm dữ liệu).\n` +
-      `• Học sinh còn học lớp khác chỉ bị gỡ khỏi lớp này.\n\nKhông thể khôi phục.`
+      `Xóa ${ids.length} học sinh đã chọn khỏi ${unit}?\n\n` +
+      `• Học sinh CHỈ thuộc ${unit} này sẽ bị XÓA VĨNH VIỄN: tài khoản + toàn bộ bài nộp/dữ liệu (để tiết kiệm dữ liệu).\n` +
+      `• Học sinh còn học ${cls?.course_type === 'online' ? 'lớp hoặc khóa học' : 'lớp'} khác chỉ bị gỡ khỏi ${unit} này.\n\nKhông thể khôi phục.`
     )) return;
     try {
       const { data } = await api.post(`/teacher/classes/${id}/students/bulk-delete`, { student_ids: ids });
@@ -636,22 +645,31 @@ export default function ClassDetail() {
     );
   };
 
+  const isOnline = cls.course_type === 'online';
+  const unitLabel = isOnline ? 'khóa học' : 'lớp';
+  const currentTab = isOnline && activeTab === 'ranking' ? 'content' : activeTab;
+
   const tabs = [
     { key: 'students', label: `Học sinh (${cls.students?.length || 0})`, icon: Users },
     { key: 'content', label: isMobile ? `Nội dung (${chapters.length})` : `Nội dung (${chapters.length} chương)`, icon: Layers },
-    { key: 'ranking', label: 'Xếp hạng', icon: Trophy },
+    ...(!isOnline ? [{ key: 'ranking', label: 'Xếp hạng', icon: Trophy }] : []),
   ];
 
 
   return (
     <div className="fade-in">
-      <BackButton fallback={cls.course_id_ref ? `/teacher/courses/${cls.course_id_ref}` : '/teacher/courses'} style={{ marginBottom: 10, fontSize: '0.9rem' }} />
+      <BackButton
+        fallback={isOnline ? (user?.role === 'admin' ? '/admin/courses' : '/teacher/courses') : (cls.course_id_ref ? `/teacher/courses/${cls.course_id_ref}` : '/teacher/courses')}
+        style={{ marginBottom: 10, fontSize: '0.9rem' }}
+      />
       {/* Header */}
       <div style={{ display: 'flex', alignItems: 'flex-start', gap: 12, marginBottom: '1.5rem' }}>
         <div style={{ flex: 1 }}>
-          <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
-            {cls.course_title && <span className="badge badge-blue">{cls.course_title}</span>}
-          </div>
+          {!isOnline && cls.course_title && (
+            <div style={{ display: 'flex', alignItems: 'center', gap: 8, marginBottom: 4 }}>
+              <span className="badge badge-blue">{cls.course_title}</span>
+            </div>
+          )}
           <h1 style={{ margin: 0, fontSize: '1.4rem', fontWeight: 800 }}>{cls.title}</h1>
           {cls.description && <p style={{ color: '#6E6E73', margin: '4px 0 0', fontSize: '0.88rem' }}>{cls.description}</p>}
         </div>
@@ -660,14 +678,14 @@ export default function ClassDetail() {
       {/* Tabs */}
       <div className="class-tabs" data-tour="class-tabs" style={{ marginBottom: '1.5rem' }}>
         {tabs.map(({ key, label, icon: Icon }) => (
-          <button key={key} data-tour={`class-tab:${key}`} onClick={() => setActiveTab(key as any)} className={`btn${activeTab === key ? ' active' : ''}`} aria-pressed={activeTab === key}>
+          <button key={key} data-tour={`class-tab:${key}`} onClick={() => setActiveTab(key as any)} className={`btn${currentTab === key ? ' active' : ''}`} aria-pressed={currentTab === key}>
             <Icon size={15} />{label}
           </button>
         ))}
       </div>
 
       {/* Students tab */}
-      {activeTab === 'students' && (
+      {currentTab === 'students' && (
         <div>
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
             <div data-tour="cs-search" style={{ position: 'relative', flex: 1, minWidth: 200, maxWidth: 360 }}>
@@ -761,7 +779,7 @@ export default function ClassDetail() {
                       </button>
                     </td>
                     <td className="tc-r">
-                      <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} title="Gỡ khỏi lớp" onClick={() => removeStudent(s.id, s.full_name)}>
+                      <button className="btn btn-ghost btn-sm btn-icon" style={{ color: '#B04A2A' }} title={`Gỡ khỏi ${unitLabel}`} aria-label={`Gỡ khỏi ${unitLabel}`} onClick={() => removeStudent(s.id, s.full_name)}>
                         <UserMinus size={14} />
                       </button>
                     </td>
@@ -781,7 +799,14 @@ export default function ClassDetail() {
       )}
 
       {/* Content tab: danh sách chương → mở chương ra mới thấy bài giảng & bài tập */}
-      {activeTab === 'content' && (
+      {currentTab === 'content' && (
+        isOnline ? (
+          <OnlineContentEditor
+            cls={cls}
+            onChanged={fetchClass}
+            focusLessonId={Number(searchParams.get('lesson')) || undefined}
+          />
+        ) : (
         <div>
           <div className="class-actions">
             <button className="btn btn-secondary" data-tour="cc-chapter" onClick={openCreateChapter}><Layers size={15} /> Thêm chương</button>
@@ -812,14 +837,15 @@ export default function ClassDetail() {
             </div>
           )}
         </div>
+        )
       )}
 
       {/* Ranking tab: xếp hạng theo tháng, top 3 gắn huy chương vàng/bạc/đồng */}
-      {activeTab === 'ranking' && <RankingBoard url={`/teacher/classes/${id}/ranking`} />}
+      {!isOnline && currentTab === 'ranking' && <RankingBoard url={`/teacher/classes/${id}/ranking`} />}
 
       {/* Add Student Modal */}
-      <Modal open={addStudentModal} onClose={() => setAddStudentModal(false)} title="Thêm học sinh vào lớp"
-        footer={<><button className="btn btn-ghost" onClick={() => setAddStudentModal(false)}>Hủy</button><button className="btn btn-primary" onClick={addStudent} disabled={loading}>{loading ? 'Đang lưu...' : addMode === 'new' ? 'Tạo & thêm vào lớp' : 'Thêm vào lớp'}</button></>}>
+      <Modal open={addStudentModal} onClose={() => setAddStudentModal(false)} title={`Thêm học sinh vào ${unitLabel}`}
+        footer={<><button className="btn btn-ghost" onClick={() => setAddStudentModal(false)}>Hủy</button><button className="btn btn-primary" onClick={addStudent} disabled={loading}>{loading ? 'Đang lưu...' : addMode === 'new' ? `Tạo & thêm vào ${unitLabel}` : `Thêm vào ${unitLabel}`}</button></>}>
         {/* Toggle chế độ */}
         <div style={{ display: 'flex', gap: 4, background: '#F2F2F4', padding: 4, borderRadius: 10, marginBottom: '1rem' }}>
           <button className="btn" style={{ flex: 1, background: addMode === 'new' ? 'white' : 'transparent', boxShadow: addMode === 'new' ? '0 2px 6px rgba(0,0,0,0.08)' : 'none', color: addMode === 'new' ? '#1F5C68' : '#6E6E73', border: 'none' }} onClick={() => setAddMode('new')}>
@@ -1096,8 +1122,8 @@ export default function ClassDetail() {
         </div>
         <div style={{ padding: '0.6rem 0.8rem', background: '#F2F2F4', borderRadius: 8, fontSize: '0.8rem', color: '#6E6E73', lineHeight: 1.6, marginBottom: 14 }}>
           File Excel cần các cột: <strong>Họ và tên</strong>, <strong>Tên đăng nhập</strong>, <strong>Mật khẩu</strong>, <strong>Số điện thoại</strong> (tùy chọn).
-          Mỗi dòng là một học sinh — tất cả sẽ được tạo tài khoản và thêm thẳng vào lớp này. Nếu tên đăng nhập đã tồn tại và họ tên + số điện thoại khớp
-          hoàn toàn với tài khoản cũ, tài khoản đó vẫn được thêm vào lớp (không tạo mới); nếu chỉ trùng tên đăng nhập nhưng thông tin khác thì sẽ báo lỗi.
+          Mỗi dòng là một học sinh — tất cả sẽ được tạo tài khoản và thêm thẳng vào {unitLabel} này. Nếu tên đăng nhập đã tồn tại và họ tên + số điện thoại khớp
+          hoàn toàn với tài khoản cũ, tài khoản đó vẫn được thêm vào {unitLabel} (không tạo mới); nếu chỉ trùng tên đăng nhập nhưng thông tin khác thì sẽ báo lỗi.
         </div>
 
         {/* Bước 2: xem trước dữ liệu đã đọc */}
@@ -1138,12 +1164,12 @@ export default function ClassDetail() {
             <div style={{ display: 'flex', gap: 12, marginBottom: 12, flexWrap: 'wrap' }}>
               <div className="card" style={{ flex: 1, padding: '0.8rem 1rem', background: '#E5F1EA', minWidth: 140 }}>
                 <div style={{ fontWeight: 800, fontSize: '1.3rem', color: '#3A7D5C' }}>{excelResult.created}</div>
-                <div style={{ fontSize: '0.8rem', color: '#3A7D5C' }}>Tài khoản mới đã tạo & thêm vào lớp</div>
+                <div style={{ fontSize: '0.8rem', color: '#3A7D5C' }}>Tài khoản mới đã tạo & thêm vào {unitLabel}</div>
               </div>
               {excelResult.addedExisting > 0 && (
                 <div className="card" style={{ flex: 1, padding: '0.8rem 1rem', background: '#E6F0F3', minWidth: 140 }}>
                   <div style={{ fontWeight: 800, fontSize: '1.3rem', color: '#2F6F82' }}>{excelResult.addedExisting}</div>
-                  <div style={{ fontSize: '0.8rem', color: '#2F6F82' }}>Tài khoản đã tồn tại, thêm vào lớp</div>
+                  <div style={{ fontSize: '0.8rem', color: '#2F6F82' }}>Tài khoản đã tồn tại, thêm vào {unitLabel}</div>
                 </div>
               )}
               <div className="card" style={{ flex: 1, padding: '0.8rem 1rem', background: excelResult.failed > 0 ? '#F8E6DF' : '#F2F2F4', minWidth: 140 }}>

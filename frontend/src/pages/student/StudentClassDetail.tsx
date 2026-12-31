@@ -17,6 +17,7 @@ import StudentSupplement from '../../components/StudentSupplement';
 import { parsePartsConfig, hasObjectiveParts, hasEssay, emptyStudentAnswers, PART_LABELS, PART_ORDER, type PartKey, parseHsaConfig, emptyHsaStudentAnswers, type HsaConfig, formatRemainingMs, formatDeadlineRemaining } from '../../lib/homeworkParts';
 import { parseAttachments, isViewableFile } from '../../lib/attachments';
 import RankingBoard from '../../components/RankingBoard';
+import OnlineCourseView from '../../components/course/OnlineCourseView';
 import {
   Play, ClipboardList, BookOpen, Upload, CheckCircle, Clock, Eye, Bot, Lock, FileText, Layers, Video,
   ChevronDown, ChevronRight, ChevronUp, Trophy, Star, Paperclip, Download, Timer, PenLine, FileDown, Sparkles
@@ -110,7 +111,7 @@ export default function StudentClassDetail() {
   //   &tab=todo   (từ "Việc cần làm") → giữ tab Việc cần làm (bài đã hiện sẵn ở đó), chỉ cuộn tới bài
   const [focusId, setFocusId] = useState<string | null>(null);
   useEffect(() => {
-    if (!cls) return;
+    if (!cls || cls.course_type === 'online') return;
     const lessonId = Number(searchParams.get('lesson')) || 0;
     const hwId = Number(searchParams.get('hw')) || 0;
     const target = lessonId ? (cls.lessons || []).find((l: any) => l.id === lessonId)
@@ -241,6 +242,10 @@ export default function StudentClassDetail() {
   };
 
   if (!cls) return <div style={{ padding: '2rem', textAlign: 'center', color: '#86868B' }}>Đang tải...</div>;
+
+  if (cls.course_type === 'online') {
+    return <OnlineCourseView cls={cls} focusLessonId={Number(searchParams.get('lesson')) || undefined} />;
+  }
 
   const chapters: any[] = cls.chapters || [];
 

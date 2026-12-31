@@ -28,6 +28,7 @@ export default function StudentDashboard() {
   const todo: any[] = ov?.todo || [];
   const recent: any[] = ov?.recent || [];
   const classes: any[] = ov?.classes || [];
+  const hasOnlineCourse = courses.some((co) => co.course_type === 'online');
   const next = todo[0];
   const subtitle = !ov ? ' ' : todo.length === 0
     ? 'Bạn đã nộp hết bài tập đang mở. Tuyệt vời!'
@@ -116,6 +117,7 @@ export default function StudentDashboard() {
       </div>
 
       {/* Lớp của tôi */}
+      {!(classes.length === 0 && hasOnlineCourse) && (
       <section data-tour="stu-classes" style={{ marginTop: '2.25rem' }}>
         <SectionHeader title="Lớp của tôi" action={<Link to="/student/classes" className="link">Tất cả <ChevronRight size={15} /></Link>} />
         {ov && classes.length === 0 ? (
@@ -146,24 +148,31 @@ export default function StudentDashboard() {
           </div>
         )}
       </section>
+      )}
 
       {/* Khóa học */}
       {courses.length > 0 && (
         <section data-tour="stu-courses" style={{ marginTop: '2.25rem' }}>
           <SectionHeader title="Khóa học" />
           <div className="list">
-            {courses.map((co) => (
-              <Link key={co.id} to={`/student/courses/${co.id}`} className="list-row">
-                <span style={{ width: 36, height: 36, borderRadius: 10, background: '#E6F0F2', color: '#1F5C68', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
-                  <BookOpen size={18} />
-                </span>
-                <div className="list-row-main">
-                  <div className="list-row-title">{co.title}</div>
-                  <div className="list-row-sub">{co.class_count || 0} lớp của bạn{co.description ? ` · ${co.description}` : ''}</div>
-                </div>
-                <ChevronRight size={18} color="#C7C7CC" />
-              </Link>
-            ))}
+            {courses.map((co) => {
+              const isOnline = co.course_type === 'online' && co.online_class_id;
+              return (
+                <Link key={co.id} to={isOnline ? `/student/classes/${co.online_class_id}` : `/student/courses/${co.id}`} className="list-row">
+                  <span style={{ width: 36, height: 36, borderRadius: 10, background: '#E6F0F2', color: '#1F5C68', display: 'flex', alignItems: 'center', justifyContent: 'center', flexShrink: 0 }}>
+                    <BookOpen size={18} />
+                  </span>
+                  <div className="list-row-main">
+                    <div className="list-row-title">{co.title}</div>
+                    <div className="list-row-sub">
+                      {isOnline ? `${co.lesson_count || 0} bài học` : `${co.class_count || 0} lớp của bạn`}
+                      {co.description ? ` · ${co.description}` : ''}
+                    </div>
+                  </div>
+                  <ChevronRight size={18} color="#C7C7CC" />
+                </Link>
+              );
+            })}
           </div>
         </section>
       )}
